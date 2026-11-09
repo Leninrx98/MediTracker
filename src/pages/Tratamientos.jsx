@@ -1,17 +1,21 @@
 import { useState, useEffect } from 'react';
-import { CheckCircle2, Clock, XCircle, Plus, Trash2, History, Pill } from 'lucide-react';
+import { Clock, Plus, Trash2, History, QrCode } from 'lucide-react';
 import { StorageService } from '../services/storage';
 import ModalNuevoTratamiento from '../components/ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../components/ModalConfirmarBorrado';
+import ModalGenerarQR from '../components/ModalGenerarQR';
 
 export default function Tratamientos() {
   const [tratamientos, setTratamientos] = useState([]);
   const [historial, setHistorial] = useState([]);
-  const [tabActiva, setTabActiva] = useState('activos'); // 'activos' o 'historial'
+  const [tabActiva, setTabActiva] = useState('activos');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isQRModalOpen, setIsQRModalOpen] = useState(false);
+  
   const [tratamientoAEliminar, setTratamientoAEliminar] = useState(null);
+  const [tratamientoSeleccionadoQR, setTratamientoSeleccionadoQR] = useState(null);
 
   const cargarDatos = () => {
     setTratamientos(StorageService.getTratamientos());
@@ -25,6 +29,11 @@ export default function Tratamientos() {
   const abrirConfirmacionBorrado = (tratamiento) => {
     setTratamientoAEliminar(tratamiento);
     setIsDeleteModalOpen(true);
+  };
+
+  const abrirGeneradorQR = (tratamiento) => {
+    setTratamientoSeleccionadoQR(tratamiento);
+    setIsQRModalOpen(true);
   };
 
   const confirmarBorrado = () => {
@@ -64,17 +73,16 @@ export default function Tratamientos() {
         </button>
       </div>
 
-      {/* Contenido según la pestaña activa */}
+      {/* Lista de tratamientos */}
       {tabActiva === 'activos' ? (
         <div className="space-y-3">
           {tratamientos.length === 0 ? (
             <div className="bg-white dark:bg-gray-700 p-8 rounded-xl text-center border border-gray-100 dark:border-gray-600 transition-colors">
               <p className="text-gray-500 dark:text-gray-400 text-sm">No hay tratamientos activos.</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Pulsa en "+ Añadir" para registrar uno.</p>
             </div>
           ) : (
             tratamientos.map((t) => (
-              <div key={t.id} className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors relative group">
+              <div key={t.id} className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors relative">
                 <div className="flex justify-between items-start mb-3 border-b border-gray-100 dark:border-gray-600 pb-3">
                   <div>
                     <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 leading-tight">
@@ -85,14 +93,23 @@ export default function Tratamientos() {
                     </p>
                   </div>
                   
-                  {/* Botón de borrar con advertencia */}
-                  <button 
-                    onClick={() => abrirConfirmacionBorrado(t)}
-                    className="text-gray-400 hover:text-red-500 p-1.5 rounded-lg transition"
-                    title="Archivar / Eliminar tratamiento"
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  {/* Acciones: Generar QR y Borrar */}
+                  <div className="flex items-center gap-1">
+                    <button 
+                      onClick={() => abrirGeneradorQR(t)}
+                      className="text-gray-400 hover:text-blue-500 p-1.5 rounded-lg transition"
+                      title="Generar código QR"
+                    >
+                      <QrCode size={18} />
+                    </button>
+                    <button 
+                      onClick={() => abrirConfirmacionBorrado(t)}
+                      className="text-gray-400 hover:text-red-500 p-1.5 rounded-lg transition"
+                      title="Archivar / Eliminar"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
@@ -110,7 +127,6 @@ export default function Tratamientos() {
           {historial.length === 0 ? (
             <div className="bg-white dark:bg-gray-700 p-8 rounded-xl text-center border border-gray-100 dark:border-gray-600 transition-colors">
               <p className="text-gray-500 dark:text-gray-400 text-sm">El historial está vacío.</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Los tratamientos archivados aparecerán aquí.</p>
             </div>
           ) : (
             historial.map((h) => (
@@ -120,15 +136,10 @@ export default function Tratamientos() {
                     <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 line-through">
                       {h.medicamento} <span className="text-xs font-normal text-gray-500">{h.dosis}</span>
                     </h3>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{h.frecuencia}</p>
                   </div>
                   <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 text-[10px] px-2 py-0.5 rounded font-bold uppercase">
                     {h.estatus}
                   </span>
-                </div>
-                <div className="flex justify-between text-[11px] text-gray-400">
-                  <span>Inicio: {h.fechaInicio}</span>
-                  <span>Archivado: {h.fechaCierre}</span>
                 </div>
               </div>
             ))
@@ -148,6 +159,12 @@ export default function Tratamientos() {
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={confirmarBorrado}
         medicamentoNombre={tratamientoAEliminar?.medicamento}
+      />
+
+      <ModalGenerarQR
+        isOpen={isQRModalOpen}
+        onClose={() => setIsQRModalOpen(false)}
+        tratamiento={tratamientoSeleccionadoQR}
       />
     </div>
   );
