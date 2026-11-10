@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Clock, Plus, Trash2, History, QrCode } from 'lucide-react';
+import { Clock, Plus, Trash2, History, QrCode, Stethoscope, ChevronDown, ChevronUp, Edit2 } from 'lucide-react';
 import { StorageService } from '../services/storage';
 import ModalNuevoTratamiento from '../components/ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../components/ModalConfirmarBorrado';
@@ -9,11 +9,13 @@ export default function Tratamientos() {
   const [tratamientos, setTratamientos] = useState([]);
   const [historial, setHistorial] = useState([]);
   const [tabActiva, setTabActiva] = useState('activos');
+  const [gruposColapsados, setGruposColapsados] = useState({});
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
   
+  const [tratamientoAEditar, setTratamientoAEditar] = useState(null);
   const [tratamientoAEliminar, setTratamientoAEliminar] = useState(null);
   const [tratamientoSeleccionadoQR, setTratamientoSeleccionadoQR] = useState(null);
 
@@ -25,6 +27,16 @@ export default function Tratamientos() {
   useEffect(() => {
     cargarDatos();
   }, []);
+
+  const abrirNuevoTratamiento = () => {
+    setTratamientoAEditar(null);
+    setIsModalOpen(true);
+  };
+
+  const abrirEditarTratamiento = (tratamiento) => {
+    setTratamientoAEditar(tratamiento);
+    setIsModalOpen(true);
+  };
 
   const abrirConfirmacionBorrado = (tratamiento) => {
     setTratamientoAEliminar(tratamiento);
@@ -45,19 +57,59 @@ export default function Tratamientos() {
     }
   };
 
+  const toggleGrupo = (grupoKey) => {
+    setGruposColapsados(prev => ({
+      ...prev,
+      [grupoKey]: !prev[grupoKey]
+    }));
+  };
+
+  // Normalización insensible a Mayúsculas / Minúsculas para agrupar correctamente
+  const normalizarTexto = (str) => {
+    if (!str) return '';
+    return str
+      .toLowerCase()
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  };
+
+  const agruparTratamientos = (lista) => {
+    return lista.reduce((acc, t) => {
+      const medicoNom = normalizarTexto(t.medico) || 'General / Sin Médico';
+      const especialidadNom = normalizarTexto(t.especialidad) || 'General';
+      
+      const normalizedKey = `${medicoNom.toLowerCase()}_${especialidadNom.toLowerCase()}`;
+
+      if (!acc[normalizedKey]) {
+        acc[normalizedKey] = {
+          medico: medicoNom,
+          especialidad: especialidadNom,
+          items: []
+        };
+      }
+      acc[normalizedKey].items.push(t);
+      return acc;
+    }, {});
+  };
+
+  const gruposActivos = agruparTratamientos(tratamientos);
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Tratamientos</h2>
         <button 
-          onClick={() => setIsModalOpen(true)}
+          onClick={abrirNuevoTratamiento}
           className="bg-blue-600 dark:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-1"
         >
           <Plus size={16} /> Añadir
         </button>
       </div>
 
-      {/* Pestañas de Navegación Interna */}
+      {/* Pestañas de Navegación */}
       <div className="flex bg-gray-200 dark:bg-gray-700 p-1 rounded-xl text-xs font-semibold">
         <button 
           onClick={() => setTabActiva('activos')}
@@ -73,53 +125,85 @@ export default function Tratamientos() {
         </button>
       </div>
 
-      {/* Lista de tratamientos */}
+      {/* Lista Agrupada por Médico */}
       {tabActiva === 'activos' ? (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {tratamientos.length === 0 ? (
             <div className="bg-white dark:bg-gray-700 p-8 rounded-xl text-center border border-gray-100 dark:border-gray-600 transition-colors">
               <p className="text-gray-500 dark:text-gray-400 text-sm">No hay tratamientos activos.</p>
             </div>
           ) : (
-            tratamientos.map((t) => (
-              <div key={t.id} className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors relative">
-                <div className="flex justify-between items-start mb-3 border-b border-gray-100 dark:border-gray-600 pb-3">
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 leading-tight">
-                      {t.medicamento} <span className="text-sm font-normal text-gray-500 dark:text-gray-400">{t.dosis}</span>
-                    </h3>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm flex items-center gap-1 mt-1">
-                      <Clock size={14} /> {t.frecuencia || 'Sin frecuencia especificada'}
-                    </p>
-                  </div>
-                  
-                  {/* Acciones: Generar QR y Borrar */}
-                  <div className="flex items-center gap-1">
-                    <button 
-                      onClick={() => abrirGeneradorQR(t)}
-                      className="text-gray-400 hover:text-blue-500 p-1.5 rounded-lg transition"
-                      title="Generar código QR"
-                    >
-                      <QrCode size={18} />
-                    </button>
-                    <button 
-                      onClick={() => abrirConfirmacionBorrado(t)}
-                      className="text-gray-400 hover:text-red-500 p-1.5 rounded-lg transition"
-                      title="Archivar / Eliminar"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                </div>
+            Object.keys(gruposActivos).map((key) => {
+              const grupo = gruposActivos[key];
+              const estaColapsado = gruposColapsados[key];
 
-                <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-                  <span>Iniciado: {t.fechaInicio}</span>
-                  <span className="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-0.5 rounded font-semibold">
-                    En curso
-                  </span>
+              return (
+                <div key={key} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden transition-colors">
+                  {/* Encabezado del Grupo Médico */}
+                  <div 
+                    onClick={() => toggleGrupo(key)}
+                    className="bg-gray-50 dark:bg-gray-700/60 p-3 flex justify-between items-center cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Stethoscope size={18} className="text-blue-600 dark:text-blue-400" />
+                      <div>
+                        <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight capitalize">
+                          {grupo.medico}
+                        </h3>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
+                          {grupo.especialidad} • <span className="text-blue-600 dark:text-blue-400 font-bold">{grupo.items.length} receta(s)</span>
+                        </p>
+                      </div>
+                    </div>
+                    {estaColapsado ? <ChevronDown size={18} className="text-gray-400" /> : <ChevronUp size={18} className="text-gray-400" />}
+                  </div>
+
+                  {/* Items del Grupo */}
+                  {!estaColapsado && (
+                    <div className="p-3 space-y-3 border-t border-gray-100 dark:border-gray-700">
+                      {grupo.items.map((t) => (
+                        <div key={t.id} className="bg-gray-50/50 dark:bg-gray-700/40 p-3 rounded-lg border border-gray-100 dark:border-gray-600">
+                          <div className="flex justify-between items-start mb-2">
+                            <div>
+                              <h4 className="text-base font-bold text-gray-800 dark:text-gray-100 leading-tight">
+                                {t.medicamento} <span className="text-xs font-normal text-gray-500 dark:text-gray-400">{t.dosis}</span>
+                              </h4>
+                              <p className="text-gray-500 dark:text-gray-400 text-xs flex items-center gap-1 mt-1">
+                                <Clock size={13} /> {t.frecuencia || 'Sin frecuencia'}
+                              </p>
+                            </div>
+                            
+                            <div className="flex items-center gap-1">
+                              <button 
+                                onClick={() => abrirEditarTratamiento(t)}
+                                className="text-gray-400 hover:text-blue-500 p-1 rounded-lg transition"
+                                title="Editar tratamiento"
+                              >
+                                <Edit2 size={16} />
+                              </button>
+                              <button 
+                                onClick={() => abrirGeneradorQR(t)}
+                                className="text-gray-400 hover:text-blue-500 p-1 rounded-lg transition"
+                                title="Generar código QR"
+                              >
+                                <QrCode size={16} />
+                              </button>
+                              <button 
+                                onClick={() => abrirConfirmacionBorrado(t)}
+                                className="text-gray-400 hover:text-red-500 p-1 rounded-lg transition"
+                                title="Archivar / Eliminar"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (
@@ -136,6 +220,7 @@ export default function Tratamientos() {
                     <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 line-through">
                       {h.medicamento} <span className="text-xs font-normal text-gray-500">{h.dosis}</span>
                     </h3>
+                    <p className="text-[11px] text-gray-400">{h.medico} ({h.especialidad})</p>
                   </div>
                   <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 text-[10px] px-2 py-0.5 rounded font-bold uppercase">
                     {h.estatus}
@@ -152,6 +237,7 @@ export default function Tratamientos() {
         isOpen={isModalOpen} 
         onClose={() => setIsModalOpen(false)} 
         onTratamientoAgregado={cargarDatos}
+        tratamientoAEditar={tratamientoAEditar}
       />
 
       <ModalConfirmarBorrado 

@@ -33,6 +33,21 @@ export const StorageService = {
       return null;
     }
   },
+  // Añadir esta función dentro de StorageService:
+
+actualizarTratamiento: (id, datosActualizados) => {
+  try {
+    const tratamientos = StorageService.getTratamientos();
+    const actualizados = tratamientos.map(t => 
+      t.id === id ? { ...t, ...datosActualizados } : t
+    );
+    localStorage.setItem('meditracker_tratamientos', JSON.stringify(actualizados));
+    return actualizados;
+  } catch (error) {
+    console.error("Error al actualizar tratamiento:", error);
+    return [];
+  }
+},
 
   // Mover un tratamiento al historial (completado o eliminado) con estatus
   archivarTratamiento: (id, estatus) => {
@@ -91,4 +106,5 @@ export const StorageService = {
       return null;
     }
   }
+  
 };

@@ -1,85 +1,99 @@
-import { Calendar, MapPin, Phone, User, Clock } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Plus, Calendar, Phone, Stethoscope, Trash2, Clock } from 'lucide-react';
+import { ConsultasStorageService } from '../services/consultasStorage';
+import ModalNuevaConsulta from '../components/ModalNuevaConsulta';
 
 export default function Consultas() {
+  const [consultas, setConsultas] = useState([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const cargarConsultas = () => {
+    setConsultas(ConsultasStorageService.getConsultas());
+  };
+
+  useEffect(() => {
+    cargarConsultas();
+  }, []);
+
+  const handleEliminar = (id) => {
+    ConsultasStorageService.deleteConsulta(id);
+    cargarConsultas();
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 transition-colors">
-          Consultas y Médicos
-        </h2>
-        <button className="bg-blue-600 dark:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm transition-colors">
-          + Agendar
+        <div>
+          <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Consultas y Médicos</h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Directorio de especialistas y próximas citas</p>
+        </div>
+        <button 
+          onClick={() => setIsModalOpen(true)}
+          className="bg-blue-600 dark:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-1"
+        >
+          <Plus size={16} /> Cita
         </button>
       </div>
 
-      {/* Próxima Cita Destacada */}
-      <section>
-        <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-3 transition-colors">
-          Próxima Cita
-        </h3>
-        <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-blue-800/50 transition-colors">
-          <div className="flex items-start gap-4">
-            <div className="bg-blue-600 dark:bg-blue-700 text-white p-3 rounded-xl text-center min-w-[64px] shadow-sm transition-colors">
-              <p className="text-xs uppercase font-semibold">Nov</p>
-              <p className="text-xl font-bold">12</p>
-            </div>
-            <div className="flex-1">
-              <h4 className="font-bold text-gray-800 dark:text-gray-100 transition-colors">Dra. María González</h4>
-              <p className="text-sm text-gray-600 dark:text-gray-400 transition-colors">Cardiología</p>
-              <div className="mt-2 space-y-1.5">
-                <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 transition-colors">
-                  <Clock size={14} /> 10:00 AM
-                </p>
-                <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 transition-colors">
-                  <MapPin size={14} /> Clínica Ávila, Consultorio 214
-                </p>
-              </div>
-            </div>
-          </div>
+      {consultas.length === 0 ? (
+        <div className="bg-white dark:bg-gray-700 p-8 rounded-xl text-center border border-gray-100 dark:border-gray-600 transition-colors">
+          <Stethoscope className="mx-auto text-gray-400 mb-2" size={32} />
+          <p className="text-gray-500 dark:text-gray-400 text-sm">No tienes citas o médicos registrados.</p>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Presiona "+ Cita" para agendar tu primera consulta.</p>
         </div>
-      </section>
-
-      {/* Directorio Médico */}
-      <section>
-        <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-3 transition-colors">
-          Mi Directorio
-        </h3>
+      ) : (
         <div className="space-y-3">
-          
-          {/* Tarjeta Médico 1 */}
-          <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 flex items-center justify-between transition-colors">
-            <div className="flex items-center gap-3">
-              <div className="bg-gray-100 dark:bg-gray-600 p-2.5 rounded-full transition-colors">
-                <User className="text-gray-500 dark:text-gray-300" size={20} />
+          {consultas.map((c) => (
+            <div key={c.id} className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
+              <div className="flex justify-between items-start mb-2 border-b border-gray-100 dark:border-gray-600 pb-2">
+                <div>
+                  <h3 className="text-base font-bold text-gray-800 dark:text-gray-100">{c.medico}</h3>
+                  <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{c.especialidad}</span>
+                </div>
+                <button 
+                  onClick={() => handleEliminar(c.id)}
+                  className="text-gray-400 hover:text-red-500 p-1 rounded-lg transition"
+                  title="Eliminar registro"
+                >
+                  <Trash2 size={16} />
+                </button>
               </div>
-              <div>
-                <h4 className="font-bold text-gray-800 dark:text-gray-100 text-sm transition-colors">Dr. Carlos Mendoza</h4>
-                <p className="text-xs text-gray-500 dark:text-gray-400 transition-colors">Neumonólogo</p>
-              </div>
-            </div>
-            <button className="p-2.5 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full transition-colors">
-              <Phone size={18} />
-            </button>
-          </div>
 
-          {/* Tarjeta Médico 2 */}
-          <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 flex items-center justify-between transition-colors">
-            <div className="flex items-center gap-3">
-              <div className="bg-gray-100 dark:bg-gray-600 p-2.5 rounded-full transition-colors">
-                <User className="text-gray-500 dark:text-gray-300" size={20} />
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-800 dark:text-gray-100 text-sm transition-colors">Dra. Elena Suárez</h4>
-                <p className="text-xs text-gray-500 dark:text-gray-400 transition-colors">Médico Internista</p>
-              </div>
-            </div>
-            <button className="p-2.5 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full transition-colors">
-              <Phone size={18} />
-            </button>
-          </div>
+              {c.fecha && (
+                <div className="flex items-center gap-3 text-xs text-gray-600 dark:text-gray-300 mt-2 bg-blue-50 dark:bg-gray-800/60 p-2 rounded-lg">
+                  <span className="flex items-center gap-1 font-medium">
+                    <Calendar size={14} className="text-blue-500" /> {c.fecha}
+                  </span>
+                  {c.hora && (
+                    <span className="flex items-center gap-1 font-medium">
+                      <Clock size={14} className="text-blue-500" /> {c.hora}
+                    </span>
+                  )}
+                </div>
+              )}
 
+              {c.telefono && (
+                <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-2">
+                  <Phone size={14} /> {c.telefono}
+                </p>
+              )}
+
+              {c.motivo && (
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5 italic">
+                  "{c.motivo}"
+                </p>
+              )}
+            </div>
+          ))}
         </div>
-      </section>
+      )}
+
+      {/* Modal */}
+      <ModalNuevaConsulta 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onConsultaAgregada={cargarConsultas}
+      />
     </div>
   );
 }
