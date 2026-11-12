@@ -1,17 +1,12 @@
-## [Unreleased] - 2026-11-11
+## [Unreleased] - 2026-11-12
 
 ### 🚀 Novedades (Features)
-- Establecimiento de la arquitectura modular y desacoplada (tipo LEGO / Feature-Sliced Design).
-- Creación del archivo de configuración maestro `src/modules.config.js` para control de activación de características (Feature Toggles).
-
-### 🔧 Mejoras (Refactors/Tweaks)
-- Reorganización física del proyecto en directorios independientes (`src/core`, `src/shared`, `src/features`).
-- Agrupación de vistas principales junto a sus modales específicos para garantizar autonomía por módulo.
+- **Sistema de Respaldo y Privacidad Offline (`BackupService`):** Implementación de exportación e importación de datos locales en formato JSON (`tratamientos`, `historial`, `bitacora`, `consultas`, `examenes`) con validación de integridad y recarga automática.
+- **Tarjeta de Respaldo en Dashboard:** Integración visual en la vista principal para descargar y restaurar copias de seguridad con retroalimentación de estado.
+- **Autenticación y Registro Local Real:** Conexión de `Login.jsx` y `App.jsx` con `AuthService` para permitir el registro de usuarios, validación de contraseñas y visualización dinámica de perfil e iniciales en `MainLayout`.
 
 ### 🐛 Correcciones (Bugfixes)
-- Solución completa de errores de importación (`Failed to resolve import` y errores 500 de Vite) derivados de la reubicación de carpetas.
-- Corrección de rutas relativas en `MainLayout`, `Dashboard`, `Tratamientos`, `Consultas`, `Examenes`, `Casos` y sus modales correspondientes (`ModalNuevoExamen`, `ModalNuevoTratamiento`, etc.).
-- Ajuste de sintaxis de comandos en PowerShell para evitar errores con operadores de encadenamiento.
+- **Enrutamiento Anidado (`Outlet`):** Ajuste en `src/App.jsx` para anidar correctamente las rutas de las vistas bajo `MainLayout`, solucionando el renderizado vacío al navegar por el menú inferior.
 
 ### 📝 Contexto Técnico
-La migración a una estructura modular permite aislar responsabilidades, mantener el enfoque *Offline-First* y facilitar la integración segura de nuevos bloques de código sin comprometer la estabilidad visual ni la navegación existente en Vite y React Router.
+Se consolida la soberanía de datos *Offline-First* mediante respaldos portables en JSON y se habilita el control de acceso local con persistencia de sesión, manteniendo intacta la arquitectura modular y los registros clínicos previos.
