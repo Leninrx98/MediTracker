@@ -1,27 +1,39 @@
-// Servicio de Respaldo y Privacidad Offline (Exportar / Importar JSON)
+// Servicio de Respaldo y Privacidad Offline aislado por usuario
+import { AuthService } from '../auth/auth';
 
-const BACKUP_KEYS = {
-  TRATAMIENTOS: 'meditracker_tratamientos',
-  HISTORIAL: 'meditracker_historial',
-  BITACORA: 'meditracker_bitacora',
-  CONSULTAS: 'meditracker_consultas',
-  EXAMENES: 'meditracker_examenes'
+const getUserPrefix = () => {
+  const user = AuthService.getCurrentUser();
+  return user?.username ? user.username.toLowerCase() : 'default';
+};
+
+const getBackupKeys = () => {
+  const prefix = getUserPrefix();
+  return {
+    TRATAMIENTOS: `meditracker_${prefix}_tratamientos`,
+    HISTORIAL: `meditracker_${prefix}_historial`,
+    BITACORA: `meditracker_${prefix}_bitacora`,
+    CONSULTAS: `meditracker_${prefix}_consultas`,
+    EXAMENES: `meditracker_${prefix}_examenes`
+  };
 };
 
 export const BackupService = {
-  // Recopila todos los datos clínicos y dispara la descarga de un archivo .json
   exportarDatos: () => {
     try {
+      const keys = getBackupKeys();
+      const prefix = getUserPrefix();
+
       const payload = {
         app: 'MediTracker',
-        version: '1.0',
+        version: '1.1',
+        usuario: prefix,
         fechaExportacion: new Date().toISOString(),
         datos: {
-          tratamientos: JSON.parse(localStorage.getItem(BACKUP_KEYS.TRATAMIENTOS) || '[]'),
-          historial: JSON.parse(localStorage.getItem(BACKUP_KEYS.HISTORIAL) || '[]'),
-          bitacora: JSON.parse(localStorage.getItem(BACKUP_KEYS.BITACORA) || '[]'),
-          consultas: JSON.parse(localStorage.getItem(BACKUP_KEYS.CONSULTAS) || '[]'),
-          examenes: JSON.parse(localStorage.getItem(BACKUP_KEYS.EXAMENES) || '[]')
+          tratamientos: JSON.parse(localStorage.getItem(keys.TRATAMIENTOS) || '[]'),
+          historial: JSON.parse(localStorage.getItem(keys.HISTORIAL) || '[]'),
+          bitacora: JSON.parse(localStorage.getItem(keys.BITACORA) || '[]'),
+          consultas: JSON.parse(localStorage.getItem(keys.CONSULTAS) || '[]'),
+          examenes: JSON.parse(localStorage.getItem(keys.EXAMENES) || '[]')
         }
       };
 
@@ -31,7 +43,7 @@ export const BackupService = {
 
       const enlace = document.createElement('a');
       enlace.href = url;
-      enlace.download = `MediTracker_Respaldo_${fechaCorta}.json`;
+      enlace.download = `MediTracker_${prefix}_${fechaCorta}.json`;
       document.body.appendChild(enlace);
       enlace.click();
       document.body.removeChild(enlace);
@@ -44,7 +56,6 @@ export const BackupService = {
     }
   },
 
-  // Lee un archivo .json seleccionado por el usuario y restaura las colecciones
   importarDatos: (archivo) => {
     return new Promise((resolve) => {
       if (!archivo) {
@@ -58,19 +69,19 @@ export const BackupService = {
         try {
           const contenido = JSON.parse(evento.target.result);
 
-          // Validación estricta de estructura
           if (contenido.app !== 'MediTracker' || !contenido.datos) {
             resolve({ ok: false, error: 'El archivo no es un respaldo válido de MediTracker.' });
             return;
           }
 
+          const keys = getBackupKeys();
           const { tratamientos, historial, bitacora, consultas, examenes } = contenido.datos;
 
-          if (Array.isArray(tratamientos)) localStorage.setItem(BACKUP_KEYS.TRATAMIENTOS, JSON.stringify(tratamientos));
-          if (Array.isArray(historial)) localStorage.setItem(BACKUP_KEYS.HISTORIAL, JSON.stringify(historial));
-          if (Array.isArray(bitacora)) localStorage.setItem(BACKUP_KEYS.BITACORA, JSON.stringify(bitacora));
-          if (Array.isArray(consultas)) localStorage.setItem(BACKUP_KEYS.CONSULTAS, JSON.stringify(consultas));
-          if (Array.isArray(examenes)) localStorage.setItem(BACKUP_KEYS.EXAMENES, JSON.stringify(examenes));
+          if (Array.isArray(tratamientos)) localStorage.setItem(keys.TRATAMIENTOS, JSON.stringify(tratamientos));
+          if (Array.isArray(historial)) localStorage.setItem(keys.HISTORIAL, JSON.stringify(historial));
+          if (Array.isArray(bitacora)) localStorage.setItem(keys.BITACORA, JSON.stringify(bitacora));
+          if (Array.isArray(consultas)) localStorage.setItem(keys.CONSULTAS, JSON.stringify(consultas));
+          if (Array.isArray(examenes)) localStorage.setItem(keys.EXAMENES, JSON.stringify(examenes));
 
           resolve({ ok: true });
         } catch (error) {
