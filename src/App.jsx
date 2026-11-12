@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { APP_MODULES } from './modules.config';
+import { AuthService } from './core/auth/auth';
 
 // 1. Núcleo (Core Layout)
 import MainLayout from './core/layout/MainLayout';
@@ -18,20 +19,19 @@ export default function App() {
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
-    const usuarioGuardado = localStorage.getItem('meditracker_usuario');
+    const usuarioGuardado = AuthService.getCurrentUser();
     if (usuarioGuardado) {
       setUsuario(usuarioGuardado);
     }
     setCargando(false);
   }, []);
 
-  const handleLogin = (nombre) => {
-    localStorage.setItem('meditracker_usuario', nombre);
-    setUsuario(nombre);
+  const handleLogin = (userObj) => {
+    setUsuario(userObj);
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('meditracker_usuario');
+    AuthService.logout();
     setUsuario(null);
   };
 
