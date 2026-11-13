@@ -1,104 +1,113 @@
-// Servicio centralizado de Tasa BCV y Conversión Multimoneda (VES <-> USD) para MediTracker
+// Servicio centralizado Multimoneda (USD BCV, EUR BCV, USDT Binance) para MediTracker
 
-const CURRENCY_KEY = 'meditracker_tasa_bcv';
+const TASAS_KEY = 'meditracker_tasas_multiples';
+
+const DEFAULT_TASAS = {
+  USD_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'USD (BCV)' },
+  EUR_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'EUR (BCV)' },
+  USDT_BIN: { valor: 0, fecha: null, origen: 'Manual', label: 'USDT (Binance)' }
+};
 
 export const CurrencyService = {
-  // Obtener la configuración actual de la tasa BCV guardada localmente
-  getTasaConfig: () => {
+  getTasas: () => {
     try {
-      const data = localStorage.getItem(CURRENCY_KEY);
-      if (data) {
-        return JSON.parse(data);
-      }
-      return {
-        tasa: 0,
-        fechaActualizacion: null,
-        origen: 'Manual'
-      };
+      const data = localStorage.getItem(TASAS_KEY);
+      return data ? { ...DEFAULT_TASAS, ...JSON.parse(data) } : DEFAULT_TASAS;
     } catch (error) {
-      console.error('Error al leer tasa BCV:', error);
-      return { tasa: 0, fechaActualizacion: null, origen: 'Manual' };
+      console.error('Error al leer tasas:', error);
+      return DEFAULT_TASAS;
     }
   },
 
-  // Guardar tasa manualmente (Modo Offline-First)
-  setTasaManual: (valorTasa) => {
+  setTasaManual: (tipoMoneda, valor) => {
     try {
-      const tasaNumerica = parseFloat(valorTasa);
-      if (isNaN(tasaNumerica) || tasaNumerica <= 0) {
-        return { ok: false, error: 'Ingresa un valor numérico válido mayor a 0.' };
-      }
+      const num = parseFloat(valor);
+      if (isNaN(num) || num <= 0) return { ok: false, error: 'Valor inválido' };
 
-      const config = {
-        tasa: Number(tasaNumerica.toFixed(2)),
-        fechaActualizacion: new Date().toISOString(),
+      const tasas = CurrencyService.getTasas();
+      tasas[tipoMoneda] = {
+        ...tasas[tipoMoneda],
+        valor: Number(num.toFixed(2)),
+        fecha: new Date().toISOString(),
         origen: 'Manual'
       };
 
-      localStorage.setItem(CURRENCY_KEY, JSON.stringify(config));
-      return { ok: true, config };
+      localStorage.setItem(TASAS_KEY, JSON.stringify(tasas));
+      return { ok: true, tasas };
     } catch (error) {
-      console.error('Error al guardar tasa manual:', error);
-      return { ok: false, error: 'No se pudo guardar la tasa en el dispositivo.' };
+      return { ok: false, error: 'Error al guardar la tasa' };
     }
   },
 
-  // Sincronizar tasa oficial BCV desde API pública cuando hay conexión
-  sincronizarTasaBCV: async () => {
+  sincronizarTasas: async () => {
     try {
-      const respuesta = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
-      if (!respuesta.ok) {
-        throw new Error('No se pudo contactar el servicio de tasa BCV.');
-      }
-
-      const data = await respuesta.json();
-      const promedio = parseFloat(data?.promedio);
-
-      if (isNaN(promedio) || promedio <= 0) {
-        throw new Error('Respuesta inválida del servidor BCV.');
-      }
-
-      const config = {
-        tasa: Number(promedio.toFixed(2)),
-        fechaActualizacion: new Date().toISOString(),
-        origen: 'BCV Oficial'
+      // endpoints oficiales de la API pública para Venezuela
+      const urls = {
+        USD_BCV: 'https://ve.dolarapi.com/v1/dolares/oficial',
+        EUR_BCV: 'https://ve.dolarapi.com/v1/euros/oficial',
+        USDT_BIN: 'https://ve.dolarapi.com/v1/dolares/binance'
       };
 
-      localStorage.setItem(CURRENCY_KEY, JSON.stringify(config));
-      return { ok: true, config };
+      const fetchPromesas = Object.entries(urls).map(async ([key, url]) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Fallo ${key}`);
+        const data = await res.json();
+        return { key, valor: parseFloat(data.promedio) };
+      });
+
+      const resultados = await Promise.allSettled(fetchPromesas);
+      const tasasActuales = CurrencyService.getTasas();
+      let actualizadas = 0;
+
+      resultados.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value.valor > 0) {
+          const { key, valor } = res.value;
+          tasasActuales[key] = {
+            ...tasasActuales[key],
+            valor: Number(valor.toFixed(2)),
+            fecha: new Date().toISOString(),
+            origen: 'API'
+          };
+          actualizadas++;
+        }
+      });
+
+      if (actualizadas > 0) {
+        localStorage.setItem(TASAS_KEY, JSON.stringify(tasasActuales));
+        return { ok: true, tasas: tasasActuales, mensaje: `Se actualizaron ${actualizadas} tasas.` };
+      } else {
+        return { ok: false, error: 'No se pudo obtener ninguna tasa nueva.' };
+      }
     } catch (error) {
-      console.error('Error al sincronizar tasa BCV:', error);
-      return {
-        ok: false,
-        error: 'Sin conexión o servicio no disponible. Puedes ingresarla manualmente.'
-      };
+      return { ok: false, error: 'Error de conexión al sincronizar.' };
     }
   },
 
-  // Utilidades de conversión para usar en Consultas, Tratamientos y Exámenes
-  usdToVes: (montoUsd) => {
-    const { tasa } = CurrencyService.getTasaConfig();
-    const num = parseFloat(montoUsd) || 0;
+  // Convierte cualquier moneda extranjera a Bolívares usando la tasa correspondiente
+  convertToVes: (montoExtranjero, tipoMoneda) => {
+    const tasas = CurrencyService.getTasas();
+    const tasa = tasas[tipoMoneda]?.valor || 0;
+    const num = parseFloat(montoExtranjero) || 0;
     return tasa > 0 ? Number((num * tasa).toFixed(2)) : 0;
   },
 
-  vesToUsd: (montoVes) => {
-    const { tasa } = CurrencyService.getTasaConfig();
+  // Convierte de Bolívares a la moneda extranjera seleccionada
+  convertFromVes: (montoVes, tipoMoneda) => {
+    const tasas = CurrencyService.getTasas();
+    const tasa = tasas[tipoMoneda]?.valor || 0;
     const num = parseFloat(montoVes) || 0;
     return tasa > 0 ? Number((num / tasa).toFixed(2)) : 0;
   },
 
   formatVes: (monto) => {
-    return new Intl.NumberFormat('es-VE', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(monto || 0);
+    return new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(monto || 0);
   },
 
-  formatUsd: (monto) => {
-    return new Intl.NumberFormat('en-US', {
+  formatMoneda: (monto, tipoMoneda) => {
+    const isEur = tipoMoneda === 'EUR_BCV';
+    return new Intl.NumberFormat(isEur ? 'es-ES' : 'en-US', {
       style: 'currency',
-      currency: 'USD'
+      currency: isEur ? 'EUR' : 'USD'
     }).format(monto || 0);
   }
 };
