@@ -3,6 +3,7 @@ import { X, FileText, User, Building2, MapPin, Star } from 'lucide-react';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { StorageService } from '../../core/db/storage';
+import { CurrencyService } from '../../core/currency/currencyService';
 
 export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, examenAEditar = null }) {
   const [estudio, setEstudio] = useState('');
@@ -10,6 +11,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
   const [centro, setCentro] = useState('');
   const [direccion, setDireccion] = useState('');
   const [calificacion, setCalificacion] = useState(5);
+  const [tipoMoneda, setTipoMoneda] = useState('USD_BCV');
   const [montoBs, setMontoBs] = useState('');
   const [tasaBcv, setTasaBcv] = useState('');
   const [montoUsd, setMontoUsd] = useState('');
@@ -40,24 +42,29 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
       tratamientos.forEach(t => t.medico && medicosSet.add(normalizarTexto(t.medico)));
       setSugerenciasMedicos(Array.from(medicosSet));
 
+      const tasasGuardadas = CurrencyService.getTasas();
+
       if (examenAEditar) {
         setEstudio(examenAEditar.estudio || '');
         setMedico(normalizarTexto(examenAEditar.medico) || '');
         setCentro(examenAEditar.centro || '');
         setDireccion(examenAEditar.direccion || '');
         setCalificacion(examenAEditar.calificacion || 5);
+        setTipoMoneda(examenAEditar.tipoMoneda || 'USD_BCV');
         setMontoBs(examenAEditar.montoBs || '');
-        setTasaBcv(examenAEditar.tasaBcv || '');
+        setTasaBcv(examenAEditar.tasaBcv || (tasasGuardadas.USD_BCV?.valor > 0 ? tasasGuardadas.USD_BCV.valor : ''));
         setMontoUsd(examenAEditar.montoUsd || '');
         setMetodoPago(examenAEditar.metodoPago || 'Efectivo USD');
       } else {
+        const tasaDefault = tasasGuardadas.USD_BCV?.valor > 0 ? tasasGuardadas.USD_BCV.valor.toString() : '';
         setEstudio('');
         setMedico('');
         setCentro('');
         setDireccion('');
         setCalificacion(5);
+        setTipoMoneda('USD_BCV');
         setMontoBs('');
-        setTasaBcv('');
+        setTasaBcv(tasaDefault);
         setMontoUsd('');
         setMetodoPago('Efectivo USD');
       }
@@ -73,6 +80,20 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const handleTipoMonedaChange = (nuevaMoneda) => {
+    setTipoMoneda(nuevaMoneda);
+    const tasas = CurrencyService.getTasas();
+    const valorTasa = tasas[nuevaMoneda]?.valor || 0;
+    if (valorTasa > 0) {
+      setTasaBcv(valorTasa.toString());
+      if (montoUsd && parseFloat(montoUsd) > 0) {
+        setMontoBs((parseFloat(montoUsd) * valorTasa).toFixed(2));
+      } else if (montoBs && parseFloat(montoBs) > 0) {
+        setMontoUsd((parseFloat(montoBs) / valorTasa).toFixed(2));
+      }
+    }
+  };
 
   const handleBsChange = (val) => {
     setMontoBs(val);
@@ -113,6 +134,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
       centro: centro.trim() || 'Laboratorio / Centro Médico',
       direccion: direccion.trim(),
       calificacion: Number(calificacion),
+      tipoMoneda,
       montoBs: montoBs ? parseFloat(montoBs) : 0,
       tasaBcv: tasaBcv ? parseFloat(tasaBcv) : 0,
       montoUsd: montoUsd ? parseFloat(montoUsd) : 0,
@@ -128,6 +150,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     onExamenAgregado();
     onClose();
   };
+
+  const simboloMoneda = tipoMoneda === 'EUR_BCV' ? '€' : '$';
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -242,7 +266,17 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
           </div>
 
           <div className="border-t border-gray-100 dark:border-gray-700 pt-2 space-y-2">
-            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Costo y Moneda</p>
+            <div className="flex justify-between items-center">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Costo y Moneda</p>
+              <select
+                value={tipoMoneda}
+                onChange={(e) => handleTipoMonedaChange(e.target.value)}
+                className="px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded text-[11px] font-bold bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 focus:outline-none"
+              >
+                <option value="USD_BCV">Tasa USD (BCV)</option>
+                <option value="EUR_BCV">Tasa EUR (BCV)</option>
+              </select>
+            </div>
             
             <div className="grid grid-cols-3 gap-2">
               <div>
@@ -268,7 +302,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Monto ($)</label>
+                <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Monto ({simboloMoneda})</label>
                 <input 
                   type="number" 
                   step="0.01"
