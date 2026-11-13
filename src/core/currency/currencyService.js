@@ -1,18 +1,22 @@
-// Servicio centralizado Multimoneda (USD BCV, EUR BCV, USDT Binance) para MediTracker
+// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) para MediTracker
 
 const TASAS_KEY = 'meditracker_tasas_multiples';
 
 const DEFAULT_TASAS = {
   USD_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'USD (BCV)' },
-  EUR_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'EUR (BCV)' },
-  USDT_BIN: { valor: 0, fecha: null, origen: 'Manual', label: 'USDT (Binance)' }
+  EUR_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'EUR (BCV)' }
 };
 
 export const CurrencyService = {
   getTasas: () => {
     try {
       const data = localStorage.getItem(TASAS_KEY);
-      return data ? { ...DEFAULT_TASAS, ...JSON.parse(data) } : DEFAULT_TASAS;
+      if (!data) return DEFAULT_TASAS;
+      const parsed = JSON.parse(data);
+      return {
+        USD_BCV: parsed.USD_BCV || DEFAULT_TASAS.USD_BCV,
+        EUR_BCV: parsed.EUR_BCV || DEFAULT_TASAS.EUR_BCV
+      };
     } catch (error) {
       console.error('Error al leer tasas:', error);
       return DEFAULT_TASAS;
@@ -25,6 +29,8 @@ export const CurrencyService = {
       if (isNaN(num) || num <= 0) return { ok: false, error: 'Valor inválido' };
 
       const tasas = CurrencyService.getTasas();
+      if (!tasas[tipoMoneda]) return { ok: false, error: 'Moneda no soportada' };
+
       tasas[tipoMoneda] = {
         ...tasas[tipoMoneda],
         valor: Number(num.toFixed(2)),
@@ -41,21 +47,18 @@ export const CurrencyService = {
 
   sincronizarTasas: async () => {
     try {
-      // endpoints oficiales de la API pública para Venezuela
-      const urls = {
-        USD_BCV: 'https://ve.dolarapi.com/v1/dolares/oficial',
-        EUR_BCV: 'https://ve.dolarapi.com/v1/euros/oficial',
-        USDT_BIN: 'https://ve.dolarapi.com/v1/dolares/binance'
-      };
+      const ahora = new Date().toISOString();
 
-      const fetchPromesas = Object.entries(urls).map(async ([key, url]) => {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`Fallo ${key}`);
-        const data = await res.json();
-        return { key, valor: parseFloat(data.promedio) };
-      });
+      const promesasOficiales = [
+        fetch('https://ve.dolarapi.com/v1/dolares/oficial')
+          .then((r) => r.json())
+          .then((d) => ({ key: 'USD_BCV', valor: parseFloat(d.promedio) })),
+        fetch('https://ve.dolarapi.com/v1/euros/oficial')
+          .then((r) => r.json())
+          .then((d) => ({ key: 'EUR_BCV', valor: parseFloat(d.promedio) }))
+      ];
 
-      const resultados = await Promise.allSettled(fetchPromesas);
+      const resultados = await Promise.allSettled(promesasOficiales);
       const tasasActuales = CurrencyService.getTasas();
       let actualizadas = 0;
 
@@ -65,8 +68,8 @@ export const CurrencyService = {
           tasasActuales[key] = {
             ...tasasActuales[key],
             valor: Number(valor.toFixed(2)),
-            fecha: new Date().toISOString(),
-            origen: 'API'
+            fecha: ahora,
+            origen: 'BCV Oficial'
           };
           actualizadas++;
         }
@@ -74,16 +77,19 @@ export const CurrencyService = {
 
       if (actualizadas > 0) {
         localStorage.setItem(TASAS_KEY, JSON.stringify(tasasActuales));
-        return { ok: true, tasas: tasasActuales, mensaje: `Se actualizaron ${actualizadas} tasas.` };
-      } else {
-        return { ok: false, error: 'No se pudo obtener ninguna tasa nueva.' };
+        return {
+          ok: true,
+          tasas: tasasActuales,
+          mensaje: 'Tasas oficiales BCV actualizadas.'
+        };
       }
+
+      return { ok: false, error: 'No se pudo conectar con el servicio BCV.' };
     } catch (error) {
-      return { ok: false, error: 'Error de conexión al sincronizar.' };
+      return { ok: false, error: 'Error de red al intentar sincronizar.' };
     }
   },
 
-  // Convierte cualquier moneda extranjera a Bolívares usando la tasa correspondiente
   convertToVes: (montoExtranjero, tipoMoneda) => {
     const tasas = CurrencyService.getTasas();
     const tasa = tasas[tipoMoneda]?.valor || 0;
@@ -91,7 +97,6 @@ export const CurrencyService = {
     return tasa > 0 ? Number((num * tasa).toFixed(2)) : 0;
   },
 
-  // Convierte de Bolívares a la moneda extranjera seleccionada
   convertFromVes: (montoVes, tipoMoneda) => {
     const tasas = CurrencyService.getTasas();
     const tasa = tasas[tipoMoneda]?.valor || 0;
@@ -100,14 +105,9 @@ export const CurrencyService = {
   },
 
   formatVes: (monto) => {
-    return new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(monto || 0);
-  },
-
-  formatMoneda: (monto, tipoMoneda) => {
-    const isEur = tipoMoneda === 'EUR_BCV';
-    return new Intl.NumberFormat(isEur ? 'es-ES' : 'en-US', {
-      style: 'currency',
-      currency: isEur ? 'EUR' : 'USD'
+    return new Intl.NumberFormat('es-VE', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
     }).format(monto || 0);
   }
 };

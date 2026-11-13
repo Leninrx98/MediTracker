@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Pill, Activity, ShieldCheck, ArrowRight, Download, Upload, Database, DollarSign, RefreshCw, Check, Edit2, X } from 'lucide-react';
+import { Pill, Activity, ShieldCheck, ArrowRight, Download, Upload, Database, DollarSign, RefreshCw, Check, Edit2, X, Clock } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
@@ -10,11 +10,10 @@ export default function Dashboard({ usuario }) {
   const [mensajeBackup, setMensajeBackup] = useState(null);
   const fileInputRef = useRef(null);
 
-  // Estados de Tasa Múltiple
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
   const [mensajeTasa, setMensajeTasa] = useState(null);
-  const [editando, setEditando] = useState(null); // 'USD_BCV', 'EUR_BCV' o 'USDT_BIN'
+  const [editando, setEditando] = useState(null);
   const [valorTemp, setValorTemp] = useState('');
 
   useEffect(() => {
@@ -34,7 +33,7 @@ export default function Dashboard({ usuario }) {
     } else {
       setMensajeTasa({ tipo: 'error', texto: res.error });
     }
-    setTimeout(() => setMensajeTasa(null), 3500);
+    setTimeout(() => setMensajeTasa(null), 4000);
   };
 
   const iniciarEdicion = (clave, valorActual) => {
@@ -49,7 +48,7 @@ export default function Dashboard({ usuario }) {
     const res = CurrencyService.setTasaManual(editando, valorTemp);
     if (res.ok) {
       setTasas(res.tasas);
-      setMensajeTasa({ tipo: 'exito', texto: 'Tasa actualizada.' });
+      setMensajeTasa({ tipo: 'exito', texto: 'Tasa actualizada manualmente.' });
     } else {
       setMensajeTasa({ tipo: 'error', texto: res.error });
     }
@@ -59,13 +58,21 @@ export default function Dashboard({ usuario }) {
 
   const renderFilaTasa = (clave, config) => {
     const isEditing = editando === clave;
+    const fechaFormateada = config.fecha 
+      ? new Date(config.fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+      : 'No sincronizada';
 
     return (
-      <div key={clave} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700/50 last:border-0">
+      <div key={clave} className="flex items-center justify-between py-2.5 border-b border-gray-100 dark:border-gray-700/50 last:border-0">
         <div>
-          <p className="text-xs font-bold text-gray-700 dark:text-gray-200">{config.label}</p>
-          <p className="text-[10px] text-gray-500 dark:text-gray-400">
-            {config.fecha ? new Date(config.fecha).toLocaleDateString() : 'Sin registrar'}
+          <div className="flex items-center gap-1.5">
+            <p className="text-xs font-bold text-gray-700 dark:text-gray-200">{config.label}</p>
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 font-medium">
+              {config.origen}
+            </span>
+          </div>
+          <p className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1 mt-0.5">
+            <Clock size={10} /> Captura: {fechaFormateada}
           </p>
         </div>
         
@@ -80,19 +87,15 @@ export default function Dashboard({ usuario }) {
               onChange={(e) => setValorTemp(e.target.value)}
               className="w-20 px-2 py-1 bg-gray-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-600 rounded text-xs font-semibold text-gray-800 dark:text-gray-100 focus:outline-none"
             />
-            <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700">
-              <Check size={14} />
-            </button>
-            <button type="button" onClick={() => setEditando(null)} className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded">
-              <X size={14} />
-            </button>
+            <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700"><Check size={14} /></button>
+            <button type="button" onClick={() => setEditando(null)} className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded"><X size={14} /></button>
           </form>
         ) : (
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
               Bs. {CurrencyService.formatVes(config.valor)}
             </span>
-            <button onClick={() => iniciarEdicion(clave, config.valor)} className="text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition">
+            <button onClick={() => iniciarEdicion(clave, config.valor)} className="text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition" title="Editar tasa manual">
               <Edit2 size={14} />
             </button>
           </div>
@@ -101,7 +104,6 @@ export default function Dashboard({ usuario }) {
     );
   };
 
-  // ... (El resto del código de exportar, importar y const nombreMostrar se mantiene igual)
   const handleExportar = () => {
     const res = BackupService.exportarDatos();
     if (res.ok) setMensajeBackup({ tipo: 'exito', texto: 'Copia descargada.' });
@@ -129,7 +131,6 @@ export default function Dashboard({ usuario }) {
 
   return (
     <div className="space-y-6">
-      {/* Saludo y Perfil (Mantiene su estructura intacta) */}
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Resumen del Día</h2>
@@ -140,16 +141,13 @@ export default function Dashboard({ usuario }) {
         </div>
       </div>
 
-      {/* NUEVA Tarjeta de Tasas de Cambio Múltiples */}
+      {/* Tarjeta de Tasas con Binance Referencial */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex justify-between items-center mb-3">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-emerald-50 dark:bg-gray-800 rounded-lg text-emerald-600 dark:text-emerald-400">
               <DollarSign size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Tasas de Cambio</h3>
-            </div>
+            </div>            
           </div>
 
           <button
@@ -159,7 +157,7 @@ export default function Dashboard({ usuario }) {
             className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 rounded-lg text-xs font-semibold transition disabled:opacity-50"
           >
             <RefreshCw size={14} className={sincronizandoTasa ? 'animate-spin' : ''} />
-            <span>{sincronizandoTasa ? 'Buscando...' : 'Sincronizar'}</span>
+            <span>{sincronizandoTasa ? 'Sincronizando...' : 'Sincronizar'}</span>
           </button>
         </div>
 
@@ -174,7 +172,7 @@ export default function Dashboard({ usuario }) {
         )}
       </div>
 
-      {/* Tarjetas de Tratamientos, Adherencia y Respaldo... (Mantenlas exactamente igual que en tu archivo original para no omitirlas) */}
+      {/* Tratamientos */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex justify-between items-center mb-3">
           <div className="flex items-center gap-2">
@@ -202,7 +200,7 @@ export default function Dashboard({ usuario }) {
         </Link>
       </div>
 
-      {/* Tarjeta Respaldo */}
+      {/* Respaldo */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex items-center gap-2 mb-2">
           <div className="p-2 bg-purple-50 dark:bg-gray-800 rounded-lg text-purple-600 dark:text-purple-400">

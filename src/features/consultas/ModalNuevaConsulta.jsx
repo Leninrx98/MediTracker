@@ -11,36 +11,43 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
   const [hora, setHora] = useState('');
   const [motivo, setMotivo] = useState('');
   const [costo, setCosto] = useState('');
-  const [moneda, setMoneda] = useState('USD');
+  const [moneda, setMoneda] = useState('USD_BCV'); // Por defecto
 
   if (!isOpen) return null;
 
-  const tasaActual = CurrencyService.getTasaConfig().tasa;
   const montoNumerico = parseFloat(costo) || 0;
-  const equivalente =
-    montoNumerico > 0 && tasaActual > 0
-      ? moneda === 'USD'
-        ? `≈ Bs. ${CurrencyService.formatVes(CurrencyService.usdToVes(montoNumerico))}`
-        : `≈ ${CurrencyService.formatUsd(CurrencyService.vesToUsd(montoNumerico))}`
-      : null;
+  let equivalente = null;
+
+  if (montoNumerico > 0) {
+    if (moneda === 'VES') {
+      const usdRef = CurrencyService.convertFromVes(montoNumerico, 'USD_BCV');
+      if (usdRef > 0) equivalente = `≈ $ ${CurrencyService.formatVes(usdRef)} (BCV)`;
+    } else {
+      const ves = CurrencyService.convertToVes(montoNumerico, moneda);
+      if (ves > 0) equivalente = `≈ Bs. ${CurrencyService.formatVes(ves)}`;
+    }
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!medico.trim() || !especialidad.trim()) return;
 
     const montoGuardar = montoNumerico > 0 ? montoNumerico : null;
-    const montoUsd =
-      montoGuardar !== null
-        ? moneda === 'USD'
-          ? montoGuardar
-          : CurrencyService.vesToUsd(montoGuardar)
-        : null;
-    const montoVes =
-      montoGuardar !== null
-        ? moneda === 'VES'
-          ? montoGuardar
-          : CurrencyService.usdToVes(montoGuardar)
-        : null;
+    let montoUsd = null;
+    let montoVes = null;
+    let tasaRegistrada = null;
+
+    if (montoGuardar !== null) {
+      const tasas = CurrencyService.getTasas();
+      if (moneda === 'VES') {
+        montoVes = montoGuardar;
+        montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
+      } else {
+        montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
+        montoUsd = moneda.includes('USD') ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
+        tasaRegistrada = tasas[moneda]?.valor || null;
+      }
+    }
 
     ConsultasStorageService.saveConsulta({
       medico,
@@ -53,7 +60,7 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
       moneda: montoGuardar !== null ? moneda : null,
       montoUsd,
       montoVes,
-      tasaRegistrada: tasaActual > 0 ? tasaActual : null
+      tasaRegistrada
     });
 
     setMedico('');
@@ -63,7 +70,7 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
     setHora('');
     setMotivo('');
     setCosto('');
-    setMoneda('USD');
+    setMoneda('USD_BCV');
 
     onConsultaAgregada();
     onClose();
@@ -83,59 +90,36 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Campos básicos omitidos por brevedad visual, pégalos todos */}
           <div>
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Nombre del Médico</label>
             <div className="relative">
               <UserCheck className="absolute left-3 top-2.5 text-gray-400" size={16} />
-              <input 
-                type="text" 
-                placeholder="Ej. Dr. Roberto Mendoza"
-                value={medico}
-                onChange={(e) => setMedico(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
+              <input type="text" placeholder="Ej. Dr. Roberto Mendoza" value={medico} onChange={(e) => setMedico(e.target.value)} className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500" required />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Especialidad</label>
-            <input 
-              type="text" 
-              placeholder="Ej. Cardiología, Medicina General"
-              value={especialidad}
-              onChange={(e) => setEspecialidad(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            />
+            <input type="text" placeholder="Ej. Cardiología" value={especialidad} onChange={(e) => setEspecialidad(e.target.value)} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500" required />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Fecha de Cita</label>
-              <input 
-                type="date" 
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Fecha</label>
+              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Hora</label>
-              <input 
-                type="time" 
-                value={hora}
-                onChange={(e) => setHora(e.target.value)}
-                className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
           </div>
 
-          {/* Costo Multimoneda Opcional */}
+          {/* Selector Multimoneda Actualizado */}
           <div>
             <div className="flex justify-between items-center mb-1">
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">
-                Costo Estimado (Opcional)
+                Costo (Opcional)
               </label>
               {equivalente && (
                 <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -147,9 +131,10 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
               <select
                 value={moneda}
                 onChange={(e) => setMoneda(e.target.value)}
-                className="px-2.5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-bold bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-bold bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 w-32"
               >
-                <option value="USD">USD ($)</option>
+                <option value="USD_BCV">USD (BCV)</option>
+                <option value="EUR_BCV">EUR (BCV)</option>
                 <option value="VES">Bs. (VES)</option>
               </select>
               <div className="relative flex-1">
@@ -168,43 +153,24 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Teléfono de Contacto</label>
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Teléfono</label>
             <div className="relative">
               <Phone className="absolute left-3 top-2.5 text-gray-400" size={16} />
-              <input 
-                type="tel" 
-                placeholder="Ej. +58 412 1234567"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <input type="tel" placeholder="Ej. +58 412..." value={telefono} onChange={(e) => setTelefono(e.target.value)} className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Motivo / Notas</label>
-            <textarea 
-              rows="2"
-              placeholder="Ej. Chequeo semestral de presión"
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            ></textarea>
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Motivo</label>
+            <textarea rows="2" value={motivo} onChange={(e) => setMotivo(e.target.value)} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
           </div>
 
           <div className="pt-2 flex gap-2">
-            <button 
-              type="button" 
-              onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition"
-            >
+            <button type="button" onClick={onClose} className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition">
               Cancelar
             </button>
-            <button 
-              type="submit" 
-              className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
-            >
-              Guardar Cita
+            <button type="submit" className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition shadow-sm">
+              Guardar
             </button>
           </div>
         </form>
