@@ -28,24 +28,28 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
     }
   }
 
-  const handleSubmit = (e) => {
+const handleSubmit = (e) => {
     e.preventDefault();
     if (!medico.trim() || !especialidad.trim()) return;
 
     const montoGuardar = montoNumerico > 0 ? montoNumerico : null;
     let montoUsd = null;
     let montoVes = null;
-    let tasaRegistrada = null;
+    let tasaAplicada = null;
+    let fechaTasa = null;
 
     if (montoGuardar !== null) {
       const tasas = CurrencyService.getTasas();
       if (moneda === 'VES') {
         montoVes = montoGuardar;
         montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
+        tasaAplicada = tasas.USD_BCV?.valor || null;
+        fechaTasa = tasas.USD_BCV?.fecha || null;
       } else {
         montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
-        montoUsd = moneda.includes('USD') ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
-        tasaRegistrada = tasas[moneda]?.valor || null;
+        montoUsd = moneda === 'USD_BCV' ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
+        tasaAplicada = tasas[moneda]?.valor || null;
+        fechaTasa = tasas[moneda]?.fecha || null;
       }
     }
 
@@ -60,7 +64,9 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
       moneda: montoGuardar !== null ? moneda : null,
       montoUsd,
       montoVes,
-      tasaRegistrada
+      tasaAplicada,
+      fechaTasa,
+      fechaRegistroISO: new Date().toISOString()
     });
 
     setMedico('');

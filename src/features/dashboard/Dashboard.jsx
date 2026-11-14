@@ -58,8 +58,15 @@ export default function Dashboard({ usuario }) {
 
   const renderFilaTasa = (clave, config) => {
     const isEditing = editando === clave;
-    const fechaFormateada = config.fecha 
-      ? new Date(config.fecha).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+    const fechaFormateada = config.fecha
+      ? `${new Date(config.fecha).toLocaleDateString('es-VE', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric'
+        })} • ${new Date(config.fecha).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        })}`
       : 'No sincronizada';
 
     return (

@@ -109,21 +109,28 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     }
   }
 
-  const handleSubmit = (e) => {
+ const handleSubmit = (e) => {
     e.preventDefault();
     if (!medicamento.trim()) return;
 
     const montoGuardar = montoNumerico > 0 ? montoNumerico : null;
     let montoUsd = null;
     let montoVes = null;
+    let tasaAplicada = null;
+    let fechaTasa = null;
 
     if (montoGuardar !== null) {
+      const tasas = CurrencyService.getTasas();
       if (moneda === 'VES') {
         montoVes = montoGuardar;
         montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
+        tasaAplicada = tasas.USD_BCV?.valor || null;
+        fechaTasa = tasas.USD_BCV?.fecha || null;
       } else {
         montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
         montoUsd = moneda === 'USD_BCV' ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
+        tasaAplicada = tasas[moneda]?.valor || null;
+        fechaTasa = tasas[moneda]?.fecha || null;
       }
     }
 
@@ -137,6 +144,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       moneda: montoGuardar !== null ? moneda : null,
       montoUsd,
       montoVes,
+      tasaAplicada,
+      fechaTasa,
+      fechaRegistroISO: tratamientoAEditar?.fechaRegistroISO || new Date().toISOString(),
       fechaInicio: tratamientoAEditar ? tratamientoAEditar.fechaInicio : new Date().toLocaleDateString()
     };
 
