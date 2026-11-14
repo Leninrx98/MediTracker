@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, ClipboardList, Clock, Tag } from 'lucide-react';
-import { StorageService } from '../services/storage';
-import ModalNuevaObservacion from '../components/ModalNuevaObservacion';
+import { StorageService } from '../../core/db/storage';
+import ModalNuevaObservacion from './ModalNuevaObservacion';
 
 export default function Casos() {
   const [bitacora, setBitacora] = useState([]);

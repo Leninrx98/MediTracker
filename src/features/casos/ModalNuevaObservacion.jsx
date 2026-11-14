@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X, FileText } from 'lucide-react';
-import { StorageService } from '../services/storage';
+import { StorageService } from '../../core/db/storage';
 
 export default function ModalNuevaObservacion({ isOpen, onClose, onObservacionAgregada }) {
   const [titulo, setTitulo] = useState('');
