@@ -1,9 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
-import { Pill, Activity, ShieldCheck, ArrowRight, Download, Upload, Database, DollarSign, RefreshCw, Check, Edit2, X, Clock } from 'lucide-react';
+import {
+  Pill,
+  Activity,
+  ShieldCheck,
+  ArrowRight,
+  Download,
+  Upload,
+  Database,
+  DollarSign,
+  RefreshCw,
+  Check,
+  Edit2,
+  X,
+  Clock,
+  Receipt
+} from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { Link } from 'react-router-dom';
+import ModalDetalleGastos from './ModalDetalleGastos';
 
 export default function Dashboard({ usuario }) {
   const [tratamientos, setTratamientos] = useState([]);
@@ -15,6 +31,7 @@ export default function Dashboard({ usuario }) {
   const [mensajeTasa, setMensajeTasa] = useState(null);
   const [editando, setEditando] = useState(null);
   const [valorTemp, setValorTemp] = useState('');
+  const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
 
   useEffect(() => {
     const data = StorageService.getTratamientos();
@@ -138,6 +155,7 @@ export default function Dashboard({ usuario }) {
 
   return (
     <div className="space-y-6">
+      {/* Saludo y Perfil */}
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Resumen del Día</h2>
@@ -148,13 +166,17 @@ export default function Dashboard({ usuario }) {
         </div>
       </div>
 
-      {/* Tarjeta de Tasas con Binance Referencial */}
+      {/* Tarjeta de Tasas Oficiales BCV */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex justify-between items-center mb-3">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-emerald-50 dark:bg-gray-800 rounded-lg text-emerald-600 dark:text-emerald-400">
               <DollarSign size={20} />
-            </div>            
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Tasas de Cambio</h3>
+              <p className="text-[10px] text-gray-400">Referencia oficial Banco Central de Venezuela</p>
+            </div>
           </div>
 
           <button
@@ -177,9 +199,21 @@ export default function Dashboard({ usuario }) {
             {mensajeTasa.texto}
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={() => setIsDetalleGastosOpen(true)}
+          className="mt-3 w-full flex items-center justify-between px-3 py-2 bg-emerald-50/70 dark:bg-gray-800/70 hover:bg-emerald-100/70 dark:hover:bg-gray-800 text-emerald-700 dark:text-emerald-400 rounded-lg text-xs font-semibold border border-emerald-100 dark:border-gray-600 transition"
+        >
+          <span className="flex items-center gap-1.5">
+            <Receipt size={14} />
+            Ver detalle administrativo de gastos
+          </span>
+          <ArrowRight size={14} />
+        </button>
       </div>
 
-      {/* Tratamientos */}
+      {/* Tratamientos Activos */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex justify-between items-center mb-3">
           <div className="flex items-center gap-2">
@@ -207,7 +241,7 @@ export default function Dashboard({ usuario }) {
         </Link>
       </div>
 
-      {/* Respaldo */}
+      {/* Respaldo Offline */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
         <div className="flex items-center gap-2 mb-2">
           <div className="p-2 bg-purple-50 dark:bg-gray-800 rounded-lg text-purple-600 dark:text-purple-400">
@@ -225,6 +259,12 @@ export default function Dashboard({ usuario }) {
         </div>
         {mensajeBackup && <div className={`mt-3 p-2.5 rounded-lg text-xs font-medium text-center ${mensajeBackup.tipo === 'exito' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{mensajeBackup.texto}</div>}
       </div>
+
+      {/* Modal Administrativo de Gastos */}
+      <ModalDetalleGastos
+        isOpen={isDetalleGastosOpen}
+        onClose={() => setIsDetalleGastosOpen(false)}
+      />
     </div>
   );
 }
