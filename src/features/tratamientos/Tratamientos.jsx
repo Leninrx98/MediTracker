@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Clock, Plus, Trash2, History, QrCode, Stethoscope, ChevronDown, ChevronUp, Edit2, Banknote } from 'lucide-react';
+import { Clock, Plus, Trash2, History, QrCode, Stethoscope, ChevronDown, ChevronUp, Edit2, Banknote, Bell } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService } from '../../core/currency/currencyService';
+import { AlarmService } from '../../core/alarms/alarmService';
 import ModalNuevoTratamiento from './ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
@@ -11,11 +12,12 @@ export default function Tratamientos() {
   const [historial, setHistorial] = useState([]);
   const [tabActiva, setTabActiva] = useState('activos');
   const [gruposColapsados, setGruposColapsados] = useState({});
-  
+  const [alertaAlarma, setAlertaAlarma] = useState(null);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
-  
+
   const [tratamientoAEditar, setTratamientoAEditar] = useState(null);
   const [tratamientoAEliminar, setTratamientoAEliminar] = useState(null);
   const [tratamientoSeleccionadoQR, setTratamientoSeleccionadoQR] = useState(null);
@@ -49,6 +51,16 @@ export default function Tratamientos() {
     setIsQRModalOpen(true);
   };
 
+  const handleExportarAlarma = (tratamiento) => {
+    const res = AlarmService.descargarAlarmasICS(tratamiento);
+    if (res.ok) {
+      setAlertaAlarma(`Archivo de alarmas generado para ${tratamiento.medicamento}. Ábrelo para añadirlo al calendario/reloj de tu teléfono.`);
+    } else {
+      setAlertaAlarma(res.error);
+    }
+    setTimeout(() => setAlertaAlarma(null), 5000);
+  };
+
   const confirmarBorrado = () => {
     if (tratamientoAEliminar) {
       StorageService.archivarTratamiento(tratamientoAEliminar.id, 'Eliminado / Suspendido');
@@ -59,7 +71,7 @@ export default function Tratamientos() {
   };
 
   const toggleGrupo = (grupoKey) => {
-    setGruposColapsados(prev => ({
+    setGruposColapsados((prev) => ({
       ...prev,
       [grupoKey]: !prev[grupoKey]
     }));
@@ -72,7 +84,7 @@ export default function Tratamientos() {
       .trim()
       .split(' ')
       .filter(Boolean)
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
   };
 
@@ -80,7 +92,6 @@ export default function Tratamientos() {
     return lista.reduce((acc, t) => {
       const medicoNom = normalizarTexto(t.medico) || 'General / Sin Médico';
       const especialidadNom = normalizarTexto(t.especialidad) || 'General';
-      
       const normalizedKey = `${medicoNom.toLowerCase()}_${especialidadNom.toLowerCase()}`;
 
       if (!acc[normalizedKey]) {
@@ -118,11 +129,7 @@ export default function Tratamientos() {
           <Banknote size={13} />
           {montoPrincipal}
         </span>
-        {extraInfo && (
-          <span className="font-medium text-emerald-600 dark:text-emerald-300">
-            {extraInfo}
-          </span>
-        )}
+        {extraInfo && <span className="font-medium text-emerald-600 dark:text-emerald-300">{extraInfo}</span>}
       </div>
     );
   };
@@ -133,7 +140,7 @@ export default function Tratamientos() {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Tratamientos</h2>
-        <button 
+        <button
           onClick={abrirNuevoTratamiento}
           className="bg-blue-600 dark:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-1"
         >
@@ -141,17 +148,27 @@ export default function Tratamientos() {
         </button>
       </div>
 
+      {alertaAlarma && (
+        <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-xs font-medium text-blue-800 dark:text-blue-300">
+          {alertaAlarma}
+        </div>
+      )}
+
       {/* Pestañas de Navegación */}
       <div className="flex bg-gray-200 dark:bg-gray-700 p-1 rounded-xl text-xs font-semibold">
-        <button 
+        <button
           onClick={() => setTabActiva('activos')}
-          className={`flex-1 py-2 rounded-lg transition ${tabActiva === 'activos' ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-600 dark:text-gray-400'}`}
+          className={`flex-1 py-2 rounded-lg transition ${
+            tabActiva === 'activos' ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-600 dark:text-gray-400'
+          }`}
         >
           Activos ({tratamientos.length})
         </button>
-        <button 
+        <button
           onClick={() => setTabActiva('historial')}
-          className={`flex-1 py-2 rounded-lg transition flex items-center justify-center gap-1 ${tabActiva === 'historial' ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-600 dark:text-gray-400'}`}
+          className={`flex-1 py-2 rounded-lg transition flex items-center justify-center gap-1 ${
+            tabActiva === 'historial' ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-gray-600 dark:text-gray-400'
+          }`}
         >
           <History size={14} /> Historial ({historial.length})
         </button>
@@ -171,16 +188,14 @@ export default function Tratamientos() {
 
               return (
                 <div key={key} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden transition-colors">
-                  <div 
+                  <div
                     onClick={() => toggleGrupo(key)}
                     className="bg-gray-50 dark:bg-gray-700/60 p-3 flex justify-between items-center cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
                   >
                     <div className="flex items-center gap-2">
                       <Stethoscope size={18} className="text-blue-600 dark:text-blue-400" />
                       <div>
-                        <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight capitalize">
-                          {grupo.medico}
-                        </h3>
+                        <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight capitalize">{grupo.medico}</h3>
                         <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
                           {grupo.especialidad} • <span className="text-blue-600 dark:text-blue-400 font-bold">{grupo.items.length} receta(s)</span>
                         </p>
@@ -202,23 +217,32 @@ export default function Tratamientos() {
                                 <Clock size={13} /> {t.frecuencia || 'Sin frecuencia'}
                               </p>
                             </div>
-                            
+
                             <div className="flex items-center gap-1">
-                              <button 
+                              {t.horasCalculadas?.length > 0 && (
+                                <button
+                                  onClick={() => handleExportarAlarma(t)}
+                                  className="text-amber-500 hover:text-amber-600 p-1 rounded-lg transition"
+                                  title="Exportar alarmas al teléfono (.ics)"
+                                >
+                                  <Bell size={16} />
+                                </button>
+                              )}
+                              <button
                                 onClick={() => abrirEditarTratamiento(t)}
                                 className="text-gray-400 hover:text-blue-500 p-1 rounded-lg transition"
                                 title="Editar tratamiento"
                               >
                                 <Edit2 size={16} />
                               </button>
-                              <button 
+                              <button
                                 onClick={() => abrirGeneradorQR(t)}
                                 className="text-gray-400 hover:text-blue-500 p-1 rounded-lg transition"
                                 title="Generar código QR"
                               >
                                 <QrCode size={16} />
                               </button>
-                              <button 
+                              <button
                                 onClick={() => abrirConfirmacionBorrado(t)}
                                 className="text-gray-400 hover:text-red-500 p-1 rounded-lg transition"
                                 title="Archivar / Eliminar"
@@ -227,6 +251,21 @@ export default function Tratamientos() {
                               </button>
                             </div>
                           </div>
+
+                          {/* Horas de Toma Programadas */}
+                          {t.horasCalculadas?.length > 0 && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {t.horasCalculadas.map((hora) => (
+                                <span
+                                  key={hora}
+                                  className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/50 text-[11px] font-bold text-blue-700 dark:text-blue-300"
+                                >
+                                  {hora}
+                                </span>
+                              ))}
+                              <span className="text-[10px] text-gray-400 ml-1">{AlarmService.formatearDias(t.diasSemana)}</span>
+                            </div>
+                          )}
 
                           {renderCostoTratamiento(t)}
                         </div>
@@ -264,14 +303,14 @@ export default function Tratamientos() {
         </div>
       )}
 
-      <ModalNuevoTratamiento 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
+      <ModalNuevoTratamiento
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
         onTratamientoAgregado={cargarDatos}
         tratamientoAEditar={tratamientoAEditar}
       />
 
-      <ModalConfirmarBorrado 
+      <ModalConfirmarBorrado
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={confirmarBorrado}

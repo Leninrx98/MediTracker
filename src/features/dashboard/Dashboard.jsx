@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   Pill,
-  Activity,
   ShieldCheck,
   ArrowRight,
   Download,
@@ -13,11 +12,13 @@ import {
   Edit2,
   X,
   Clock,
-  Receipt
+  Receipt,
+  Bell
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
+import { AlarmService } from '../../core/alarms/alarmService';
 import { Link } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
 
@@ -61,7 +62,7 @@ export default function Dashboard({ usuario }) {
   const guardarEdicion = (e) => {
     e.preventDefault();
     if (!editando) return;
-    
+
     const res = CurrencyService.setTasaManual(editando, valorTemp);
     if (res.ok) {
       setTasas(res.tasas);
@@ -99,7 +100,7 @@ export default function Dashboard({ usuario }) {
             <Clock size={10} /> Captura: {fechaFormateada}
           </p>
         </div>
-        
+
         {isEditing ? (
           <form onSubmit={guardarEdicion} className="flex items-center gap-1">
             <input
@@ -111,8 +112,12 @@ export default function Dashboard({ usuario }) {
               onChange={(e) => setValorTemp(e.target.value)}
               className="w-20 px-2 py-1 bg-gray-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-600 rounded text-xs font-semibold text-gray-800 dark:text-gray-100 focus:outline-none"
             />
-            <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700"><Check size={14} /></button>
-            <button type="button" onClick={() => setEditando(null)} className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded"><X size={14} /></button>
+            <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700">
+              <Check size={14} />
+            </button>
+            <button type="button" onClick={() => setEditando(null)} className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded">
+              <X size={14} />
+            </button>
           </form>
         ) : (
           <div className="flex items-center gap-2">
@@ -151,6 +156,20 @@ export default function Dashboard({ usuario }) {
     e.target.value = '';
   };
 
+  // Construir agenda de tomas programadas para hoy ordenadas cronológicamente
+  const agendaHoy = tratamientos
+    .filter((t) => t.horasCalculadas?.length > 0 && AlarmService.tocaHoy(t.diasSemana))
+    .flatMap((t) =>
+      t.horasCalculadas.map((hora) => ({
+        id: `${t.id}_${hora}`,
+        hora,
+        medicamento: t.medicamento,
+        dosis: t.dosis,
+        tratamientoCompleto: t
+      }))
+    )
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+
   const nombreMostrar = usuario?.nombre || 'Usuario';
 
   return (
@@ -165,6 +184,49 @@ export default function Dashboard({ usuario }) {
           <ShieldCheck size={16} /> Sistema Estable
         </div>
       </div>
+
+      {/* Tarjeta de Agenda de Tomas del Día */}
+      {agendaHoy.length > 0 && (
+        <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors">
+          <div className="flex justify-between items-center mb-3">
+            <div className="flex items-center gap-2">
+              <div className="p-2 bg-amber-50 dark:bg-gray-800 rounded-lg text-amber-500">
+                <Bell size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Cronograma de Tomas Hoy</h3>
+                <p className="text-[10px] text-gray-400">Toca la campana para exportar alarmas al teléfono</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 mt-2">
+            {agendaHoy.map((toma) => (
+              <div
+                key={toma.id}
+                className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-gray-800/60 rounded-lg text-xs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px]">
+                    {toma.hora}
+                  </span>
+                  <div>
+                    <span className="font-bold text-gray-800 dark:text-gray-100 block">{toma.medicamento}</span>
+                    {toma.dosis && <span className="text-[10px] text-gray-500 dark:text-gray-400">{toma.dosis}</span>}
+                  </div>
+                </div>
+                <button
+                  onClick={() => AlarmService.descargarAlarmasICS(toma.tratamientoCompleto)}
+                  className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
+                  title="Descargar alarmas (.ics)"
+                >
+                  <Bell size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tarjeta de Tasas Oficiales BCV */}
       <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
