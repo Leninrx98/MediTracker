@@ -74,42 +74,59 @@ export default function Dashboard({ usuario }) {
     setTimeout(() => setMensajeTasa(null), 2500);
   };
 
-  const renderFilaTasa = (clave, config) => {
+const renderFilaTasa = (clave, config) => {
     const isEditing = editando === clave;
 
-    const vigenciaTexto = config.fechaVigencia
-      ? new Date(config.fechaVigencia).toLocaleDateString('es-VE', {
-          weekday: 'short',
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric'
-        })
-      : null;
+    const formatearFechaLarga = (isoString) => {
+      if (!isoString) return null;
+      const fechaObj = new Date(isoString);
+      if (isNaN(fechaObj.getTime())) return null;
+      const texto = fechaObj.toLocaleDateString('es-VE', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+      return texto.charAt(0).toUpperCase() + texto.slice(1);
+    };
 
-    const sincronizadoTexto = config.fecha
+    const vigenciaLarga = formatearFechaLarga(config.fechaVigencia);
+    const capturaFechaLarga = formatearFechaLarga(config.fecha);
+    const capturaHora = config.fecha
       ? new Date(config.fecha).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit'
         })
-      : 'No sincronizada';
+      : null;
 
     return (
-      <div key={clave} className="flex items-center justify-between py-2.5 border-b border-gray-100 dark:border-gray-700/50 last:border-0">
-        <div>
+      <div key={clave} className="flex items-center justify-between py-2.5 border-b border-gray-100 dark:border-gray-700/50 last:border-0 gap-2">
+        <div className="space-y-0.5">
           <div className="flex items-center gap-1.5">
             <p className="text-xs font-bold text-gray-700 dark:text-gray-200">{config.label}</p>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 font-medium">
               {config.origen}
             </span>
           </div>
-          <p className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1 mt-0.5">
-            <Clock size={10} />
-            {vigenciaTexto ? `Vigencia BCV: ${vigenciaTexto} (Sync ${sincronizadoTexto})` : `Captura: ${sincronizadoTexto}`}
+
+          {vigenciaLarga && (
+            <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+              Fecha valor BCV: {vigenciaLarga}
+            </p>
+          )}
+
+          <p className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1">
+            <Clock size={10} className="shrink-0" />
+            <span>
+              {capturaFechaLarga
+                ? `Sincronizado: ${capturaFechaLarga} • ${capturaHora}`
+                : 'Sin sincronizar'}
+            </span>
           </p>
         </div>
 
         {isEditing ? (
-          <form onSubmit={guardarEdicion} className="flex items-center gap-1">
+          <form onSubmit={guardarEdicion} className="flex items-center gap-1 shrink-0">
             <input
               type="number"
               step="0.01"
@@ -127,7 +144,7 @@ export default function Dashboard({ usuario }) {
             </button>
           </form>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
               Bs. {CurrencyService.formatVes(config.valor)}
             </span>
