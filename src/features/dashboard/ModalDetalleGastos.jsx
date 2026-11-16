@@ -153,17 +153,18 @@ export default function ModalDetalleGastos({ isOpen, onClose }) {
         </div>
 
         {/* Filtros por Módulo */}
-        <div className="flex gap-1.5 mt-3 overflow-x-auto no-scrollbar pb-1">
+        <div className="grid grid-cols-4 gap-1.5 mt-3 shrink-0">
           {[
             { key: 'TODOS', label: 'Todos' },
-            { key: 'TRATAMIENTOS', label: 'Tratamientos' },
+            { key: 'TRATAMIENTOS', label: 'Tratam.' },
             { key: 'CONSULTAS', label: 'Consultas' },
             { key: 'EXAMENES', label: 'Exámenes' }
           ].map((tab) => (
             <button
               key={tab.key}
+              type="button"
               onClick={() => setFiltro(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+              className={`py-2 px-1 rounded-lg text-[11px] font-semibold text-center truncate transition ${
                 filtro === tab.key
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
