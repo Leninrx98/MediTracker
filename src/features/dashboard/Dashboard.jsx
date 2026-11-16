@@ -76,15 +76,21 @@ export default function Dashboard({ usuario }) {
 
   const renderFilaTasa = (clave, config) => {
     const isEditing = editando === clave;
-    const fechaFormateada = config.fecha
-      ? `${new Date(config.fecha).toLocaleDateString('es-VE', {
+
+    const vigenciaTexto = config.fechaVigencia
+      ? new Date(config.fechaVigencia).toLocaleDateString('es-VE', {
+          weekday: 'short',
           day: '2-digit',
           month: '2-digit',
           year: 'numeric'
-        })} • ${new Date(config.fecha).toLocaleTimeString([], {
+        })
+      : null;
+
+    const sincronizadoTexto = config.fecha
+      ? new Date(config.fecha).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit'
-        })}`
+        })
       : 'No sincronizada';
 
     return (
@@ -97,7 +103,8 @@ export default function Dashboard({ usuario }) {
             </span>
           </div>
           <p className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1 mt-0.5">
-            <Clock size={10} /> Captura: {fechaFormateada}
+            <Clock size={10} />
+            {vigenciaTexto ? `Vigencia BCV: ${vigenciaTexto} (Sync ${sincronizadoTexto})` : `Captura: ${sincronizadoTexto}`}
           </p>
         </div>
 

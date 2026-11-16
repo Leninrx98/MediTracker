@@ -5,6 +5,8 @@ import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 
+const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
+
 export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAgregado, tratamientoAEditar = null }) {
   const [medicamento, setMedicamento] = useState('');
   const [dosis, setDosis] = useState('');
@@ -17,10 +19,12 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   // Estados de Horario y Alarmas
   const [programarHorario, setProgramarHorario] = useState(false);
   const [horaInicio, setHoraInicio] = useState('08:00');
-  const [intervaloHoras, setIntervaloHoras] = useState('8');
+  const [intervaloSelect, setIntervaloSelect] = useState('8');
+  const [intervaloPersonalizado, setIntervaloPersonalizado] = useState('3');
   const [diasSemana, setDiasSemana] = useState(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
 
-  const [sugerenciasMedicos, setSugerenciasMedicos] = useState([]);
+  // Directorio Vinculado Médico -> Especialidad
+  const [perfilesMedicos, setPerfilesMedicos] = useState([]);
   const [sugerenciasEspecialidades, setSugerenciasEspecialidades] = useState([]);
   const [mostrarMedicos, setMostrarMedicos] = useState(false);
   const [mostrarEspecialidades, setMostrarEspecialidades] = useState(false);
@@ -43,21 +47,30 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     if (isOpen) {
       const consultas = ConsultasStorageService.getConsultas();
       const tratamientos = StorageService.getTratamientos();
+      const historial = StorageService.getHistorial();
 
-      const medicosSet = new Set();
+      // Construir mapa único de Médico -> Especialidad
+      const mapaPerfiles = new Map();
       const espSet = new Set();
 
-      consultas.forEach((c) => {
-        if (c.medico) medicosSet.add(normalizarTexto(c.medico));
-        if (c.especialidad) espSet.add(normalizarTexto(c.especialidad));
-      });
+      const registrarPerfil = (medRaw, espRaw) => {
+        const med = normalizarTexto(medRaw);
+        const esp = normalizarTexto(espRaw);
+        if (esp && esp !== 'General') espSet.add(esp);
+        if (!med || med === 'General / Sin Médico') return;
 
-      tratamientos.forEach((t) => {
-        if (t.medico) medicosSet.add(normalizarTexto(t.medico));
-        if (t.especialidad) espSet.add(normalizarTexto(t.especialidad));
-      });
+        const key = med.toLowerCase();
+        const existente = mapaPerfiles.get(key);
+        if (!existente || (esp && esp !== 'General')) {
+          mapaPerfiles.set(key, { medico: med, especialidad: esp || existente?.especialidad || 'General' });
+        }
+      };
 
-      setSugerenciasMedicos(Array.from(medicosSet));
+      // Priorizar primero consultas (directorio de especialistas) y luego tratamientos
+      consultas.forEach((c) => registrarPerfil(c.medico, c.especialidad));
+      [...tratamientos, ...historial].forEach((t) => registrarPerfil(t.medico, t.especialidad));
+
+      setPerfilesMedicos(Array.from(mapaPerfiles.values()));
       setSugerenciasEspecialidades(Array.from(espSet));
 
       if (tratamientoAEditar) {
@@ -72,7 +85,16 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         const tieneHorario = Boolean(tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras);
         setProgramarHorario(tieneHorario);
         setHoraInicio(tratamientoAEditar.horaInicio || '08:00');
-        setIntervaloHoras(tratamientoAEditar.intervaloHoras ? String(tratamientoAEditar.intervaloHoras) : '8');
+
+        const intervStr = tratamientoAEditar.intervaloHoras ? String(tratamientoAEditar.intervaloHoras) : '8';
+        if (INTERVALOS_PREDEFINIDOS.includes(intervStr)) {
+          setIntervaloSelect(intervStr);
+          setIntervaloPersonalizado('3');
+        } else {
+          setIntervaloSelect('CUSTOM');
+          setIntervaloPersonalizado(intervStr);
+        }
+
         setDiasSemana(
           Array.isArray(tratamientoAEditar.diasSemana) && tratamientoAEditar.diasSemana.length > 0
             ? tratamientoAEditar.diasSemana
@@ -88,7 +110,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         setMoneda('USD_BCV');
         setProgramarHorario(false);
         setHoraInicio('08:00');
-        setIntervaloHoras('8');
+        setIntervaloSelect('8');
+        setIntervaloPersonalizado('3');
         setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
       }
     }
@@ -105,7 +128,32 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
   if (!isOpen) return null;
 
-  const medicosFiltrados = sugerenciasMedicos.filter((m) => m.toLowerCase().includes(medico.toLowerCase()));
+  // Autocompletar especialidad vinculada al escribir o elegir médico
+  const handleCambioMedico = (valor) => {
+    setMedico(valor);
+    setMostrarMedicos(true);
+
+    const coincidenciaExacta = perfilesMedicos.find(
+      (p) => p.medico.toLowerCase() === valor.trim().toLowerCase()
+    );
+    if (coincidenciaExacta && coincidenciaExacta.especialidad && coincidenciaExacta.especialidad !== 'General') {
+      setEspecialidad(coincidenciaExacta.especialidad);
+    }
+  };
+
+  const handleSeleccionarPerfilMedico = (perfil) => {
+    setMedico(perfil.medico);
+    if (perfil.especialidad && perfil.especialidad !== 'General') {
+      setEspecialidad(perfil.especialidad);
+    }
+    setMostrarMedicos(false);
+  };
+
+  const perfilesFiltrados = perfilesMedicos.filter((p) =>
+    p.medico.toLowerCase().includes(medico.toLowerCase()) ||
+    p.especialidad.toLowerCase().includes(medico.toLowerCase())
+  );
+
   const especialidadesFiltradas = sugerenciasEspecialidades.filter((e) =>
     e.toLowerCase().includes(especialidad.toLowerCase())
   );
@@ -116,7 +164,19 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     );
   };
 
-  const horasCalculadas = programarHorario ? AlarmService.calcularHorasToma(horaInicio, intervaloHoras) : [];
+  // Intervalo efectivo acotado entre 0.5h y 24h
+  const intervaloEfectivo =
+    intervaloSelect === 'CUSTOM'
+      ? Math.min(24, Math.max(0.5, parseFloat(intervaloPersonalizado) || 1))
+      : Number(intervaloSelect);
+
+  const horasCalculadas = programarHorario ? AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo) : [];
+
+  const formatearIntervaloLegible = (horas) => {
+    if (horas === 0.5) return 'Cada 30 min';
+    if (horas === 1) return 'Cada 1 hora';
+    return `Cada ${horas}h`;
+  };
 
   const montoNumerico = parseFloat(costo) || 0;
   let equivalente = null;
@@ -147,17 +207,18 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         montoVes = montoGuardar;
         montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
         tasaAplicada = tasas.USD_BCV?.valor || null;
-        fechaTasa = tasas.USD_BCV?.fecha || null;
+        fechaTasa = tasas.USD_BCV?.fechaVigencia || tasas.USD_BCV?.fecha || null;
       } else {
         montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
         montoUsd = moneda === 'USD_BCV' ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
         tasaAplicada = tasas[moneda]?.valor || null;
-        fechaTasa = tasas[moneda]?.fecha || null;
+        fechaTasa = tasas[moneda]?.fechaVigencia || tasas[moneda]?.fecha || null;
       }
     }
 
     const frecuenciaFinal =
-      frecuencia.trim() || (programarHorario ? `Cada ${intervaloHoras}h (${AlarmService.formatearDias(diasSemana)})` : '');
+      frecuencia.trim() ||
+      (programarHorario ? `${formatearIntervaloLegible(intervaloEfectivo)} (${AlarmService.formatearDias(diasSemana)})` : '');
 
     const datosTratamiento = {
       medicamento: medicamento.trim(),
@@ -172,7 +233,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       tasaAplicada,
       fechaTasa,
       horaInicio: programarHorario ? horaInicio : null,
-      intervaloHoras: programarHorario ? Number(intervaloHoras) : null,
+      intervaloHoras: programarHorario ? intervaloEfectivo : null,
       diasSemana: programarHorario ? diasSemana : [],
       horasCalculadas,
       fechaRegistroISO: tratamientoAEditar?.fechaRegistroISO || new Date().toISOString(),
@@ -283,18 +344,40 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                       Repetir Cada
                     </label>
                     <select
-                      value={intervaloHoras}
-                      onChange={(e) => setIntervaloHoras(e.target.value)}
+                      value={intervaloSelect}
+                      onChange={(e) => setIntervaloSelect(e.target.value)}
                       className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
                     >
+                      <option value="0.5">Cada 30 min</option>
+                      <option value="1">Cada 1 hora</option>
+                      <option value="2">Cada 2 horas</option>
                       <option value="4">Cada 4 horas</option>
                       <option value="6">Cada 6 horas</option>
                       <option value="8">Cada 8 horas</option>
                       <option value="12">Cada 12 horas</option>
                       <option value="24">1 vez al día (24h)</option>
+                      <option value="CUSTOM">Personalizado...</option>
                     </select>
                   </div>
                 </div>
+
+                {/* Campo Acotado para Intervalo Personalizado (0.5h a 24h) */}
+                {intervaloSelect === 'CUSTOM' && (
+                  <div className="flex items-center justify-between gap-2 bg-white dark:bg-gray-800 p-2 rounded-lg border border-blue-200 dark:border-gray-600">
+                    <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                      Intervalo en horas (0.5 a 24):
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="24"
+                      value={intervaloPersonalizado}
+                      onChange={(e) => setIntervaloPersonalizado(e.target.value)}
+                      className="w-20 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold text-center bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                )}
 
                 {/* Selector de Días */}
                 <div>
@@ -342,8 +425,10 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                 {/* Vista Previa de Horas Calculadas */}
                 {horasCalculadas.length > 0 && (
                   <div className="bg-white dark:bg-gray-800 p-2 rounded-lg border border-blue-100 dark:border-gray-600">
-                    <span className="text-[10px] text-gray-400 block mb-1">Horas generadas automáticamente:</span>
-                    <div className="flex flex-wrap gap-1.5">
+                    <span className="text-[10px] text-gray-400 block mb-1">
+                      Horas generadas ({horasCalculadas.length} toma{horasCalculadas.length > 1 ? 's' : ''}/día):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
                       {horasCalculadas.map((h) => (
                         <span
                           key={h}
@@ -394,7 +479,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
             </div>
           </div>
 
-          {/* Información Médica */}
+          {/* Información Médica con Perfil Vinculado */}
           <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Información Médica</p>
             <div className="space-y-2">
@@ -403,29 +488,26 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                   <User className="absolute left-3 top-2.5 text-gray-400" size={16} />
                   <input
                     type="text"
-                    placeholder="Médico (Ej. Dr. Roberto Mendoza)"
+                    placeholder="Médico (Ej. Dr. Jorno)"
                     value={medico}
                     onFocus={() => setMostrarMedicos(true)}
-                    onChange={(e) => {
-                      setMedico(e.target.value);
-                      setMostrarMedicos(true);
-                    }}
+                    onChange={(e) => handleCambioMedico(e.target.value)}
                     className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-                {mostrarMedicos && medicosFiltrados.length > 0 && (
+                {mostrarMedicos && perfilesFiltrados.length > 0 && (
                   <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                    {medicosFiltrados.map((m, idx) => (
+                    {perfilesFiltrados.map((perfil, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => {
-                          setMedico(m);
-                          setMostrarMedicos(false);
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                        onClick={() => handleSeleccionarPerfilMedico(perfil)}
+                        className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0 flex justify-between items-center"
                       >
-                        {m}
+                        <span className="font-semibold">{perfil.medico}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-gray-800 text-blue-600 dark:text-blue-400 font-medium">
+                          {perfil.especialidad}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -437,7 +519,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                   <Stethoscope className="absolute left-3 top-2.5 text-gray-400" size={16} />
                   <input
                     type="text"
-                    placeholder="Especialidad (Ej. Neumología, Internista)"
+                    placeholder="Especialidad (Ej. Cardiología, Internista)"
                     value={especialidad}
                     onFocus={() => setMostrarEspecialidades(true)}
                     onChange={(e) => {

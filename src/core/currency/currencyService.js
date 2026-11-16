@@ -1,10 +1,10 @@
-// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) para MediTracker
+// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) con fecha de vigencia real BCV
 
 const TASAS_KEY = 'meditracker_tasas_multiples';
 
 const DEFAULT_TASAS = {
-  USD_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'USD (BCV)' },
-  EUR_BCV: { valor: 0, fecha: null, origen: 'Manual', label: 'EUR (BCV)' }
+  USD_BCV: { valor: 0, fecha: null, fechaVigencia: null, origen: 'Manual', label: 'USD (BCV)' },
+  EUR_BCV: { valor: 0, fecha: null, fechaVigencia: null, origen: 'Manual', label: 'EUR (BCV)' }
 };
 
 export const CurrencyService = {
@@ -14,8 +14,8 @@ export const CurrencyService = {
       if (!data) return DEFAULT_TASAS;
       const parsed = JSON.parse(data);
       return {
-        USD_BCV: parsed.USD_BCV || DEFAULT_TASAS.USD_BCV,
-        EUR_BCV: parsed.EUR_BCV || DEFAULT_TASAS.EUR_BCV
+        USD_BCV: { ...DEFAULT_TASAS.USD_BCV, ...parsed.USD_BCV },
+        EUR_BCV: { ...DEFAULT_TASAS.EUR_BCV, ...parsed.EUR_BCV }
       };
     } catch (error) {
       console.error('Error al leer tasas:', error);
@@ -31,10 +31,12 @@ export const CurrencyService = {
       const tasas = CurrencyService.getTasas();
       if (!tasas[tipoMoneda]) return { ok: false, error: 'Moneda no soportada' };
 
+      const ahora = new Date().toISOString();
       tasas[tipoMoneda] = {
         ...tasas[tipoMoneda],
         valor: Number(num.toFixed(2)),
-        fecha: new Date().toISOString(),
+        fecha: ahora,
+        fechaVigencia: ahora,
         origen: 'Manual'
       };
 
@@ -52,10 +54,18 @@ export const CurrencyService = {
       const promesasOficiales = [
         fetch('https://ve.dolarapi.com/v1/dolares/oficial')
           .then((r) => r.json())
-          .then((d) => ({ key: 'USD_BCV', valor: parseFloat(d.promedio) })),
+          .then((d) => ({
+            key: 'USD_BCV',
+            valor: parseFloat(d.promedio),
+            fechaVigencia: d.fechaActualizacion || ahora
+          })),
         fetch('https://ve.dolarapi.com/v1/euros/oficial')
           .then((r) => r.json())
-          .then((d) => ({ key: 'EUR_BCV', valor: parseFloat(d.promedio) }))
+          .then((d) => ({
+            key: 'EUR_BCV',
+            valor: parseFloat(d.promedio),
+            fechaVigencia: d.fechaActualizacion || ahora
+          }))
       ];
 
       const resultados = await Promise.allSettled(promesasOficiales);
@@ -64,11 +74,12 @@ export const CurrencyService = {
 
       resultados.forEach((res) => {
         if (res.status === 'fulfilled' && res.value.valor > 0) {
-          const { key, valor } = res.value;
+          const { key, valor, fechaVigencia } = res.value;
           tasasActuales[key] = {
             ...tasasActuales[key],
             valor: Number(valor.toFixed(2)),
             fecha: ahora,
+            fechaVigencia,
             origen: 'BCV Oficial'
           };
           actualizadas++;
@@ -80,7 +91,7 @@ export const CurrencyService = {
         return {
           ok: true,
           tasas: tasasActuales,
-          mensaje: 'Tasas oficiales BCV actualizadas.'
+          mensaje: 'Tasas oficiales BCV sincronizadas con su fecha de vigencia.'
         };
       }
 

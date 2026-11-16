@@ -13,10 +13,10 @@ const DIAS_MAP = [
 export const AlarmService = {
   DIAS_SEMANA: DIAS_MAP,
 
-  // Calcular lista ordenada de horas ["08:00", "16:00", "00:00"] según hora inicio e intervalo
+  // Calcular lista ordenada de horas ["08:00", "08:30", ...] según hora inicio e intervalo (0.5h a 24h)
   calcularHorasToma: (horaInicio = '08:00', intervaloHoras = 8) => {
     const intervalo = Number(intervaloHoras);
-    if (!horaInicio || !intervalo || intervalo <= 0 || intervalo > 24) {
+    if (!horaInicio || isNaN(intervalo) || intervalo < 0.5 || intervalo > 24) {
       return horaInicio ? [horaInicio] : [];
     }
 
@@ -25,17 +25,19 @@ export const AlarmService = {
     const mm = parseInt(mmStr, 10);
     if (isNaN(hh) || isNaN(mm)) return [];
 
-    const tomasPorDia = Math.max(1, Math.floor(24 / intervalo));
-    const horas = [];
+    const intervaloMinutos = Math.round(intervalo * 60);
+    const minutosInicio = hh * 60 + mm;
+    const tomasPorDia = Math.max(1, Math.floor(1440 / intervaloMinutos));
+    const horasSet = new Set();
 
     for (let i = 0; i < tomasPorDia; i++) {
-      const horaCalculada = (hh + i * intervalo) % 24;
-      const hFormat = String(horaCalculada).padStart(2, '0');
-      const mFormat = String(mm).padStart(2, '0');
-      horas.push(`${hFormat}:${mFormat}`);
+      const totalMin = (minutosInicio + i * intervaloMinutos) % 1440;
+      const hFormat = String(Math.floor(totalMin / 60)).padStart(2, '0');
+      const mFormat = String(totalMin % 60).padStart(2, '0');
+      horasSet.add(`${hFormat}:${mFormat}`);
     }
 
-    return horas.sort();
+    return Array.from(horasSet).sort();
   },
 
   // Verificar si el tratamiento está programado para el día actual
@@ -70,9 +72,10 @@ export const AlarmService = {
       return { ok: false, error: 'Este tratamiento no tiene horarios configurados.' };
     }
 
-    const dias = Array.isArray(tratamiento.diasSemana) && tratamiento.diasSemana.length > 0
-      ? tratamiento.diasSemana
-      : ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'];
+    const dias =
+      Array.isArray(tratamiento.diasSemana) && tratamiento.diasSemana.length > 0
+        ? tratamiento.diasSemana
+        : ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'];
 
     // Mapear códigos internos a estándar RFC 5545 (MO, TU, WE, TH, FR, SA, SU)
     const rfcDaysMap = { LU: 'MO', MA: 'TU', MI: 'WE', JU: 'TH', VI: 'FR', SA: 'SA', DO: 'SU' };
@@ -97,11 +100,14 @@ export const AlarmService = {
       const [h, m] = hora.split(':');
       const dtStart = `${fechaBase}T${h}${m}00`;
       const finMin = String((parseInt(m, 10) + 10) % 60).padStart(2, '0');
-      const finHora = parseInt(m, 10) + 10 >= 60 ? String((parseInt(h, 10) + 1) % 24).padStart(2, '0') : h;
+      const finHora =
+        parseInt(m, 10) + 10 >= 60 ? String((parseInt(h, 10) + 1) % 24).padStart(2, '0') : h;
       const dtEnd = `${fechaBase}T${finHora}${finMin}00`;
 
       const titulo = `💊 Toma: ${tratamiento.medicamento}${tratamiento.dosis ? ` (${tratamiento.dosis})` : ''}`;
-      const descripcion = `Recordatorio MediTracker • Médico: ${tratamiento.medico || 'General'} • Frecuencia: ${tratamiento.frecuencia || `Cada ${tratamiento.intervaloHoras}h`}`;
+      const descripcion = `Recordatorio MediTracker • Médico: ${tratamiento.medico || 'General'} • Frecuencia: ${
+        tratamiento.frecuencia || `Cada ${tratamiento.intervaloHoras}h`
+      }`;
 
       icsLines.push(
         'BEGIN:VEVENT',
