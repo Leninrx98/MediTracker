@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Pill, User, Stethoscope, DollarSign, Bell, AlertTriangle } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
-import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
+import { CatalogoService } from '../../core/db/catalogoService';
 
 const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
 
@@ -23,7 +23,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   const [intervaloPersonalizado, setIntervaloPersonalizado] = useState('3');
   const [diasSemana, setDiasSemana] = useState(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
 
-  // Directorio Vinculado Médico -> Especialidad
+  // Directorio Vinculado Médico + Especialidad desde CatalogoService
   const [perfilesMedicos, setPerfilesMedicos] = useState([]);
   const [sugerenciasEspecialidades, setSugerenciasEspecialidades] = useState([]);
   const [mostrarMedicos, setMostrarMedicos] = useState(false);
@@ -32,53 +32,17 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   const medicoRef = useRef(null);
   const especialidadRef = useRef(null);
 
-  const normalizarTexto = (str) => {
-    if (!str) return '';
-    return str
-      .toLowerCase()
-      .trim()
-      .split(' ')
-      .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-  };
-
   useEffect(() => {
     if (isOpen) {
-      const consultas = ConsultasStorageService.getConsultas();
-      const tratamientos = StorageService.getTratamientos();
-      const historial = StorageService.getHistorial();
-
-      // Construir mapa único de Médico -> Especialidad
-      const mapaPerfiles = new Map();
-      const espSet = new Set();
-
-      const registrarPerfil = (medRaw, espRaw) => {
-        const med = normalizarTexto(medRaw);
-        const esp = normalizarTexto(espRaw);
-        if (esp && esp !== 'General') espSet.add(esp);
-        if (!med || med === 'General / Sin Médico') return;
-
-        const key = med.toLowerCase();
-        const existente = mapaPerfiles.get(key);
-        if (!existente || (esp && esp !== 'General')) {
-          mapaPerfiles.set(key, { medico: med, especialidad: esp || existente?.especialidad || 'General' });
-        }
-      };
-
-      // Priorizar primero consultas (directorio de especialistas) y luego tratamientos
-      consultas.forEach((c) => registrarPerfil(c.medico, c.especialidad));
-      [...tratamientos, ...historial].forEach((t) => registrarPerfil(t.medico, t.especialidad));
-
-      setPerfilesMedicos(Array.from(mapaPerfiles.values()));
-      setSugerenciasEspecialidades(Array.from(espSet));
+      setPerfilesMedicos(CatalogoService.getPerfilesMedicos());
+      setSugerenciasEspecialidades(CatalogoService.getEspecialidades());
 
       if (tratamientoAEditar) {
         setMedicamento(tratamientoAEditar.medicamento || '');
         setDosis(tratamientoAEditar.dosis || '');
         setFrecuencia(tratamientoAEditar.frecuencia || '');
-        setMedico(normalizarTexto(tratamientoAEditar.medico) || '');
-        setEspecialidad(normalizarTexto(tratamientoAEditar.especialidad) || '');
+        setMedico(CatalogoService.normalizarTexto(tratamientoAEditar.medico) || '');
+        setEspecialidad(CatalogoService.normalizarTexto(tratamientoAEditar.especialidad) || '');
         setCosto(tratamientoAEditar.costo ? tratamientoAEditar.costo.toString() : '');
         setMoneda(tratamientoAEditar.moneda || 'USD_BCV');
 
@@ -128,16 +92,16 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
   if (!isOpen) return null;
 
-  // Autocompletar especialidad vinculada al escribir o elegir médico
+  // Autocompleta especialidad solo si hay un único médico con ese nombre; si hay homónimos, deja elegir en la lista
   const handleCambioMedico = (valor) => {
     setMedico(valor);
     setMostrarMedicos(true);
 
-    const coincidenciaExacta = perfilesMedicos.find(
+    const coincidencias = perfilesMedicos.filter(
       (p) => p.medico.toLowerCase() === valor.trim().toLowerCase()
     );
-    if (coincidenciaExacta && coincidenciaExacta.especialidad && coincidenciaExacta.especialidad !== 'General') {
-      setEspecialidad(coincidenciaExacta.especialidad);
+    if (coincidencias.length === 1 && coincidencias[0].especialidad !== 'General') {
+      setEspecialidad(coincidencias[0].especialidad);
     }
   };
 
@@ -149,9 +113,10 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     setMostrarMedicos(false);
   };
 
-  const perfilesFiltrados = perfilesMedicos.filter((p) =>
-    p.medico.toLowerCase().includes(medico.toLowerCase()) ||
-    p.especialidad.toLowerCase().includes(medico.toLowerCase())
+  const perfilesFiltrados = perfilesMedicos.filter(
+    (p) =>
+      p.medico.toLowerCase().includes(medico.toLowerCase()) ||
+      p.especialidad.toLowerCase().includes(medico.toLowerCase())
   );
 
   const especialidadesFiltradas = sugerenciasEspecialidades.filter((e) =>
@@ -224,8 +189,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       medicamento: medicamento.trim(),
       dosis: dosis.trim(),
       frecuencia: frecuenciaFinal,
-      medico: normalizarTexto(medico) || 'General / Sin Médico',
-      especialidad: normalizarTexto(especialidad) || 'General',
+      medico: CatalogoService.normalizarTexto(medico) || 'General / Sin Médico',
+      especialidad: CatalogoService.normalizarTexto(especialidad) || 'General',
       costo: montoGuardar,
       moneda: montoGuardar !== null ? moneda : null,
       montoUsd,
@@ -488,7 +453,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                   <User className="absolute left-3 top-2.5 text-gray-400" size={16} />
                   <input
                     type="text"
-                    placeholder="Médico (Ej. Dr. Jorno)"
+                    placeholder="Médico (Ej. Dr. Carlos Gómez)"
                     value={medico}
                     onFocus={() => setMostrarMedicos(true)}
                     onChange={(e) => handleCambioMedico(e.target.value)}
@@ -497,9 +462,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                 </div>
                 {mostrarMedicos && perfilesFiltrados.length > 0 && (
                   <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                    {perfilesFiltrados.map((perfil, idx) => (
+                    {perfilesFiltrados.map((perfil) => (
                       <button
-                        key={idx}
+                        key={perfil.key}
                         type="button"
                         onClick={() => handleSeleccionarPerfilMedico(perfil)}
                         className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0 flex justify-between items-center"
