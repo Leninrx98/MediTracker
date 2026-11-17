@@ -1,4 +1,4 @@
-// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) con fecha de vigencia real BCV
+// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) con precisión exacta sin redondeo
 
 const TASAS_KEY = 'meditracker_tasas_multiples';
 
@@ -25,7 +25,9 @@ export const CurrencyService = {
 
   setTasaManual: (tipoMoneda, valor) => {
     try {
-      const num = parseFloat(valor);
+      // Soportar tanto coma como punto decimal en entrada manual
+      const limpio = String(valor).replace(',', '.');
+      const num = parseFloat(limpio);
       if (isNaN(num) || num <= 0) return { ok: false, error: 'Valor inválido' };
 
       const tasas = CurrencyService.getTasas();
@@ -34,7 +36,7 @@ export const CurrencyService = {
       const ahora = new Date().toISOString();
       tasas[tipoMoneda] = {
         ...tasas[tipoMoneda],
-        valor: Number(num.toFixed(2)),
+        valor: num, // Sin redondeo forzado
         fecha: ahora,
         fechaVigencia: ahora,
         origen: 'Manual'
@@ -77,7 +79,7 @@ export const CurrencyService = {
           const { key, valor, fechaVigencia } = res.value;
           tasasActuales[key] = {
             ...tasasActuales[key],
-            valor: Number(valor.toFixed(2)),
+            valor: valor, // Valor exacto tal cual lo publica el BCV
             fecha: ahora,
             fechaVigencia,
             origen: 'BCV Oficial'
@@ -91,7 +93,7 @@ export const CurrencyService = {
         return {
           ok: true,
           tasas: tasasActuales,
-          mensaje: 'Tasas oficiales BCV sincronizadas con su fecha de vigencia.'
+          mensaje: 'Tasas oficiales BCV sincronizadas con precisión exacta.'
         };
       }
 
@@ -115,10 +117,19 @@ export const CurrencyService = {
     return tasa > 0 ? Number((num / tasa).toFixed(2)) : 0;
   },
 
+  // Formateo para montos en Bolívares (2 decimales comerciales)
   formatVes: (monto) => {
     return new Intl.NumberFormat('es-VE', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     }).format(monto || 0);
+  },
+
+  // Formateo exacto para la tasa BCV (preserva hasta 4 decimales sin redondear)
+  formatTasa: (tasa) => {
+    return new Intl.NumberFormat('es-VE', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4
+    }).format(tasa || 0);
   }
 };

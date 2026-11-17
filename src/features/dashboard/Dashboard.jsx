@@ -74,7 +74,7 @@ export default function Dashboard({ usuario }) {
     setTimeout(() => setMensajeTasa(null), 2500);
   };
 
-const renderFilaTasa = (clave, config) => {
+  const renderFilaTasa = (clave, config) => {
     const isEditing = editando === clave;
 
     const formatearFechaLarga = (isoString) => {
@@ -129,12 +129,12 @@ const renderFilaTasa = (clave, config) => {
           <form onSubmit={guardarEdicion} className="flex items-center gap-1 shrink-0">
             <input
               type="number"
-              step="0.01"
-              min="0.01"
+              step="any"
+              min="0.0001"
               autoFocus
               value={valorTemp}
               onChange={(e) => setValorTemp(e.target.value)}
-              className="w-20 px-2 py-1 bg-gray-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-600 rounded text-xs font-semibold text-gray-800 dark:text-gray-100 focus:outline-none"
+              className="w-24 px-2 py-1 bg-gray-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-600 rounded text-xs font-semibold text-gray-800 dark:text-gray-100 focus:outline-none"
             />
             <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700">
               <Check size={14} />
@@ -146,7 +146,7 @@ const renderFilaTasa = (clave, config) => {
         ) : (
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-              Bs. {CurrencyService.formatVes(config.valor)}
+              Bs. {CurrencyService.formatTasa(config.valor)}
             </span>
             <button onClick={() => iniciarEdicion(clave, config.valor)} className="text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition" title="Editar tasa manual">
               <Edit2 size={14} />
