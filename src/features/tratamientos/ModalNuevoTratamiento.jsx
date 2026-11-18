@@ -1,23 +1,29 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, FileText, User, Stethoscope, Building2, MapPin, Star } from 'lucide-react';
-import { ExamenesStorageService } from '../../core/db/examenesStorage';
+import { X, Pill, User, Stethoscope, DollarSign, Bell, AlertTriangle } from 'lucide-react';
+import { StorageService } from '../../core/db/storage';
 import { CurrencyService } from '../../core/currency/currencyService';
+import { AlarmService } from '../../core/alarms/alarmService';
 import { CatalogoService } from '../../core/db/catalogoService';
 
-export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, examenAEditar = null }) {
-  const [estudio, setEstudio] = useState('');
-  const [esControlPropio, setEsControlPropio] = useState(false);
+const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
+
+export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAgregado, tratamientoAEditar = null }) {
+  const [medicamento, setMedicamento] = useState('');
+  const [dosis, setDosis] = useState('');
+  const [frecuencia, setFrecuencia] = useState('');
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
-  const [centro, setCentro] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [calificacion, setCalificacion] = useState(5);
-  const [tipoMoneda, setTipoMoneda] = useState('USD_BCV');
-  const [montoBs, setMontoBs] = useState('');
-  const [tasaBcv, setTasaBcv] = useState('');
-  const [montoUsd, setMontoUsd] = useState('');
-  const [metodoPago, setMetodoPago] = useState('Efectivo USD');
+  const [costo, setCosto] = useState('');
+  const [moneda, setMoneda] = useState('USD_BCV');
 
+  // Estados de Horario y Alarmas
+  const [programarHorario, setProgramarHorario] = useState(false);
+  const [horaInicio, setHoraInicio] = useState('08:00');
+  const [intervaloSelect, setIntervaloSelect] = useState('8');
+  const [intervaloPersonalizado, setIntervaloPersonalizado] = useState('3');
+  const [diasSemana, setDiasSemana] = useState(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
+
+  // Directorio Vinculado Médico + Especialidad desde CatalogoService
   const [perfilesMedicos, setPerfilesMedicos] = useState([]);
   const [sugerenciasEspecialidades, setSugerenciasEspecialidades] = useState([]);
   const [mostrarMedicos, setMostrarMedicos] = useState(false);
@@ -31,39 +37,49 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
       setPerfilesMedicos(CatalogoService.getPerfilesMedicos());
       setSugerenciasEspecialidades(CatalogoService.getEspecialidades());
 
-      const tasasGuardadas = CurrencyService.getTasas();
+      if (tratamientoAEditar) {
+        setMedicamento(tratamientoAEditar.medicamento || '');
+        setDosis(tratamientoAEditar.dosis || '');
+        setFrecuencia(tratamientoAEditar.frecuencia || '');
+        setMedico(CatalogoService.normalizarTexto(tratamientoAEditar.medico) || '');
+        setEspecialidad(CatalogoService.normalizarTexto(tratamientoAEditar.especialidad) || '');
+        setCosto(tratamientoAEditar.costo ? tratamientoAEditar.costo.toString() : '');
+        setMoneda(tratamientoAEditar.moneda || 'USD_BCV');
 
-      if (examenAEditar) {
-        const esPropio = examenAEditar.medico === 'Control Propio' || examenAEditar.medico === 'Sin Indicar';
-        setEstudio(examenAEditar.estudio || '');
-        setEsControlPropio(esPropio);
-        setMedico(esPropio ? '' : CatalogoService.normalizarTexto(examenAEditar.medico) || '');
-        setEspecialidad(esPropio ? '' : CatalogoService.normalizarTexto(examenAEditar.especialidad) || '');
-        setCentro(examenAEditar.centro || '');
-        setDireccion(examenAEditar.direccion || '');
-        setCalificacion(examenAEditar.calificacion || 5);
-        setTipoMoneda(examenAEditar.tipoMoneda || 'USD_BCV');
-        setMontoBs(examenAEditar.montoBs || '');
-        setTasaBcv(examenAEditar.tasaBcv || (tasasGuardadas.USD_BCV?.valor > 0 ? tasasGuardadas.USD_BCV.valor : ''));
-        setMontoUsd(examenAEditar.montoUsd || '');
-        setMetodoPago(examenAEditar.metodoPago || 'Efectivo USD');
+        const tieneHorario = Boolean(tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras);
+        setProgramarHorario(tieneHorario);
+        setHoraInicio(tratamientoAEditar.horaInicio || '08:00');
+
+        const intervStr = tratamientoAEditar.intervaloHoras ? String(tratamientoAEditar.intervaloHoras) : '8';
+        if (INTERVALOS_PREDEFINIDOS.includes(intervStr)) {
+          setIntervaloSelect(intervStr);
+          setIntervaloPersonalizado('3');
+        } else {
+          setIntervaloSelect('CUSTOM');
+          setIntervaloPersonalizado(intervStr);
+        }
+
+        setDiasSemana(
+          Array.isArray(tratamientoAEditar.diasSemana) && tratamientoAEditar.diasSemana.length > 0
+            ? tratamientoAEditar.diasSemana
+            : ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']
+        );
       } else {
-        const tasaDefault = tasasGuardadas.USD_BCV?.valor > 0 ? tasasGuardadas.USD_BCV.valor.toString() : '';
-        setEstudio('');
-        setEsControlPropio(false);
+        setMedicamento('');
+        setDosis('');
+        setFrecuencia('');
         setMedico('');
         setEspecialidad('');
-        setCentro('');
-        setDireccion('');
-        setCalificacion(5);
-        setTipoMoneda('USD_BCV');
-        setMontoBs('');
-        setTasaBcv(tasaDefault);
-        setMontoUsd('');
-        setMetodoPago('Efectivo USD');
+        setCosto('');
+        setMoneda('USD_BCV');
+        setProgramarHorario(false);
+        setHoraInicio('08:00');
+        setIntervaloSelect('8');
+        setIntervaloPersonalizado('3');
+        setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
       }
     }
-  }, [isOpen, examenAEditar]);
+  }, [isOpen, tratamientoAEditar]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -73,6 +89,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  if (!isOpen) return null;
 
   const handleCambioMedico = (valor) => {
     setMedico(valor);
@@ -94,45 +112,6 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     setMostrarMedicos(false);
   };
 
-  const handleTipoMonedaChange = (nuevaMoneda) => {
-    setTipoMoneda(nuevaMoneda);
-    const tasas = CurrencyService.getTasas();
-    const valorTasa = tasas[nuevaMoneda]?.valor || 0;
-    if (valorTasa > 0) {
-      setTasaBcv(valorTasa.toString());
-      if (montoUsd && parseFloat(montoUsd) > 0) {
-        setMontoBs((parseFloat(montoUsd) * valorTasa).toFixed(2));
-      } else if (montoBs && parseFloat(montoBs) > 0) {
-        setMontoUsd((parseFloat(montoBs) / valorTasa).toFixed(2));
-      }
-    }
-  };
-
-  const handleBsChange = (val) => {
-    setMontoBs(val);
-    if (val && tasaBcv && parseFloat(tasaBcv) > 0) {
-      setMontoUsd((parseFloat(val) / parseFloat(tasaBcv)).toFixed(2));
-    }
-  };
-
-  const handleTasaChange = (val) => {
-    setTasaBcv(val);
-    if (montoBs && val && parseFloat(val) > 0) {
-      setMontoUsd((parseFloat(montoBs) / parseFloat(val)).toFixed(2));
-    } else if (montoUsd && val && parseFloat(val) > 0) {
-      setMontoBs((parseFloat(montoUsd) * parseFloat(val)).toFixed(2));
-    }
-  };
-
-  const handleUsdChange = (val) => {
-    setMontoUsd(val);
-    if (val && tasaBcv && parseFloat(tasaBcv) > 0) {
-      setMontoBs((parseFloat(val) * parseFloat(tasaBcv)).toFixed(2));
-    }
-  };
-
-  if (!isOpen) return null;
-
   const perfilesFiltrados = perfilesMedicos.filter(
     (p) =>
       p.medico.toLowerCase().includes(medico.toLowerCase()) ||
@@ -143,54 +122,105 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     e.toLowerCase().includes(especialidad.toLowerCase())
   );
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!estudio.trim()) return;
-
-    const medicoFinal = esControlPropio
-      ? 'Control Propio'
-      : CatalogoService.normalizarTexto(medico) || 'Control Propio';
-
-    const especialidadFinal =
-      medicoFinal === 'Control Propio'
-        ? 'Chequeo Preventivo'
-        : CatalogoService.normalizarTexto(especialidad) || 'General';
-
-    const datosExamen = {
-      estudio: estudio.trim(),
-      esControlPropio: medicoFinal === 'Control Propio',
-      medico: medicoFinal,
-      especialidad: especialidadFinal,
-      centro: centro.trim() || 'Laboratorio / Centro Médico',
-      direccion: direccion.trim(),
-      calificacion: Number(calificacion),
-      tipoMoneda,
-      montoBs: montoBs ? parseFloat(montoBs) : 0,
-      tasaBcv: tasaBcv ? parseFloat(tasaBcv) : 0,
-      montoUsd: montoUsd ? parseFloat(montoUsd) : 0,
-      metodoPago
-    };
-
-    if (examenAEditar) {
-      ExamenesStorageService.actualizarExamen(examenAEditar.id, datosExamen);
-    } else {
-      ExamenesStorageService.saveExamen(datosExamen);
-    }
-
-    onExamenAgregado();
-    onClose();
+  const toggleDia = (diaKey) => {
+    setDiasSemana((prev) =>
+      prev.includes(diaKey) ? (prev.length > 1 ? prev.filter((d) => d !== diaKey) : prev) : [...prev, diaKey]
+    );
   };
 
-  const simboloMoneda = tipoMoneda === 'EUR_BCV' ? '€' : '$';
+  const intervaloEfectivo =
+    intervaloSelect === 'CUSTOM'
+      ? Math.min(24, Math.max(0.5, parseFloat(intervaloPersonalizado) || 1))
+      : Number(intervaloSelect);
+
+  const horasCalculadas = programarHorario ? AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo) : [];
+
+  const formatearIntervaloLegible = (horas) => {
+    if (horas === 0.5) return 'Cada 30 min';
+    if (horas === 1) return 'Cada 1 hora';
+    return `Cada ${horas}h`;
+  };
+
+  const montoNumerico = parseFloat(costo) || 0;
+  let equivalente = null;
+
+  if (montoNumerico > 0) {
+    if (moneda === 'VES') {
+      const usdRef = CurrencyService.convertFromVes(montoNumerico, 'USD_BCV');
+      if (usdRef > 0) equivalente = `≈ $ ${CurrencyService.formatVes(usdRef)} (BCV)`;
+    } else {
+      const ves = CurrencyService.convertToVes(montoNumerico, moneda);
+      if (ves > 0) equivalente = `≈ Bs. ${CurrencyService.formatVes(ves)}`;
+    }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!medicamento.trim()) return;
+
+    const montoGuardar = montoNumerico > 0 ? montoNumerico : null;
+    let montoUsd = null;
+    let montoVes = null;
+    let tasaAplicada = null;
+    let fechaTasa = null;
+
+    if (montoGuardar !== null) {
+      const tasas = CurrencyService.getTasas();
+      if (moneda === 'VES') {
+        montoVes = montoGuardar;
+        montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
+        tasaAplicada = tasas.USD_BCV?.valor || null;
+        fechaTasa = tasas.USD_BCV?.fechaVigencia || tasas.USD_BCV?.fecha || null;
+      } else {
+        montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
+        montoUsd = moneda === 'USD_BCV' ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
+        tasaAplicada = tasas[moneda]?.valor || null;
+        fechaTasa = tasas[moneda]?.fechaVigencia || tasas[moneda]?.fecha || null;
+      }
+    }
+
+    const frecuenciaFinal =
+      frecuencia.trim() ||
+      (programarHorario ? `${formatearIntervaloLegible(intervaloEfectivo)} (${AlarmService.formatearDias(diasSemana)})` : '');
+
+    const datosTratamiento = {
+      medicamento: medicamento.trim(),
+      dosis: dosis.trim(),
+      frecuencia: frecuenciaFinal,
+      medico: CatalogoService.normalizarTexto(medico) || 'General / Sin Médico',
+      especialidad: CatalogoService.normalizarTexto(especialidad) || 'General',
+      costo: montoGuardar,
+      moneda: montoGuardar !== null ? moneda : null,
+      montoUsd,
+      montoVes,
+      tasaAplicada,
+      fechaTasa,
+      horaInicio: programarHorario ? horaInicio : null,
+      intervaloHoras: programarHorario ? intervaloEfectivo : null,
+      diasSemana: programarHorario ? diasSemana : [],
+      horasCalculadas,
+      fechaRegistroISO: tratamientoAEditar?.fechaRegistroISO || new Date().toISOString(),
+      fechaInicio: tratamientoAEditar ? tratamientoAEditar.fechaInicio : new Date().toLocaleDateString()
+    };
+
+    if (tratamientoAEditar) {
+      StorageService.actualizarTratamiento(tratamientoAEditar.id, datosTratamiento);
+    } else {
+      StorageService.saveTratamiento(datosTratamiento);
+    }
+
+    onTratamientoAgregado();
+    onClose();
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-gray-100 dark:border-gray-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-            <FileText size={20} />
+            <Pill size={20} />
             <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100">
-              {examenAEditar ? 'Editar Examen' : 'Nuevo Examen / Estudio'}
+              {tratamientoAEditar ? 'Editar Tratamiento' : 'Nuevo Tratamiento'}
             </h3>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
@@ -198,242 +228,287 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
           </button>
         </div>
 
+        {/* Banner de Advertencia al Editar un Tratamiento con Horarios */}
+        {tratamientoAEditar && tratamientoAEditar.horasCalculadas?.length > 0 && (
+          <div className="mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <p>
+              <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda <strong>eliminar manualmente las alarmas antiguas</strong> en el calendario/reloj de tu teléfono antes de exportar las nuevas.
+            </p>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-              Nombre del Estudio / Examen *
+              Tratamiento / Medicamento / Terapia *
             </label>
             <input
               type="text"
-              placeholder="Ej. Perfil 20, Radiografía, Hematología"
-              value={estudio}
-              onChange={(e) => setEstudio(e.target.value)}
+              placeholder="Ej. Tachipirín, Crema tópica, Fisioterapia"
+              value={medicamento}
+              onChange={(e) => setMedicamento(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
             />
           </div>
 
-          {/* Selector de Origen Clínico: Orden Médica vs Control Preventivo */}
-          <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-200 dark:border-gray-600 space-y-2">
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setEsControlPropio(false)}
-                className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
-                  !esControlPropio
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300'
-                }`}
-              >
-                Orden Médica
-              </button>
-              <button
-                type="button"
-                onClick={() => setEsControlPropio(true)}
-                className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
-                  esControlPropio
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300'
-                }`}
-              >
-                Control Propio
-              </button>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Dosis / Aplicación</label>
+              <input
+                type="text"
+                placeholder="Ej. 500mg, 1 sesión"
+                value={dosis}
+                onChange={(e) => setDosis(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Indicaciones</label>
+              <input
+                type="text"
+                placeholder="Ej. Con comidas"
+                value={frecuencia}
+                onChange={(e) => setFrecuencia(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
 
-            {esControlPropio ? (
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 px-1">
-                Examen realizado por iniciativa propia o chequeo preventivo previo a consulta.
-              </p>
-            ) : (
-              <div className="space-y-2 pt-1">
-                <div className="relative" ref={medicoRef}>
-                  <div className="relative">
-                    <User className="absolute left-3 top-2.5 text-gray-400" size={15} />
+          {/* Configurador de Horarios y Alarmas */}
+          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-gray-700/40 border border-blue-100 dark:border-gray-600 space-y-2.5">
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
+                <Bell size={14} /> Programar Horario y Alarmas
+              </span>
+              <input
+                type="checkbox"
+                checked={programarHorario}
+                onChange={(e) => setProgramarHorario(e.target.checked)}
+                className="w-4 h-4 accent-blue-600 rounded"
+              />
+            </label>
+
+            {programarHorario && (
+              <div className="space-y-2.5 pt-1 border-t border-blue-100 dark:border-gray-600">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                      1ra Toma / Sesión
+                    </label>
                     <input
-                      type="text"
-                      placeholder="Médico que lo indicó (Ej. Dr. Carlos Gómez)"
-                      value={medico}
-                      onFocus={() => setMostrarMedicos(true)}
-                      onChange={(e) => handleCambioMedico(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      type="time"
+                      value={horaInicio}
+                      onChange={(e) => setHoraInicio(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
                     />
                   </div>
-                  {mostrarMedicos && perfilesFiltrados.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                      {perfilesFiltrados.map((perfil) => (
-                        <button
-                          key={perfil.key}
-                          type="button"
-                          onClick={() => handleSeleccionarPerfilMedico(perfil)}
-                          className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0 flex justify-between items-center"
-                        >
-                          <span className="font-semibold">{perfil.medico}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-gray-800 text-blue-600 dark:text-blue-400 font-medium">
-                            {perfil.especialidad}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
+                      Repetir Cada
+                    </label>
+                    <select
+                      value={intervaloSelect}
+                      onChange={(e) => setIntervaloSelect(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
+                    >
+                      <option value="0.5">Cada 30 min</option>
+                      <option value="1">Cada 1 hora</option>
+                      <option value="2">Cada 2 horas</option>
+                      <option value="4">Cada 4 horas</option>
+                      <option value="6">Cada 6 horas</option>
+                      <option value="8">Cada 8 horas</option>
+                      <option value="12">Cada 12 horas</option>
+                      <option value="24">1 vez al día (24h)</option>
+                      <option value="CUSTOM">Personalizado...</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div className="relative" ref={especialidadRef}>
-                  <div className="relative">
-                    <Stethoscope className="absolute left-3 top-2.5 text-gray-400" size={15} />
+                {intervaloSelect === 'CUSTOM' && (
+                  <div className="flex items-center justify-between gap-2 bg-white dark:bg-gray-800 p-2 rounded-lg border border-blue-200 dark:border-gray-600">
+                    <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                      Intervalo en horas (0.5 a 24):
+                    </label>
                     <input
-                      type="text"
-                      placeholder="Especialidad (Ej. Internista, Cardiología)"
-                      value={especialidad}
-                      onFocus={() => setMostrarEspecialidades(true)}
-                      onChange={(e) => {
-                        setEspecialidad(e.target.value);
-                        setMostrarEspecialidades(true);
-                      }}
-                      className="w-full pl-9 pr-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="24"
+                      value={intervaloPersonalizado}
+                      onChange={(e) => setIntervaloPersonalizado(e.target.value)}
+                      className="w-20 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-xs font-bold text-center bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100"
                     />
                   </div>
-                  {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                      {especialidadesFiltradas.map((esp, idx) => (
+                )}
+
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="text-[10px] font-semibold text-gray-600 dark:text-gray-300">Días de aplicación</span>
+                    <div className="flex gap-1.5 text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI'])}
+                        className="text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        Lun-Vie
+                      </button>
+                      <span className="text-gray-400">•</span>
+                      <button
+                        type="button"
+                        onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'])}
+                        className="text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        Todos
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {AlarmService.DIAS_SEMANA.map((dia) => {
+                      const activo = diasSemana.includes(dia.key);
+                      return (
                         <button
-                          key={idx}
+                          key={dia.key}
                           type="button"
-                          onClick={() => {
-                            setEspecialidad(esp);
-                            setMostrarEspecialidades(false);
-                          }}
-                          className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                          onClick={() => toggleDia(dia.key)}
+                          className={`py-1 rounded text-[10px] font-bold transition ${
+                            activo
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-white dark:bg-gray-800 text-gray-500 border border-gray-200 dark:border-gray-600'
+                          }`}
                         >
-                          {esp}
+                          {dia.label.slice(0, 2)}
                         </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {horasCalculadas.length > 0 && (
+                  <div className="bg-white dark:bg-gray-800 p-2 rounded-lg border border-blue-100 dark:border-gray-600">
+                    <span className="text-[10px] text-gray-400 block mb-1">
+                      Horas generadas ({horasCalculadas.length} toma{horasCalculadas.length > 1 ? 's' : ''}/día):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
+                      {horasCalculadas.map((h) => (
+                        <span
+                          key={h}
+                          className="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[11px] font-bold"
+                        >
+                          {h}
+                        </span>
                       ))}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          <div className="space-y-2 pt-1">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                Laboratorio / Centro Médico
-              </label>
-              <div className="relative">
-                <Building2 className="absolute left-3 top-2.5 text-gray-400" size={16} />
-                <input
-                  type="text"
-                  placeholder="Ej. Centro Médico Docente, Laboratorio X"
-                  value={centro}
-                  onChange={(e) => setCentro(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                Dirección / Ubicación
-              </label>
-              <div className="relative">
-                <MapPin className="absolute left-3 top-2.5 text-gray-400" size={16} />
-                <input
-                  type="text"
-                  placeholder="Ej. Av. Principal, San Bernardino"
-                  value={direccion}
-                  onChange={(e) => setDireccion(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-          </div>
-
+          {/* Costo Referencial Opcional (Sin método de pago) */}
           <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-              Calificación de la Atención/Servicio
-            </label>
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setCalificacion(star)}
-                  className="p-1 transition focus:outline-none"
-                >
-                  <Star
-                    size={20}
-                    className={star <= calificacion ? 'text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-gray-600'}
-                  />
-                </button>
-              ))}
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">
+                Costo Referencial (Opcional)
+              </label>
+              {equivalente && (
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">{equivalente}</span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={moneda}
+                onChange={(e) => setMoneda(e.target.value)}
+                className="px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-bold bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 w-32"
+              >
+                <option value="USD_BCV">USD (BCV)</option>
+                <option value="EUR_BCV">EUR (BCV)</option>
+                <option value="VES">Bs. (VES)</option>
+              </select>
+              <div className="relative flex-1">
+                <DollarSign className="absolute left-2.5 top-2.5 text-gray-400" size={15} />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={costo}
+                  onChange={(e) => setCosto(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="border-t border-gray-100 dark:border-gray-700 pt-2 space-y-2">
-            <div className="flex justify-between items-center">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Costo y Moneda</p>
-              <select
-                value={tipoMoneda}
-                onChange={(e) => handleTipoMonedaChange(e.target.value)}
-                className="px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded text-[11px] font-bold bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 focus:outline-none"
-              >
-                <option value="USD_BCV">Tasa USD (BCV)</option>
-                <option value="EUR_BCV">Tasa EUR (BCV)</option>
-              </select>
-            </div>
+          {/* Información Médica con Perfil Vinculado */}
+          <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
+            <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Médico Tratante</p>
+            <div className="space-y-2">
+              <div className="relative" ref={medicoRef}>
+                <div className="relative">
+                  <User className="absolute left-3 top-2.5 text-gray-400" size={16} />
+                  <input
+                    type="text"
+                    placeholder="Médico (Ej. Dr. Carlos Gómez)"
+                    value={medico}
+                    onFocus={() => setMostrarMedicos(true)}
+                    onChange={(e) => handleCambioMedico(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                {mostrarMedicos && perfilesFiltrados.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                    {perfilesFiltrados.map((perfil) => (
+                      <button
+                        key={perfil.key}
+                        type="button"
+                        onClick={() => handleSeleccionarPerfilMedico(perfil)}
+                        className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                      >
+                        <span className="font-semibold">{perfil.medico}</span>{' '}
+                        <span className="text-blue-600 dark:text-blue-400 font-medium">
+                          ({perfil.especialidad})
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Monto (Bs)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={montoBs}
-                  onChange={(e) => handleBsChange(e.target.value)}
-                  className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+              <div className="relative" ref={especialidadRef}>
+                <div className="relative">
+                  <Stethoscope className="absolute left-3 top-2.5 text-gray-400" size={16} />
+                  <input
+                    type="text"
+                    placeholder="Especialidad (Ej. Cardiología, Fisiatría)"
+                    value={especialidad}
+                    onFocus={() => setMostrarEspecialidades(true)}
+                    onChange={(e) => {
+                      setEspecialidad(e.target.value);
+                      setMostrarEspecialidades(true);
+                    }}
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                    {especialidadesFiltradas.map((e, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setEspecialidad(e);
+                          setMostrarEspecialidades(false);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Tasa BCV</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="Ej. 915.747"
-                  value={tasaBcv}
-                  onChange={(e) => handleTasaChange(e.target.value)}
-                  className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                  Monto ({simboloMoneda})
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={montoUsd}
-                  onChange={(e) => handleUsdChange(e.target.value)}
-                  className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Método de Pago</label>
-              <select
-                value={metodoPago}
-                onChange={(e) => setMetodoPago(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="Efectivo USD">Efectivo USD</option>
-                <option value="Zelle">Zelle</option>
-                <option value="Pago Móvil">Pago Móvil (Bs)</option>
-                <option value="Punto de Venta">Punto de Venta (Bs)</option>
-                <option value="Efectivo Bs">Efectivo Bs</option>
-                <option value="A Cuotas / Crédito">A Cuotas / Crédito</option>
-              </select>
             </div>
           </div>
 
@@ -449,7 +524,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               type="submit"
               className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
             >
-              {examenAEditar ? 'Actualizar' : 'Guardar'}
+              {tratamientoAEditar ? 'Actualizar' : 'Guardar'}
             </button>
           </div>
         </form>
