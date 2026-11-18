@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, FileText, Building2, MapPin, Star, Trash2, Edit2, Calendar } from 'lucide-react';
+import { Plus, FileText, Building2, MapPin, Trash2, Edit2, Calendar } from 'lucide-react';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CurrencyService } from '../../core/currency/currencyService';
 import ModalNuevoExamen from './ModalNuevoExamen';
@@ -123,23 +123,11 @@ export default function Examenes() {
                       <MapPin size={14} className="text-gray-400" /> {e.direccion}
                     </p>
                   )}
-
-                  <div className="flex items-center gap-1 pt-0.5">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        size={13}
-                        className={i < e.calificacion ? 'text-amber-400 fill-amber-400' : 'text-gray-300 dark:text-gray-600'}
-                      />
-                    ))}
-                    <span className="text-[11px] text-gray-400 ml-1">({e.calificacion}/5)</span>
-                  </div>
                 </div>
 
-                {/* Ficha Financiera */}
+                {/* Ficha Financiera y Fecha */}
                 <div className="mt-3 pt-2 border-t border-gray-100 dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-700/50 p-2 rounded-lg">
                   <div>
-                    <span className="text-[10px] text-gray-400 uppercase font-semibold block">{e.metodoPago}</span>
                     <span className="text-xs font-bold text-gray-700 dark:text-gray-200">
                       Bs. {CurrencyService.formatVes(e.montoBs)}
                     </span>
