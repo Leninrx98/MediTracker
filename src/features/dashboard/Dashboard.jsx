@@ -35,12 +35,21 @@ export default function Dashboard({ usuario }) {
   const [editando, setEditando] = useState(null);
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
-  const [expandirAgenda, setExpandirAgenda] = useState(false);
+
+  // Almacena los IDs de tratamientos cuya lista de horas del día está desplegada
+  const [tratamientosExpandidos, setTratamientosExpandidos] = useState({});
 
   useEffect(() => {
     const data = StorageService.getTratamientos();
     setTratamientos(data);
   }, []);
+
+  const toggleExpandirTratamiento = (id) => {
+    setTratamientosExpandidos((prev) => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
 
   const handleSincronizarTodas = async () => {
     setSincronizandoTasa(true);
@@ -183,25 +192,25 @@ export default function Dashboard({ usuario }) {
     e.target.value = '';
   };
 
-  // Construir agenda de tomas programadas para hoy ordenadas cronológicamente
-  const agendaHoy = tratamientos
-    .filter((t) => t.horasCalculadas?.length > 0 && AlarmService.tocaHoy(t.diasSemana))
-    .flatMap((t) =>
-      t.horasCalculadas.map((hora) => ({
-        id: `${t.id}_${hora}`,
-        hora,
-        medicamento: t.medicamento,
-        dosis: t.dosis,
-        tratamientoCompleto: t
-      }))
-    )
-    .sort((a, b) => a.hora.localeCompare(b.hora));
-
-  // Identificar la toma más próxima respecto a la hora actual
+  // Agrupar agenda de hoy por medicamento: muestra la próxima toma de cada medicamento y permite expandir sus horas
   const ahora = new Date();
   const horaActualStr = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
-  const proximaToma = agendaHoy.find((t) => t.hora >= horaActualStr) || agendaHoy[0] || null;
-  const tomasAMostrar = expandirAgenda ? agendaHoy : proximaToma ? [proximaToma] : [];
+
+  const agendaPorMedicamento = tratamientos
+    .filter((t) => t.horasCalculadas?.length > 0 && AlarmService.tocaHoy(t.diasSemana))
+    .map((t) => {
+      const horasOrdenadas = [...t.horasCalculadas].sort((a, b) => a.localeCompare(b));
+      const proximaHora = horasOrdenadas.find((h) => h >= horaActualStr) || horasOrdenadas[0];
+      return {
+        id: t.id,
+        medicamento: t.medicamento,
+        dosis: t.dosis,
+        proximaHora,
+        todasLasHoras: horasOrdenadas,
+        tratamientoCompleto: t
+      };
+    })
+    .sort((a, b) => a.proximaHora.localeCompare(b.proximaHora));
 
   const nombreMostrar = usuario?.nombre || 'Usuario';
 
@@ -218,80 +227,101 @@ export default function Dashboard({ usuario }) {
         </div>
       </div>
 
-      {/* Tarjeta Compacta de Próxima Toma / Cronograma Desplegable */}
-      {agendaHoy.length > 0 && (
+      {/* Próximas Tomas Agrupadas por Medicamento (Desplegable Individual) */}
+      {agendaPorMedicamento.length > 0 && (
         <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors">
-          <div className="flex justify-between items-center mb-2.5">
-            <div className="flex items-center gap-2">
-              <div className="p-2 bg-amber-50 dark:bg-gray-800 rounded-lg text-amber-500">
-                <Bell size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">
-                  {expandirAgenda ? 'Cronograma Completo Hoy' : 'Próxima Toma'}
-                </h3>
-                <p className="text-[10px] text-gray-400">
-                  {expandirAgenda
-                    ? `${agendaHoy.length} tomas programadas hoy`
-                    : 'Toca la campana para exportar alarmas (.ics)'}
-                </p>
-              </div>
+          <div className="flex items-center gap-2 mb-3">
+            <div className="p-2 bg-amber-50 dark:bg-gray-800 rounded-lg text-amber-500">
+              <Bell size={18} />
             </div>
-
-            {agendaHoy.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setExpandirAgenda((prev) => !prev)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-gray-800 text-blue-600 dark:text-blue-400 text-[11px] font-bold hover:bg-blue-100 dark:hover:bg-gray-600 transition shrink-0"
-              >
-                <span>{expandirAgenda ? 'Contraer' : `Ver todas (${agendaHoy.length})`}</span>
-                {expandirAgenda ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
-            )}
+            <div>
+              <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Próximas Tomas Hoy</h3>
+              <p className="text-[10px] text-gray-400">
+                Toca un tratamiento para ver todas sus horas • Campana para exportar (.ics)
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            {tomasAMostrar.map((toma) => {
-              const esLaProxima = proximaToma && toma.id === proximaToma.id;
+          <div className="space-y-2.5">
+            {agendaPorMedicamento.map((item) => {
+              const estaExpandido = Boolean(tratamientosExpandidos[item.id]);
+              const tieneVariasTomas = item.todasLasHoras.length > 1;
+
               return (
                 <div
-                  key={toma.id}
-                  onClick={() => agendaHoy.length > 1 && setExpandirAgenda((prev) => !prev)}
-                  className={`flex items-center justify-between p-2.5 rounded-lg text-xs transition ${
-                    agendaHoy.length > 1 ? 'cursor-pointer' : ''
-                  } ${
-                    esLaProxima
-                      ? 'bg-blue-50/70 dark:bg-gray-800 border border-blue-200 dark:border-blue-500/40'
-                      : 'bg-gray-50 dark:bg-gray-800/60'
-                  }`}
+                  key={item.id}
+                  className="rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-600/70 overflow-hidden transition-colors"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px]">
-                      {toma.hora}
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-gray-800 dark:text-gray-100">{toma.medicamento}</span>
-                        {expandirAgenda && esLaProxima && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold">
-                            Siguiente
+                  {/* Fila Principal: Próxima Toma de Este Medicamento */}
+                  <div
+                    onClick={() => tieneVariasTomas && toggleExpandirTratamiento(item.id)}
+                    className={`flex items-center justify-between p-2.5 text-xs ${
+                      tieneVariasTomas ? 'cursor-pointer hover:bg-gray-100/70 dark:hover:bg-gray-800' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px] shrink-0">
+                        {item.proximaHora}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-gray-800 dark:text-gray-100 truncate">
+                            {item.medicamento}
+                          </span>
+                          {tieneVariasTomas && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-gray-700 text-blue-600 dark:text-blue-400 font-semibold shrink-0 flex items-center gap-0.5">
+                              {item.todasLasHoras.length} tomas
+                              {estaExpandido ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                            </span>
+                          )}
+                        </div>
+                        {item.dosis && (
+                          <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
+                            {item.dosis}
                           </span>
                         )}
                       </div>
-                      {toma.dosis && <span className="text-[10px] text-gray-500 dark:text-gray-400 block">{toma.dosis}</span>}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        AlarmService.descargarAlarmasICS(item.tratamientoCompleto);
+                      }}
+                      className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition shrink-0"
+                      title={`Descargar alarmas (.ics) de ${item.medicamento}`}
+                    >
+                      <Bell size={15} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      AlarmService.descargarAlarmasICS(toma.tratamientoCompleto);
-                    }}
-                    className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
-                    title="Descargar alarmas (.ics)"
-                  >
-                    <Bell size={15} />
-                  </button>
+
+                  {/* Despliegue Individual de Todas las Horas de Este Medicamento */}
+                  {estaExpandido && tieneVariasTomas && (
+                    <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700 bg-white/60 dark:bg-gray-900/40">
+                      <span className="text-[10px] font-semibold text-gray-400 block mb-1.5">
+                        Horario completo de hoy ({item.todasLasHoras.length} aplicaciones):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.todasLasHoras.map((hora) => {
+                          const esSiguiente = hora === item.proximaHora;
+                          return (
+                            <span
+                              key={hora}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                                esSiguiente
+                                  ? 'bg-blue-600 text-white shadow-xs'
+                                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
+                              }`}
+                            >
+                              {hora}
+                              {esSiguiente && <span className="text-[9px] font-normal opacity-90">(Próx)</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
