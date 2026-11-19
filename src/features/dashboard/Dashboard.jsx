@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
+import { FichaClinicaService } from '../../core/reports/fichaClinicaService';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
@@ -28,7 +29,13 @@ export default function Dashboard({ usuario }) {
   const [tratamientos, setTratamientos] = useState([]);
   const [mensajeBackup, setMensajeBackup] = useState(null);
   const fileInputRef = useRef(null);
-
+const handleGenerarFichaPdf = () => {
+    const res = FichaClinicaService.generarYImprimir(usuario);
+    if (!res.ok) {
+      setMensajeBackup({ tipo: 'error', texto: res.error });
+      setTimeout(() => setMensajeBackup(null), 4500);
+    }
+  };
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
   const [mensajeTasa, setMensajeTasa] = useState(null);
@@ -420,6 +427,14 @@ export default function Dashboard({ usuario }) {
           <button onClick={handleImportarClick} className="flex items-center justify-center gap-2 py-2.5 px-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-xl transition border border-gray-200 dark:border-gray-600"><Upload size={15} /><span>Restaurar</span></button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleArchivoSeleccionado} className="hidden" />
         </div>
+        <button
+          type="button"
+          onClick={handleGenerarFichaPdf}
+          className="mt-2.5 w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition shadow-sm"
+        >
+          <Receipt size={15} />
+          <span>Generar Ficha Clínica (Imprimir / PDF)</span>
+        </button>
         {mensajeBackup && <div className={`mt-3 p-2.5 rounded-lg text-xs font-medium text-center ${mensajeBackup.tipo === 'exito' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{mensajeBackup.texto}</div>}
       </div>
 
