@@ -13,6 +13,7 @@ import Tratamientos from './features/tratamientos/Tratamientos';
 import Consultas from './features/consultas/Consultas';
 import Casos from './features/casos/Casos';
 import Examenes from './features/examenes/Examenes';
+import BannerAlarmaViva from './features/shared/BannerAlarmaViva';
 
 export default function App() {
   const [usuario, setUsuario] = useState(null);
@@ -42,25 +43,28 @@ export default function App() {
   }
 
   return (
-    <Routes key={usuario.username}>
-      <Route element={<MainLayout user={usuario} onLogout={handleLogout} />}>
-        {APP_MODULES.dashboard.enabled && (
-          <Route path={APP_MODULES.dashboard.path} element={<Dashboard usuario={usuario} />} />
-        )}
-        {APP_MODULES.tratamientos.enabled && (
-          <Route path={APP_MODULES.tratamientos.path} element={<Tratamientos />} />
-        )}
-        {APP_MODULES.consultas.enabled && (
-          <Route path={APP_MODULES.consultas.path} element={<Consultas />} />
-        )}
-        {APP_MODULES.casos.enabled && (
-          <Route path={APP_MODULES.casos.path} element={<Casos />} />
-        )}
-        {APP_MODULES.examenes.enabled && (
-          <Route path={APP_MODULES.examenes.path} element={<Examenes />} />
-        )}
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <BannerAlarmaViva usuario={usuario} />
+      <Routes key={usuario.username}>
+        <Route element={<MainLayout user={usuario} onLogout={handleLogout} />}>
+          {APP_MODULES.dashboard.enabled && (
+            <Route path={APP_MODULES.dashboard.path} element={<Dashboard usuario={usuario} />} />
+          )}
+          {APP_MODULES.tratamientos.enabled && (
+            <Route path={APP_MODULES.tratamientos.path} element={<Tratamientos />} />
+          )}
+          {APP_MODULES.consultas.enabled && (
+            <Route path={APP_MODULES.consultas.path} element={<Consultas />} />
+          )}
+          {APP_MODULES.casos.enabled && (
+            <Route path={APP_MODULES.casos.path} element={<Casos />} />
+          )}
+          {APP_MODULES.examenes.enabled && (
+            <Route path={APP_MODULES.examenes.path} element={<Examenes />} />
+          )}
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   );
 }
