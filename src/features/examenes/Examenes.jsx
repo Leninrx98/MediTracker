@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Plus, FileText, Building2, MapPin, Trash2, Edit2, Calendar } from 'lucide-react';
+import { Plus, FileText, Building2, MapPin, Trash2, Edit2, Calendar, ExternalLink } from 'lucide-react';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CurrencyService } from '../../core/currency/currencyService';
+import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalNuevoExamen from './ModalNuevoExamen';
 
 export default function Examenes() {
   const [examenes, setExamenes] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [examenAEditar, setExamenAEditar] = useState(null);
+  const [avisoDoc, setAvisoDoc] = useState(null);
 
   const cargarExamenes = () => {
     setExamenes(ExamenesStorageService.getExamenes());
@@ -27,9 +29,20 @@ export default function Examenes() {
     setIsModalOpen(true);
   };
 
-  const handleEliminar = (id) => {
-    ExamenesStorageService.deleteExamen(id);
+  const handleEliminar = async (examen) => {
+    if (examen.documentoRef?.docId) {
+      await DocumentScannerService.eliminarPdfPorReferencia(examen.documentoRef.docId);
+    }
+    ExamenesStorageService.deleteExamen(examen.id);
     cargarExamenes();
+  };
+
+  const handleAbrirPdf = async (documentoRef) => {
+    const res = await DocumentScannerService.abrirPdfPorReferencia(documentoRef);
+    if (!res.ok) {
+      setAvisoDoc(res.error);
+      setTimeout(() => setAvisoDoc(null), 5000);
+    }
   };
 
   const totalUsd = examenes.reduce((acc, e) => acc + (e.montoUsd || 0), 0);
@@ -49,6 +62,12 @@ export default function Examenes() {
           <Plus size={16} /> Añadir
         </button>
       </div>
+
+      {avisoDoc && (
+        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 text-xs text-amber-800 dark:text-amber-300">
+          {avisoDoc}
+        </div>
+      )}
 
       {/* Resumen Financiero de Exámenes */}
       {examenes.length > 0 && (
@@ -104,7 +123,7 @@ export default function Examenes() {
                       <Edit2 size={16} />
                     </button>
                     <button
-                      onClick={() => handleEliminar(e.id)}
+                      onClick={() => handleEliminar(e)}
                       className="text-gray-400 hover:text-red-500 p-1 rounded-lg transition"
                       title="Eliminar registro"
                     >
@@ -122,6 +141,18 @@ export default function Examenes() {
                     <p className="flex items-center gap-1 text-gray-500 dark:text-gray-400">
                       <MapPin size={14} className="text-gray-400" /> {e.direccion}
                     </p>
+                  )}
+
+                  {e.documentoRef && (
+                    <button
+                      type="button"
+                      onClick={() => handleAbrirPdf(e.documentoRef)}
+                      className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-[11px] font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 transition"
+                    >
+                      <FileText size={13} />
+                      <span>Ver Documento PDF ({e.documentoRef.paginas} pág.)</span>
+                      <ExternalLink size={11} />
+                    </button>
                   )}
                 </div>
 
