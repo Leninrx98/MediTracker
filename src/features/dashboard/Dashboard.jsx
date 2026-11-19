@@ -46,9 +46,18 @@ const handleGenerarFichaPdf = () => {
   // Almacena los IDs de tratamientos cuya lista de horas del día está desplegada
   const [tratamientosExpandidos, setTratamientosExpandidos] = useState({});
 
-  useEffect(() => {
+useEffect(() => {
     const data = StorageService.getTratamientos();
     setTratamientos(data);
+
+    // Sincronización automática diaria en segundo plano si la tasa es de un día anterior
+    if (CurrencyService.necesitaSincronizacionHoy('USD_BCV')) {
+      CurrencyService.sincronizarTasas().then((res) => {
+        if (res.ok) {
+          setTasas(res.tasas);
+        }
+      });
+    }
   }, []);
 
   const toggleExpandirTratamiento = (id) => {

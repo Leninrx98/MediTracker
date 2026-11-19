@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Pill, User, Stethoscope, DollarSign, Bell, AlertTriangle, FileText, Camera, Trash2, ExternalLink } from 'lucide-react';
+import { X, Pill, User, Stethoscope, Bell, AlertTriangle, FileText, Camera, Trash2, ExternalLink } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
-import { CurrencyService } from '../../core/currency/currencyService';
+import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
+import SelectorCostoBcv from '../shared/SelectorCostoBcv';
 
 const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
 
@@ -15,8 +16,13 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   const [frecuencia, setFrecuencia] = useState('');
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
-  const [costo, setCosto] = useState('');
+
+  // Estados financieros con tasa histórica / diaria BCV
   const [moneda, setMoneda] = useState('USD_BCV');
+  const [fechaTasa, setFechaTasa] = useState(getHoyISO());
+  const [montoBs, setMontoBs] = useState('');
+  const [tasaBcv, setTasaBcv] = useState('');
+  const [montoDivisa, setMontoDivisa] = useState('');
 
   // Referencia ligera al Récipe PDF anexado
   const [documentoRef, setDocumentoRef] = useState(null);
@@ -44,13 +50,36 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       setSugerenciasEspecialidades(CatalogoService.getEspecialidades());
 
       if (tratamientoAEditar) {
+        const monedaGuardada = tratamientoAEditar.moneda === 'EUR_BCV' ? 'EUR_BCV' : 'USD_BCV';
+        const fechaGuardada = tratamientoAEditar.fechaTasa?.slice(0, 10) || getHoyISO();
+        const infoTasa = CurrencyService.getTasaParaFecha(monedaGuardada, fechaGuardada);
+
         setMedicamento(tratamientoAEditar.medicamento || '');
         setDosis(tratamientoAEditar.dosis || '');
         setFrecuencia(tratamientoAEditar.frecuencia || '');
         setMedico(CatalogoService.normalizarTexto(tratamientoAEditar.medico) || '');
         setEspecialidad(CatalogoService.normalizarTexto(tratamientoAEditar.especialidad) || '');
-        setCosto(tratamientoAEditar.costo ? tratamientoAEditar.costo.toString() : '');
-        setMoneda(tratamientoAEditar.moneda || 'USD_BCV');
+
+        setMoneda(monedaGuardada);
+        setFechaTasa(fechaGuardada);
+        setTasaBcv(
+          tratamientoAEditar.tasaAplicada
+            ? tratamientoAEditar.tasaAplicada.toString()
+            : infoTasa.valor > 0
+              ? infoTasa.valor.toString()
+              : ''
+        );
+        setMontoBs(tratamientoAEditar.montoVes ? tratamientoAEditar.montoVes.toString() : '');
+        setMontoDivisa(
+          tratamientoAEditar.moneda === 'VES'
+            ? tratamientoAEditar.montoUsd
+              ? tratamientoAEditar.montoUsd.toString()
+              : ''
+            : tratamientoAEditar.costo
+              ? tratamientoAEditar.costo.toString()
+              : ''
+        );
+
         setDocumentoRef(tratamientoAEditar.documentoRef || null);
 
         const tieneHorario = Boolean(tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras);
@@ -72,13 +101,19 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
             : ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']
         );
       } else {
+        const hoy = getHoyISO();
+        const infoTasa = CurrencyService.getTasaParaFecha('USD_BCV', hoy);
+
         setMedicamento('');
         setDosis('');
         setFrecuencia('');
         setMedico('');
         setEspecialidad('');
-        setCosto('');
         setMoneda('USD_BCV');
+        setFechaTasa(hoy);
+        setTasaBcv(infoTasa.valor > 0 ? infoTasa.valor.toString() : '');
+        setMontoBs('');
+        setMontoDivisa('');
         setDocumentoRef(null);
         setProgramarHorario(false);
         setHoraInicio('08:00');
@@ -99,6 +134,42 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   }, []);
 
   if (!isOpen) return null;
+
+  const handleTipoMonedaChange = (nuevaMoneda) => {
+    setMoneda(nuevaMoneda);
+    const info = CurrencyService.getTasaParaFecha(nuevaMoneda, fechaTasa || getHoyISO());
+    if (info.valor > 0) {
+      setTasaBcv(info.valor.toString());
+      if (montoDivisa && parseFloat(montoDivisa) > 0) {
+        setMontoBs((parseFloat(montoDivisa) * info.valor).toFixed(2));
+      } else if (montoBs && parseFloat(montoBs) > 0) {
+        setMontoDivisa((parseFloat(montoBs) / info.valor).toFixed(2));
+      }
+    }
+  };
+
+  const handleBsChange = (val) => {
+    setMontoBs(val);
+    if (val && tasaBcv && parseFloat(tasaBcv) > 0) {
+      setMontoDivisa((parseFloat(val) / parseFloat(tasaBcv)).toFixed(2));
+    }
+  };
+
+  const handleTasaChange = (val) => {
+    setTasaBcv(val);
+    if (montoBs && val && parseFloat(val) > 0) {
+      setMontoDivisa((parseFloat(montoBs) / parseFloat(val)).toFixed(2));
+    } else if (montoDivisa && val && parseFloat(val) > 0) {
+      setMontoBs((parseFloat(montoDivisa) * parseFloat(val)).toFixed(2));
+    }
+  };
+
+  const handleDivisaChange = (val) => {
+    setMontoDivisa(val);
+    if (val && tasaBcv && parseFloat(tasaBcv) > 0) {
+      setMontoBs((parseFloat(val) * parseFloat(tasaBcv)).toFixed(2));
+    }
+  };
 
   const handleCambioMedico = (valor) => {
     setMedico(valor);
@@ -149,19 +220,6 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     return `Cada ${horas}h`;
   };
 
-  const montoNumerico = parseFloat(costo) || 0;
-  let equivalente = null;
-
-  if (montoNumerico > 0) {
-    if (moneda === 'VES') {
-      const usdRef = CurrencyService.convertFromVes(montoNumerico, 'USD_BCV');
-      if (usdRef > 0) equivalente = `≈ $ ${CurrencyService.formatVes(usdRef)} (BCV)`;
-    } else {
-      const ves = CurrencyService.convertToVes(montoNumerico, moneda);
-      if (ves > 0) equivalente = `≈ Bs. ${CurrencyService.formatVes(ves)}`;
-    }
-  }
-
   const handleQuitarDocumento = async () => {
     if (documentoRef?.docId) {
       await DocumentScannerService.eliminarPdfPorReferencia(documentoRef.docId);
@@ -173,26 +231,21 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     e.preventDefault();
     if (!medicamento.trim()) return;
 
-    const montoGuardar = montoNumerico > 0 ? montoNumerico : null;
-    let montoUsd = null;
-    let montoVes = null;
-    let tasaAplicada = null;
-    let fechaTasa = null;
+    const numDivisa = parseFloat(montoDivisa) || 0;
+    const numBs = parseFloat(montoBs) || 0;
+    const numTasa = parseFloat(tasaBcv) || 0;
+    const tieneCosto = numDivisa > 0 || numBs > 0;
 
-    if (montoGuardar !== null) {
-      const tasas = CurrencyService.getTasas();
-      if (moneda === 'VES') {
-        montoVes = montoGuardar;
-        montoUsd = CurrencyService.convertFromVes(montoGuardar, 'USD_BCV');
-        tasaAplicada = tasas.USD_BCV?.valor || null;
-        fechaTasa = tasas.USD_BCV?.fechaVigencia || tasas.USD_BCV?.fecha || null;
-      } else {
-        montoVes = CurrencyService.convertToVes(montoGuardar, moneda);
-        montoUsd = moneda === 'USD_BCV' ? montoGuardar : CurrencyService.convertFromVes(montoVes, 'USD_BCV');
-        tasaAplicada = tasas[moneda]?.valor || null;
-        fechaTasa = tasas[moneda]?.fechaVigencia || tasas[moneda]?.fecha || null;
-      }
+    if (tieneCosto && numTasa > 0) {
+      CurrencyService.setTasaManual(moneda, numTasa, fechaTasa || getHoyISO());
     }
+
+    const montoUsd =
+      moneda === 'USD_BCV'
+        ? numDivisa
+        : numTasa > 0 && numBs > 0
+          ? CurrencyService.convertFromVes(numBs, 'USD_BCV')
+          : numDivisa;
 
     const frecuenciaFinal =
       frecuencia.trim() ||
@@ -205,12 +258,12 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       medico: CatalogoService.normalizarTexto(medico) || 'General / Sin Médico',
       especialidad: CatalogoService.normalizarTexto(especialidad) || 'General',
       documentoRef: documentoRef || null,
-      costo: montoGuardar,
-      moneda: montoGuardar !== null ? moneda : null,
-      montoUsd,
-      montoVes,
-      tasaAplicada,
-      fechaTasa,
+      costo: tieneCosto ? numDivisa : null,
+      moneda: tieneCosto ? moneda : null,
+      montoUsd: tieneCosto ? Number(montoUsd.toFixed(2)) : null,
+      montoVes: tieneCosto ? Number(numBs.toFixed(2)) : null,
+      tasaAplicada: tieneCosto && numTasa > 0 ? numTasa : null,
+      fechaTasa: fechaTasa || getHoyISO(),
       horaInicio: programarHorario ? horaInicio : null,
       intervaloHoras: programarHorario ? intervaloEfectivo : null,
       diasSemana: programarHorario ? diasSemana : [],
@@ -464,40 +517,19 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               )}
             </div>
 
-            {/* Costo Referencial Opcional */}
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">
-                  Costo Referencial (Opcional)
-                </label>
-                {equivalente && (
-                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">{equivalente}</span>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <select
-                  value={moneda}
-                  onChange={(e) => setMoneda(e.target.value)}
-                  className="px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs font-bold bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 w-32"
-                >
-                  <option value="USD_BCV">USD (BCV)</option>
-                  <option value="EUR_BCV">EUR (BCV)</option>
-                  <option value="VES">Bs. (VES)</option>
-                </select>
-                <div className="relative flex-1">
-                  <DollarSign className="absolute left-2.5 top-2.5 text-gray-400" size={15} />
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    value={costo}
-                    onChange={(e) => setCosto(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-            </div>
+            {/* Bloque Unificado de Costo, Fecha y Tasa BCV */}
+            <SelectorCostoBcv
+              tipoMoneda={moneda}
+              onTipoMonedaChange={handleTipoMonedaChange}
+              fechaReferencia={fechaTasa}
+              onFechaReferenciaChange={setFechaTasa}
+              montoBs={montoBs}
+              onMontoBsChange={handleBsChange}
+              tasaBcv={tasaBcv}
+              onTasaBcvChange={handleTasaChange}
+              montoDivisa={montoDivisa}
+              onMontoDivisaChange={handleDivisaChange}
+            />
 
             {/* Información Médica con Perfil Vinculado */}
             <div className="border-t border-gray-100 dark:border-gray-700 pt-2">

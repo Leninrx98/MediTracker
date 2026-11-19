@@ -1,13 +1,51 @@
-// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) con precisión exacta sin redondeo
-
+// Servicio centralizado Multimoneda Oficial BCV (USD y EUR) con historial por fecha y precisión exacta
 const TASAS_KEY = 'meditracker_tasas_multiples';
+const HISTORIAL_TASAS_KEY = 'meditracker_tasas_historial';
 
 const DEFAULT_TASAS = {
   USD_BCV: { valor: 0, fecha: null, fechaVigencia: null, origen: 'Manual', label: 'USD (BCV)' },
   EUR_BCV: { valor: 0, fecha: null, fechaVigencia: null, origen: 'Manual', label: 'EUR (BCV)' }
 };
 
+export const getHoyISO = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+export const extraerFechaISO = (isoOrDateStr) => {
+  if (!isoOrDateStr) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDateStr)) return isoOrDateStr;
+  const d = new Date(isoOrDateStr);
+  if (isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const guardarEnHistorial = (fechaISO, tipoMoneda, registro) => {
+  if (!fechaISO || !registro?.valor || registro.valor <= 0) return;
+  try {
+    const raw = localStorage.getItem(HISTORIAL_TASAS_KEY);
+    const hist = raw ? JSON.parse(raw) : {};
+    if (!hist[fechaISO]) hist[fechaISO] = {};
+    hist[fechaISO][tipoMoneda] = {
+      valor: registro.valor,
+      fechaVigencia: registro.fechaVigencia || fechaISO,
+      origen: registro.origen || 'BCV Oficial'
+    };
+    localStorage.setItem(HISTORIAL_TASAS_KEY, JSON.stringify(hist));
+  } catch {
+    // Ignorar error de cuota
+  }
+};
+
 export const CurrencyService = {
+  getHoyISO,
+
   getTasas: () => {
     try {
       const data = localStorage.getItem(TASAS_KEY);
@@ -23,9 +61,46 @@ export const CurrencyService = {
     }
   },
 
-  setTasaManual: (tipoMoneda, valor) => {
+  // Verifica si la tasa guardada en caché corresponde a un día anterior a hoy
+  necesitaSincronizacionHoy: (tipoMoneda = 'USD_BCV') => {
+    const tasas = CurrencyService.getTasas();
+    const info = tasas[tipoMoneda];
+    if (!info || !info.valor || info.valor <= 0 || !info.fecha) return true;
+    const fechaSync = extraerFechaISO(info.fecha);
+    return fechaSync !== getHoyISO();
+  },
+
+  // Busca la tasa exacta para una fecha dada (YYYY-MM-DD) en el historial local o en la caché actual
+  getTasaParaFecha: (tipoMoneda = 'USD_BCV', fechaObjetivoISO = getHoyISO()) => {
+    const moneda = tipoMoneda === 'VES' ? 'USD_BCV' : tipoMoneda;
+    const tasasActuales = CurrencyService.getTasas();
+    const actual = tasasActuales[moneda] || DEFAULT_TASAS.USD_BCV;
+
     try {
-      // Soportar tanto coma como punto decimal en entrada manual
+      const raw = localStorage.getItem(HISTORIAL_TASAS_KEY);
+      const hist = raw ? JSON.parse(raw) : {};
+      if (hist[fechaObjetivoISO]?.[moneda]?.valor > 0) {
+        return {
+          ...hist[fechaObjetivoISO][moneda],
+          fechaGuardadaISO: fechaObjetivoISO,
+          encontradaEnHistorial: true
+        };
+      }
+    } catch {
+      // Fallback a caché actual
+    }
+
+    return {
+      valor: actual.valor || 0,
+      fechaVigencia: actual.fechaVigencia || actual.fecha,
+      fechaGuardadaISO: extraerFechaISO(actual.fecha) || null,
+      origen: actual.origen || 'Caché local',
+      encontradaEnHistorial: false
+    };
+  },
+
+  setTasaManual: (tipoMoneda, valor, fechaObjetivoISO = getHoyISO()) => {
+    try {
       const limpio = String(valor).replace(',', '.');
       const num = parseFloat(limpio);
       if (isNaN(num) || num <= 0) return { ok: false, error: 'Valor inválido' };
@@ -34,17 +109,25 @@ export const CurrencyService = {
       if (!tasas[tipoMoneda]) return { ok: false, error: 'Moneda no soportada' };
 
       const ahora = new Date().toISOString();
-      tasas[tipoMoneda] = {
+      const esHoy = fechaObjetivoISO === getHoyISO();
+
+      const nuevoRegistro = {
         ...tasas[tipoMoneda],
-        valor: num, // Sin redondeo forzado
+        valor: num,
         fecha: ahora,
-        fechaVigencia: ahora,
+        fechaVigencia: esHoy ? ahora : `${fechaObjetivoISO}T12:00:00`,
         origen: 'Manual'
       };
 
-      localStorage.setItem(TASAS_KEY, JSON.stringify(tasas));
+      // Solo sobreescribe la tasa principal si es de hoy; si es de ayer la guarda en el historial
+      if (esHoy) {
+        tasas[tipoMoneda] = nuevoRegistro;
+        localStorage.setItem(TASAS_KEY, JSON.stringify(tasas));
+      }
+      guardarEnHistorial(fechaObjetivoISO, tipoMoneda, nuevoRegistro);
+
       return { ok: true, tasas };
-    } catch (error) {
+    } catch {
       return { ok: false, error: 'Error al guardar la tasa' };
     }
   },
@@ -52,6 +135,7 @@ export const CurrencyService = {
   sincronizarTasas: async () => {
     try {
       const ahora = new Date().toISOString();
+      const hoyISO = getHoyISO();
 
       const promesasOficiales = [
         fetch('https://ve.dolarapi.com/v1/dolares/oficial')
@@ -77,13 +161,17 @@ export const CurrencyService = {
       resultados.forEach((res) => {
         if (res.status === 'fulfilled' && res.value.valor > 0) {
           const { key, valor, fechaVigencia } = res.value;
-          tasasActuales[key] = {
+          const actualizado = {
             ...tasasActuales[key],
-            valor: valor, // Valor exacto tal cual lo publica el BCV
+            valor,
             fecha: ahora,
             fechaVigencia,
             origen: 'BCV Oficial'
           };
+          tasasActuales[key] = actualizado;
+          guardarEnHistorial(hoyISO, key, actualizado);
+          const fechaVigISO = extraerFechaISO(fechaVigencia);
+          if (fechaVigISO) guardarEnHistorial(fechaVigISO, key, actualizado);
           actualizadas++;
         }
       });
@@ -98,7 +186,7 @@ export const CurrencyService = {
       }
 
       return { ok: false, error: 'No se pudo conectar con el servicio BCV.' };
-    } catch (error) {
+    } catch {
       return { ok: false, error: 'Error de red al intentar sincronizar.' };
     }
   },
@@ -117,7 +205,6 @@ export const CurrencyService = {
     return tasa > 0 ? Number((num / tasa).toFixed(2)) : 0;
   },
 
-  // Formateo para montos en Bolívares (2 decimales comerciales)
   formatVes: (monto) => {
     return new Intl.NumberFormat('es-VE', {
       minimumFractionDigits: 2,
@@ -125,7 +212,6 @@ export const CurrencyService = {
     }).format(monto || 0);
   },
 
-  // Formateo exacto para la tasa BCV (preserva hasta 4 decimales sin redondear)
   formatTasa: (tasa) => {
     return new Intl.NumberFormat('es-VE', {
       minimumFractionDigits: 2,
