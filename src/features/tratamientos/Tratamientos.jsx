@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Clock, Plus, Trash2, History, QrCode, Stethoscope, ChevronDown, ChevronUp, Edit2, Banknote, Bell } from 'lucide-react';
+import { Clock, Plus, Trash2, History, QrCode, Stethoscope, ChevronDown, ChevronUp, Edit2, Banknote, Bell, FileText, ExternalLink } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
+import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalNuevoTratamiento from './ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
@@ -59,6 +60,14 @@ export default function Tratamientos() {
       setAlertaAlarma(res.error);
     }
     setTimeout(() => setAlertaAlarma(null), 5000);
+  };
+
+  const handleAbrirRecipePdf = async (documentoRef) => {
+    const res = await DocumentScannerService.abrirPdfPorReferencia(documentoRef);
+    if (!res.ok) {
+      setAlertaAlarma(res.error);
+      setTimeout(() => setAlertaAlarma(null), 5500);
+    }
   };
 
   const confirmarBorrado = () => {
@@ -265,6 +274,19 @@ export default function Tratamientos() {
                               ))}
                               <span className="text-[10px] text-gray-400 ml-1">{AlarmService.formatearDias(t.diasSemana)}</span>
                             </div>
+                          )}
+
+                          {/* Acceso Directo al Récipe PDF Anexado */}
+                          {t.documentoRef && (
+                            <button
+                              type="button"
+                              onClick={() => handleAbrirRecipePdf(t.documentoRef)}
+                              className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/50 text-blue-700 dark:text-blue-300 text-[11px] font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 transition"
+                            >
+                              <FileText size={13} />
+                              <span>Ver Récipe PDF ({t.documentoRef.paginas} pág.)</span>
+                              <ExternalLink size={11} />
+                            </button>
                           )}
 
                           {renderCostoTratamiento(t)}
