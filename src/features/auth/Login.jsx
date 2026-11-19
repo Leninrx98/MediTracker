@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pill, User, KeyRound, BadgeCheck, AlertCircle } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Pill, User, KeyRound, BadgeCheck, AlertCircle, Users } from 'lucide-react';
 import { AuthService } from '../../core/auth/auth';
 
 export default function Login({ onLogin }) {
@@ -8,12 +8,29 @@ export default function Login({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
+  const [perfilesLocales, setPerfilesLocales] = useState([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('meditracker_users');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setPerfilesLocales(parsed);
+        } else if (typeof parsed === 'object' && parsed !== null) {
+          setPerfilesLocales(Object.values(parsed));
+        }
+      }
+    } catch {
+      setPerfilesLocales([]);
+    }
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setError(null);
 
-    const userClean = username.trim().toLowerCase();
+    const userClean = username.trim().toLowerCase().replace(/\s+/g, '_');
     const passClean = password.trim();
 
     if (!userClean || !passClean) {
@@ -47,16 +64,54 @@ export default function Login({ onLogin }) {
     setError(null);
   };
 
+  const seleccionarPerfilExistente = (perfil) => {
+    setModoRegistro(false);
+    setUsername(perfil.username || '');
+    setPassword('');
+    setError(null);
+  };
+
   return (
     <div className="min-h-screen bg-gray-900 flex items-center justify-center p-4">
-      <div className="bg-gray-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-gray-700 space-y-6">
+      <div className="bg-gray-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-gray-700 space-y-5">
         <div className="text-center space-y-2">
           <div className="bg-blue-600 w-12 h-12 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-blue-500/30">
             <Pill className="text-white" size={28} />
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight">MediTracker</h1>
-          <p className="text-xs text-gray-400">Gestión Clínica Offline</p>
+          <p className="text-xs text-gray-400">Gestión Clínica Multi-Perfil Offline</p>
         </div>
+
+        {/* Selector Rápido de Perfiles Guardados en el Dispositivo */}
+        {!modoRegistro && perfilesLocales.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold text-gray-400 flex items-center gap-1.5">
+              <Users size={13} className="text-blue-400" /> Perfiles en este dispositivo
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {perfilesLocales.map((p, idx) => {
+                const activo = username.toLowerCase() === (p.username || '').toLowerCase();
+                return (
+                  <button
+                    key={p.username || idx}
+                    type="button"
+                    onClick={() => seleccionarPerfilExistente(p)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+                      activo
+                        ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                        : 'bg-gray-900/60 border-gray-700 text-gray-300 hover:border-gray-500'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center uppercase">
+                      {(p.nombre || p.username || 'U').charAt(0)}
+                    </span>
+                    <span>{p.nombre || p.username}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Selector Iniciar Sesión / Registro */}
         <div className="grid grid-cols-2 bg-gray-900/70 p-1 rounded-xl border border-gray-700">

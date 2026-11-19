@@ -42,7 +42,7 @@ export default function App() {
   }
 
   return (
-    <Routes>
+    <Routes key={usuario.username}>
       <Route element={<MainLayout user={usuario} onLogout={handleLogout} />}>
         {APP_MODULES.dashboard.enabled && (
           <Route path={APP_MODULES.dashboard.path} element={<Dashboard usuario={usuario} />} />
