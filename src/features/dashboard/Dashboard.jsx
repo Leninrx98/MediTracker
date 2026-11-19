@@ -13,7 +13,9 @@ import {
   X,
   Clock,
   Receipt,
-  Bell
+  Bell,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
@@ -33,6 +35,7 @@ export default function Dashboard({ usuario }) {
   const [editando, setEditando] = useState(null);
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
+  const [expandirAgenda, setExpandirAgenda] = useState(false);
 
   useEffect(() => {
     const data = StorageService.getTratamientos();
@@ -194,6 +197,12 @@ export default function Dashboard({ usuario }) {
     )
     .sort((a, b) => a.hora.localeCompare(b.hora));
 
+  // Identificar la toma más próxima respecto a la hora actual
+  const ahora = new Date();
+  const horaActualStr = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+  const proximaToma = agendaHoy.find((t) => t.hora >= horaActualStr) || agendaHoy[0] || null;
+  const tomasAMostrar = expandirAgenda ? agendaHoy : proximaToma ? [proximaToma] : [];
+
   const nombreMostrar = usuario?.nombre || 'Usuario';
 
   return (
@@ -209,45 +218,83 @@ export default function Dashboard({ usuario }) {
         </div>
       </div>
 
-      {/* Tarjeta de Agenda de Tomas del Día */}
+      {/* Tarjeta Compacta de Próxima Toma / Cronograma Desplegable */}
       {agendaHoy.length > 0 && (
-        <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors">
-          <div className="flex justify-between items-center mb-3">
+        <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors">
+          <div className="flex justify-between items-center mb-2.5">
             <div className="flex items-center gap-2">
               <div className="p-2 bg-amber-50 dark:bg-gray-800 rounded-lg text-amber-500">
-                <Bell size={20} />
+                <Bell size={18} />
               </div>
               <div>
-                <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Cronograma de Tomas Hoy</h3>
-                <p className="text-[10px] text-gray-400">Toca la campana para exportar alarmas al teléfono</p>
+                <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">
+                  {expandirAgenda ? 'Cronograma Completo Hoy' : 'Próxima Toma'}
+                </h3>
+                <p className="text-[10px] text-gray-400">
+                  {expandirAgenda
+                    ? `${agendaHoy.length} tomas programadas hoy`
+                    : 'Toca la campana para exportar alarmas (.ics)'}
+                </p>
               </div>
             </div>
+
+            {agendaHoy.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setExpandirAgenda((prev) => !prev)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-gray-800 text-blue-600 dark:text-blue-400 text-[11px] font-bold hover:bg-blue-100 dark:hover:bg-gray-600 transition shrink-0"
+              >
+                <span>{expandirAgenda ? 'Contraer' : `Ver todas (${agendaHoy.length})`}</span>
+                {expandirAgenda ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+            )}
           </div>
 
-          <div className="space-y-2 mt-2">
-            {agendaHoy.map((toma) => (
-              <div
-                key={toma.id}
-                className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-gray-800/60 rounded-lg text-xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px]">
-                    {toma.hora}
-                  </span>
-                  <div>
-                    <span className="font-bold text-gray-800 dark:text-gray-100 block">{toma.medicamento}</span>
-                    {toma.dosis && <span className="text-[10px] text-gray-500 dark:text-gray-400">{toma.dosis}</span>}
-                  </div>
-                </div>
-                <button
-                  onClick={() => AlarmService.descargarAlarmasICS(toma.tratamientoCompleto)}
-                  className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
-                  title="Descargar alarmas (.ics)"
+          <div className="space-y-2">
+            {tomasAMostrar.map((toma) => {
+              const esLaProxima = proximaToma && toma.id === proximaToma.id;
+              return (
+                <div
+                  key={toma.id}
+                  onClick={() => agendaHoy.length > 1 && setExpandirAgenda((prev) => !prev)}
+                  className={`flex items-center justify-between p-2.5 rounded-lg text-xs transition ${
+                    agendaHoy.length > 1 ? 'cursor-pointer' : ''
+                  } ${
+                    esLaProxima
+                      ? 'bg-blue-50/70 dark:bg-gray-800 border border-blue-200 dark:border-blue-500/40'
+                      : 'bg-gray-50 dark:bg-gray-800/60'
+                  }`}
                 >
-                  <Bell size={15} />
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px]">
+                      {toma.hora}
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-800 dark:text-gray-100">{toma.medicamento}</span>
+                        {expandirAgenda && esLaProxima && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold">
+                            Siguiente
+                          </span>
+                        )}
+                      </div>
+                      {toma.dosis && <span className="text-[10px] text-gray-500 dark:text-gray-400 block">{toma.dosis}</span>}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      AlarmService.descargarAlarmasICS(toma.tratamientoCompleto);
+                    }}
+                    className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
+                    title="Descargar alarmas (.ics)"
+                  >
+                    <Bell size={15} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
