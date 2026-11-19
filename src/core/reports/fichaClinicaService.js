@@ -106,7 +106,11 @@ export const FichaClinicaService = {
   <meta charset="UTF-8" />
   <title>Ficha Clínica - ${nombrePaciente}</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * {
+      box-sizing: border-box;
+      font-family: Arial, Helvetica, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
     body { color: #1f2937; margin: 24px; font-size: 12px; line-height: 1.45; }
     header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 18px; }
     h1 { margin: 0; font-size: 20px; color: #1e3a8a; }
@@ -114,14 +118,14 @@ export const FichaClinicaService = {
     .meta { text-align: right; font-size: 11px; color: #374151; }
     .resumen-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px; }
     .kpi { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 10px; background: #f9fafb; }
-    .kpi span { display: block; font-size: 10px; color: #6b7280; text-transform: uppercase; font-weight: 600; }
+    .kpi span { display: block; font-size: 10px; color: #6b7280; text-transform: uppercase; font-weight: 700; }
     .kpi strong { font-size: 15px; color: #111827; }
-    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #1e40af; border-bottom: 1px solid #dbeafe; padding-bottom: 4px; margin: 16px 0 8px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.03em; color: #1e40af; border-bottom: 1px solid #dbeafe; padding-bottom: 4px; margin: 16px 0 8px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
     th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; vertical-align: top; }
     th { background: #f3f4f6; font-size: 11px; font-weight: 700; color: #374151; }
     .vacio { text-align: center; color: #9ca3af; font-style: italic; padding: 10px; }
-    .tag { display: inline-block; padding: 1px 5px; border-radius: 4px; background: #eff6ff; color: #1d4ed8; font-weight: 600; font-size: 10px; }
+    .tag { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 10px; }
     footer { margin-top: 24px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 10px; color: #9ca3af; text-align: center; }
     @media print {
       body { margin: 12px; }
