@@ -1,0 +1,8 @@
+{
+  "appId": "com.meditracker.app",
+  "appName": "MediTracker",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
