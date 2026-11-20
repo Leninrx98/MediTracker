@@ -1,14 +1,9 @@
-## [1.3.0] - 2026-11-18
+## [1.4.0] - 2026-11-19
 
 ### Agregado
-- **Ficha Clínica Imprimible / PDF (`FichaClinicaService`):** Generación de resumen clínico limpio por paciente (tratamientos activos con horarios, estudios realizados y bitácora reciente) con tipografía `Arial` optimizada para exportación PDF desde el `Dashboard`.
-- **Notificaciones Locales en Vivo (`LiveAlertService` + `BannerAlarmaViva`):** Evaluación cronológica en tiempo real cada 15 segundos con alerta sonora sintetizada vía Web Audio API y banner emergente de confirmación de toma.
-- **Selector Rápido de Perfiles (`Login.jsx`):** Detección de cuentas locales en el dispositivo para alternar rápidamente entre perfiles aislados, forzando desmontaje limpio de estado en `App.jsx` (`key={usuario.username}`).
-- **Motor Relacional Clínico (`CatalogoService`):** Vinculación determinista mediante clave compuesta (`Médico + Especialidad`) para diferenciar especialistas homónimos y heredar contexto clínico completo en la bitácora.
+- **Escáner de Documentos a PDF (`DocumentScannerService` + `ModalEscanerPdf`):** Captura de récipes médicos y órdenes de estudios desde cámara o galería, mejora de contraste en `<canvas>`, compilación multipágina con `jsPDF`, descarga automática en `Descargas` y almacenamiento ligero en `IndexedDB` por perfil con acceso directo desde las tarjetas de **Tratamientos** y **Exámenes**.
+- **Motor de Tasas BCV con Historial por Fecha (`CurrencyService` + `SelectorCostoBcv`):** Diccionario histórico local por día (`YYYY-MM-DD`), sincronización automática diaria al abrir el `Dashboard` y aviso explícito de actualización cuando se registra un gasto de hoy con tasa en caché de un día anterior.
+- **Base PWA Offline (`vite-plugin-pwa`):** Configuración de `manifest.webmanifest`, ícono vectorial (`public/icons/icon.svg`) y *Service Worker* con Workbox para caché completa sin conexión a internet.
 
 ### Mejorado
-- **Cronograma Compacto en Dashboard:** Agrupación de las tomas diarias por cada medicamento activo mostrando únicamente su próxima hora y un acordeón individual para desplegar el horario completo bajo demanda.
-- **Módulo de Exámenes y Estudios:** Diferenciación explícita entre **Orden Médica** (mostrando especialidad entre paréntesis) y **Control Preventivo / Iniciativa Propia**, manteniendo precisión exacta de 4 decimales en tasas BCV.
-
-### Corregido
-- **Limpieza de Formularios Clínicos:** Eliminación de campos administrativos innecesarios (calificación por estrellas y métodos de pago) en `ModalNuevoExamen.jsx`, `Examenes.jsx` y `ModalNuevoTratamiento.jsx`.
+- **Unificación Financiera en Modales:** Estandarización del bloque de costos y conversión bidireccional (Bs / Tasa BCV 4 decimales / Divisa) en `ModalNuevoTratamiento.jsx`, `ModalNuevoExamen.jsx` y `ModalNuevaConsulta.jsx`.
