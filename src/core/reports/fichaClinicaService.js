@@ -1,16 +1,17 @@
-// Generador de Ficha Clínica Imprimible / PDF Offline por Perfil
+// Generador de Ficha Clínica Imprimible / PDF Offline por Perfil con Adherencia Real
 import { StorageService } from '../db/storage';
 import { ExamenesStorageService } from '../db/examenesStorage';
 import { ConsultasStorageService } from '../db/consultasStorage';
 import { CatalogoService } from '../db/catalogoService';
+import { AdherenciaService } from '../db/adherenciaService';
 
 const escaparHtml = (str) => {
   if (!str) return '';
   return String(str)
     .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 };
 
 export const FichaClinicaService = {
@@ -32,7 +33,7 @@ export const FichaClinicaService = {
 
     const filasTratamientos =
       tratamientos.length === 0
-        ? '<tr><td colspan="4" class="vacio">Sin tratamientos activos registrados.</td></tr>'
+        ? '<tr><td colspan="5" class="vacio">Sin tratamientos activos registrados.</td></tr>'
         : tratamientos
             .map((t) => {
               const med = escaparHtml(t.medicamento);
@@ -46,10 +47,17 @@ export const FichaClinicaService = {
                 t.medico && t.medico !== 'General / Sin Médico'
                   ? `${escaparHtml(t.medico)}${t.especialidad && t.especialidad !== 'General' ? ` (${escaparHtml(t.especialidad)})` : ''}`
                   : 'Sin especificar';
+
+              const adh = AdherenciaService.calcularAdherenciaTratamiento(t, 7);
+              const adhTexto = adh
+                ? `<strong>${adh.porcentaje}%</strong> (${adh.cumplidas}/${adh.esperadas})`
+                : 'Sin horario';
+
               return `<tr>
                 <td><strong>${med}</strong></td>
                 <td>${dosis}</td>
                 <td>${frec}</td>
+                <td>${adhTexto}</td>
                 <td>${doc}</td>
               </tr>`;
             })
@@ -152,14 +160,15 @@ export const FichaClinicaService = {
     <div class="kpi"><span>Consultas Registradas</span><strong>${consultas.length}</strong></div>
   </div>
 
-  <h2>1. Tratamientos Activos y Esquema de Horarios</h2>
+  <h2>1. Tratamientos Activos, Horarios y Adherencia</h2>
   <table>
     <thead>
       <tr>
-        <th style="width:26%">Medicamento / Terapia</th>
-        <th style="width:18%">Dosis</th>
-        <th style="width:30%">Frecuencia / Horarios</th>
-        <th style="width:26%">Médico Tratante</th>
+        <th style="width:24%">Medicamento / Terapia</th>
+        <th style="width:15%">Dosis</th>
+        <th style="width:25%">Frecuencia / Horarios</th>
+        <th style="width:14%">Adherencia (7d)</th>
+        <th style="width:22%">Médico Tratante</th>
       </tr>
     </thead>
     <tbody>${filasTratamientos}</tbody>

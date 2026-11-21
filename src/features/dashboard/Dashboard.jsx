@@ -15,13 +15,16 @@ import {
   Receipt,
   Bell,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { FichaClinicaService } from '../../core/reports/fichaClinicaService';
 import { StorageService } from '../../core/db/storage';
 import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
+import { AdherenciaService } from '../../core/db/adherenciaService';
 import { Link } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
 
@@ -29,13 +32,18 @@ export default function Dashboard({ usuario }) {
   const [tratamientos, setTratamientos] = useState([]);
   const [mensajeBackup, setMensajeBackup] = useState(null);
   const fileInputRef = useRef(null);
-const handleGenerarFichaPdf = () => {
+
+  // Trigger reactivo para recalcular la cuadrícula de adherencia al marcar/desmarcar tomas
+  const [tickAdherencia, setTickAdherencia] = useState(0);
+
+  const handleGenerarFichaPdf = () => {
     const res = FichaClinicaService.generarYImprimir(usuario);
     if (!res.ok) {
       setMensajeBackup({ tipo: 'error', texto: res.error });
       setTimeout(() => setMensajeBackup(null), 4500);
     }
   };
+
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
   const [mensajeTasa, setMensajeTasa] = useState(null);
@@ -43,10 +51,10 @@ const handleGenerarFichaPdf = () => {
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
 
-  // Almacena los IDs de tratamientos cuya lista de horas del día está desplegada
+  // Almacena los IDs de tratamientos cuya cuadrícula de tomas del día está desplegada
   const [tratamientosExpandidos, setTratamientosExpandidos] = useState({});
 
-useEffect(() => {
+  useEffect(() => {
     const data = StorageService.getTratamientos();
     setTratamientos(data);
 
@@ -60,11 +68,22 @@ useEffect(() => {
     }
   }, []);
 
+  // Refresca estados de atraso cada minuto para mantener las celdas al día
+  useEffect(() => {
+    const timer = setInterval(() => setTickAdherencia((n) => n + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
   const toggleExpandirTratamiento = (id) => {
     setTratamientosExpandidos((prev) => ({
       ...prev,
       [id]: !prev[id]
     }));
+  };
+
+  const handleToggleToma = (tratamientoId, hora) => {
+    AdherenciaService.toggleToma(tratamientoId, hora);
+    setTickAdherencia((n) => n + 1);
   };
 
   const handleSincronizarTodas = async () => {
@@ -208,27 +227,43 @@ useEffect(() => {
     e.target.value = '';
   };
 
-  // Agrupar agenda de hoy por medicamento: muestra la próxima toma de cada medicamento y permite expandir sus horas
-  const ahora = new Date();
-  const horaActualStr = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
-
-  const agendaPorMedicamento = tratamientos
-    .filter((t) => t.horasCalculadas?.length > 0 && AlarmService.tocaHoy(t.diasSemana))
-    .map((t) => {
-      const horasOrdenadas = [...t.horasCalculadas].sort((a, b) => a.localeCompare(b));
-      const proximaHora = horasOrdenadas.find((h) => h >= horaActualStr) || horasOrdenadas[0];
-      return {
-        id: t.id,
-        medicamento: t.medicamento,
-        dosis: t.dosis,
-        proximaHora,
-        todasLasHoras: horasOrdenadas,
-        tratamientoCompleto: t
-      };
-    })
-    .sort((a, b) => a.proximaHora.localeCompare(b.proximaHora));
-
+  // Evaluación del cronograma y adherencia de HOY (tickAdherencia fuerza recálculo al marcar)
+  void tickAdherencia;
+  const evaluacionHoy = AdherenciaService.evaluarDia(tratamientos);
   const nombreMostrar = usuario?.nombre || 'Usuario';
+
+  const getEstiloCelda = (estado) => {
+    switch (estado) {
+      case 'cumplida':
+        return {
+          contenedor:
+            'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300',
+          etiqueta: 'Cumplida',
+          icono: <Check size={12} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+        };
+      case 'atrasada':
+        return {
+          contenedor:
+            'bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300',
+          etiqueta: 'Atrasada',
+          icono: <AlertCircle size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+        };
+      case 'siguiente':
+        return {
+          contenedor:
+            'bg-blue-50 dark:bg-blue-900/30 border-blue-400 dark:border-blue-600 ring-1 ring-blue-300/60 text-blue-800 dark:text-blue-200',
+          etiqueta: 'Siguiente',
+          icono: <Clock size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+        };
+      default:
+        return {
+          contenedor:
+            'bg-gray-50 dark:bg-gray-800/70 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300',
+          etiqueta: 'Pendiente',
+          icono: null
+        };
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -243,96 +278,161 @@ useEffect(() => {
         </div>
       </div>
 
-      {/* Próximas Tomas Agrupadas por Medicamento (Desplegable Individual) */}
-      {agendaPorMedicamento.length > 0 && (
-        <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-2 bg-amber-50 dark:bg-gray-800 rounded-lg text-amber-500">
-              <Bell size={18} />
+      {/* Control de Tomas y Adherencia Diaria (Cuadrícula Interactiva) */}
+      {evaluacionHoy.detallePorTratamiento.length > 0 && (
+        <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors space-y-3.5">
+          {/* Cabecera Global + Barra de Progreso del Día */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-50 dark:bg-gray-800 rounded-lg text-blue-600 dark:text-blue-400">
+                  <CheckCircle2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Control de Tomas Hoy</h3>
+                  <p className="text-[10px] text-gray-400">
+                    {evaluacionHoy.totalCumplidas} de {evaluacionHoy.totalProgramadas} tomas registradas
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={`px-2.5 py-1 rounded-xl text-xs font-extrabold ${
+                  evaluacionHoy.porcentaje === 100
+                    ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-blue-50 dark:bg-gray-800 text-blue-700 dark:text-blue-300'
+                }`}
+              >
+                {evaluacionHoy.porcentaje}%
+              </span>
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Próximas Tomas Hoy</h3>
-              <p className="text-[10px] text-gray-400">
-                Toca un tratamiento para ver todas sus horas • Campana para exportar (.ics)
-              </p>
+
+            {/* Barra de Progreso Redondeada */}
+            <div className="w-full h-2.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  evaluacionHoy.porcentaje === 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                }`}
+                style={{ width: `${evaluacionHoy.porcentaje}%` }}
+              />
             </div>
           </div>
 
+          {/* Lista de Medicamentos con Check Rápido y Cuadrícula Desplegable */}
           <div className="space-y-2.5">
-            {agendaPorMedicamento.map((item) => {
-              const estaExpandido = Boolean(tratamientosExpandidos[item.id]);
-              const tieneVariasTomas = item.todasLasHoras.length > 1;
+            {evaluacionHoy.detallePorTratamiento.map((item) => {
+              const t = item.tratamiento;
+              const estaExpandido = Boolean(tratamientosExpandidos[t.id]);
 
               return (
                 <div
-                  key={item.id}
-                  className="rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-600/70 overflow-hidden transition-colors"
+                  key={t.id}
+                  className={`rounded-xl border overflow-hidden transition-colors ${
+                    item.completadoHoy
+                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                      : 'bg-gray-50 dark:bg-gray-800/80 border-gray-200/80 dark:border-gray-600/70'
+                  }`}
                 >
-                  {/* Fila Principal: Próxima Toma de Este Medicamento */}
+                  {/* Fila Compacta del Tratamiento */}
                   <div
-                    onClick={() => tieneVariasTomas && toggleExpandirTratamiento(item.id)}
-                    className={`flex items-center justify-between p-2.5 text-xs ${
-                      tieneVariasTomas ? 'cursor-pointer hover:bg-gray-100/70 dark:hover:bg-gray-800' : ''
-                    }`}
+                    onClick={() => toggleExpandirTratamiento(t.id)}
+                    className="flex items-center justify-between p-2.5 text-xs cursor-pointer hover:bg-gray-100/60 dark:hover:bg-gray-800 gap-2"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="px-2 py-1 rounded-md bg-blue-600 text-white font-extrabold text-[11px] shrink-0">
-                        {item.proximaHora}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`px-2 py-1 rounded-lg font-extrabold text-[11px] shrink-0 ${
+                          item.completadoHoy
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-blue-100 dark:bg-gray-700 text-blue-700 dark:text-blue-300'
+                        }`}
+                      >
+                        {item.cumplidas}/{item.total}
                       </span>
+
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1">
                           <span className="font-bold text-gray-800 dark:text-gray-100 truncate">
-                            {item.medicamento}
+                            {t.medicamento}
                           </span>
-                          {tieneVariasTomas && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-gray-700 text-blue-600 dark:text-blue-400 font-semibold shrink-0 flex items-center gap-0.5">
-                              {item.todasLasHoras.length} tomas
-                              {estaExpandido ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                            </span>
+                          {estaExpandido ? (
+                            <ChevronUp size={13} className="text-gray-400 shrink-0" />
+                          ) : (
+                            <ChevronDown size={13} className="text-gray-400 shrink-0" />
                           )}
                         </div>
-                        {item.dosis && (
+                        {t.dosis && (
                           <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
-                            {item.dosis}
+                            {t.dosis}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        AlarmService.descargarAlarmasICS(item.tratamientoCompleto);
-                      }}
-                      className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition shrink-0"
-                      title={`Descargar alarmas (.ics) de ${item.medicamento}`}
-                    >
-                      <Bell size={15} />
-                    </button>
+                    {/* Botón Rápido de Registro de Toma Pendiente + Campana .ics */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.tomaAccionable ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleToma(t.id, item.tomaAccionable.hora);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition ${
+                            item.tomaAccionable.estado === 'atrasada'
+                              ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                              : 'bg-blue-600 hover:bg-blue-700 text-white'
+                          }`}
+                          title="Marcar esta toma como cumplida"
+                        >
+                          <Check size={12} />
+                          <span>{item.tomaAccionable.hora}</span>
+                        </button>
+                      ) : (
+                        <span className="px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                          Completado
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          AlarmService.descargarAlarmasICS(t);
+                        }}
+                        className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
+                        title={`Descargar alarmas (.ics) de ${t.medicamento}`}
+                      >
+                        <Bell size={14} />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Despliegue Individual de Todas las Horas de Este Medicamento */}
-                  {estaExpandido && tieneVariasTomas && (
-                    <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700 bg-white/60 dark:bg-gray-900/40">
-                      <span className="text-[10px] font-semibold text-gray-400 block mb-1.5">
-                        Horario completo de hoy ({item.todasLasHoras.length} aplicaciones):
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.todasLasHoras.map((hora) => {
-                          const esSiguiente = hora === item.proximaHora;
+                  {/* Cuadrícula Didáctica de Celdas Redondeadas (Desplegable) */}
+                  {estaExpandido && (
+                    <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700 bg-white/70 dark:bg-gray-900/40 space-y-2">
+                      <div className="flex justify-between items-center text-[10px] text-gray-400">
+                        <span>Toca una celda para marcar o desmarcar la toma:</span>
+                        <span>{AlarmService.formatearDias(t.diasSemana)}</span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        {item.celdas.map((celda) => {
+                          const estilo = getEstiloCelda(celda.estado);
                           return (
-                            <span
-                              key={hora}
-                              className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
-                                esSiguiente
-                                  ? 'bg-blue-600 text-white shadow-xs'
-                                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
-                              }`}
+                            <button
+                              key={celda.hora}
+                              type="button"
+                              onClick={() => handleToggleToma(t.id, celda.hora)}
+                              className={`p-2 rounded-xl border text-left transition active:scale-95 ${estilo.contenedor}`}
                             >
-                              {hora}
-                              {esSiguiente && <span className="text-[9px] font-normal opacity-90">(Próx)</span>}
-                            </span>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-extrabold">{celda.hora}</span>
+                                {estilo.icono}
+                              </div>
+                              <span className="text-[10px] font-medium block mt-0.5 truncate opacity-90">
+                                {celda.estado === 'cumplida' ? `Tomada ${celda.horaReal}` : estilo.etiqueta}
+                              </span>
+                            </button>
                           );
                         })}
                       </div>
