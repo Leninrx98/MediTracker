@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import { AuthService } from '../auth/auth';
-import { LogOut } from 'lucide-react';
+import { LogOut, Menu, X, Sliders } from 'lucide-react';
 
 export default function MainLayout({ onLogout, user }) {
+  const [drawerAbierto, setDrawerAbierto] = useState(false);
+
   const handleLogoutClick = () => {
     AuthService.logout();
     onLogout();
@@ -14,12 +17,86 @@ export default function MainLayout({ onLogout, user }) {
 
   return (
     <div className="bg-gray-100 dark:bg-gray-900 h-screen flex justify-center overflow-hidden transition-colors duration-300">
-      <div className="w-full max-w-md bg-gray-50 dark:bg-gray-800 h-full flex flex-col relative shadow-xl transition-colors duration-300">
+      <div className="w-full max-w-md bg-gray-50 dark:bg-gray-800 h-full flex flex-col relative shadow-xl overflow-hidden transition-colors duration-300">
         
-        <header className="bg-blue-600 dark:bg-blue-800 text-white p-4 shadow-md z-10 flex justify-between items-center transition-colors duration-300">
+        {/* Contenedor / Drawer Lateral Izquierdo Preparado para Futuras Configuraciones */}
+        {drawerAbierto && (
+          <div
+            onClick={() => setDrawerAbierto(false)}
+            className="absolute inset-0 bg-black/50 backdrop-blur-[1px] z-30 transition-opacity"
+            aria-hidden="true"
+          />
+        )}
+
+        <aside
+          className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between ${
+            drawerAbierto ? 'translate-x-0' : '-translate-x-full'
+          }`}
+          aria-label="Menú lateral de configuración"
+        >
           <div>
-            <h1 className="text-xl font-bold">MediTracker</h1>
-            <p className="text-[10px] text-blue-100">Hola, {user?.nombre || 'Usuario'}</p>
+            <div className="bg-blue-600 dark:bg-blue-800 text-white p-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 bg-blue-400 dark:bg-blue-500 rounded-full flex items-center justify-center text-sm font-bold shrink-0">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold truncate">{user?.nombre || 'Usuario'}</p>
+                  <p className="text-[10px] text-blue-100 truncate">@{user?.username || 'perfil'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerAbierto(false)}
+                className="p-1.5 rounded-lg bg-blue-700/70 hover:bg-blue-700 text-white transition"
+                aria-label="Cerrar menú lateral"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Slot reservado para futuras configuraciones (Fase posterior) */}
+            <div id="drawer-settings-slot" className="p-4 space-y-3">
+              <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-dashed border-gray-200 dark:border-gray-700 text-center space-y-1.5">
+                <Sliders size={18} className="mx-auto text-blue-500" />
+                <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                  Panel de Configuración
+                </p>
+                <p className="text-[11px] text-gray-400 dark:text-gray-500 leading-relaxed">
+                  Espacio preparado para preferencias de cuenta, notificaciones y apariencia.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 border-t border-gray-100 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={handleLogoutClick}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold hover:bg-red-100 dark:hover:bg-red-900/30 transition"
+            >
+              <LogOut size={15} />
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Header Principal con Gatillo Izquierdo */}
+        <header className="bg-blue-600 dark:bg-blue-800 text-white p-4 shadow-md z-10 flex justify-between items-center transition-colors duration-300">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setDrawerAbierto(true)}
+              title="Abrir menú lateral"
+              aria-label="Abrir menú lateral"
+              className="p-2 bg-blue-700/80 hover:bg-blue-700 rounded-xl text-white transition active:scale-95"
+            >
+              <Menu size={18} />
+            </button>
+            <div>
+              <h1 className="text-xl font-bold leading-tight">MediTracker</h1>
+              <p className="text-[10px] text-blue-100">Hola, {user?.nombre || 'Usuario'}</p>
+            </div>
           </div>
           
           <div className="flex items-center gap-2">
