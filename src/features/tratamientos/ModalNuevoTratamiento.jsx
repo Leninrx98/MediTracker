@@ -7,6 +7,7 @@ import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 import SelectorCostoBcv from '../shared/SelectorCostoBcv';
+import SelectorHoraTactil from '../shared/SelectorHoraTactil';
 
 const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
 
@@ -408,11 +409,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                       <label className="block text-[10px] font-semibold text-gray-600 dark:text-gray-300 mb-1">
                         1ra Toma / Sesión
                       </label>
-                      <input
-                        type="time"
+                      <SelectorHoraTactil
                         value={horaInicio}
-                        onChange={(e) => setHoraInicio(e.target.value)}
-                        className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
+                        onChange={(nuevaHora) => setHoraInicio(nuevaHora)}
                       />
                     </div>
                     <div>
@@ -422,7 +421,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                       <select
                         value={intervaloSelect}
                         onChange={(e) => setIntervaloSelect(e.target.value)}
-                        className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
+                        className="w-full px-2 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
                       >
                         <option value="0.5">Cada 30 min</option>
                         <option value="1">Cada 1 hora</option>
