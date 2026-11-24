@@ -62,6 +62,39 @@ export const StorageService = {
     }
   },
 
+  // Configurar o reponer el inventario (stock) de un tratamiento
+  establecerStockTratamiento: (id, { stockActual, stockMinimo = 3, unidadStock = 'unidades' }) => {
+    const numActual = stockActual === '' || stockActual === null || stockActual === undefined
+      ? null
+      : Math.max(0, Number(stockActual) || 0);
+    const numMinimo = Math.max(0, Number(stockMinimo) || 0);
+
+    return StorageService.actualizarTratamiento(id, {
+      stockActual: numActual,
+      stockMinimo: numActual !== null ? numMinimo : null,
+      unidadStock: unidadStock || 'unidades'
+    });
+  },
+
+  // Incrementar o descontar unidades del stock actual
+  ajustarStockTratamiento: (id, delta = -1) => {
+    try {
+      const key = getScopedKey('tratamientos');
+      const tratamientos = StorageService.getTratamientos();
+      const actualizados = tratamientos.map((t) => {
+        if (t.id !== id) return t;
+        if (t.stockActual === null || t.stockActual === undefined) return t;
+        const nuevoStock = Math.max(0, Number(t.stockActual) + delta);
+        return { ...t, stockActual: nuevoStock };
+      });
+      localStorage.setItem(key, JSON.stringify(actualizados));
+      return actualizados;
+    } catch (error) {
+      console.error("Error al ajustar stock:", error);
+      return [];
+    }
+  },
+
   // Mover un tratamiento al historial (completado o eliminado) con estatus
   archivarTratamiento: (id, estatus) => {
     try {
@@ -98,7 +131,7 @@ export const StorageService = {
     }
   },
 
-  // Bitácora de observaciones
+  // Bitácora de observaciones clínicas
   getBitacora: () => {
     try {
       const data = localStorage.getItem(getScopedKey('bitacora'));
@@ -107,6 +140,10 @@ export const StorageService = {
       console.error("Error al leer bitácora:", error);
       return [];
     }
+  },
+
+  getBitacoraPorTratamiento: (tratamientoId) => {
+    return StorageService.getBitacora().filter((nota) => nota.tratamientoId === tratamientoId);
   },
 
   saveNotaBitacora: (nota) => {
