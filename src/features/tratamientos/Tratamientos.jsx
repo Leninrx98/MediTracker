@@ -32,7 +32,8 @@ export default function Tratamientos() {
   const [historial, setHistorial] = useState([]);
   const [bitacora, setBitacora] = useState([]);
   const [tabActiva, setTabActiva] = useState('activos');
-  const [gruposColapsados, setGruposColapsados] = useState({});
+  // Los grupos de especialistas inician colapsados por defecto; solo se abren al tocarlos
+  const [gruposExpandidos, setGruposExpandidos] = useState({});
   const [alertaAlarma, setAlertaAlarma] = useState(null);
 
   // Estados para control de stock inline y observaciones por ficha
@@ -114,7 +115,7 @@ export default function Tratamientos() {
   };
 
   const toggleGrupo = (grupoKey) => {
-    setGruposColapsados((prev) => ({
+    setGruposExpandidos((prev) => ({
       ...prev,
       [grupoKey]: !prev[grupoKey]
     }));
@@ -279,7 +280,7 @@ export default function Tratamientos() {
           ) : (
             Object.keys(gruposActivos).map((key) => {
               const grupo = gruposActivos[key];
-              const estaColapsado = gruposColapsados[key];
+              const estaExpandido = Boolean(gruposExpandidos[key]);
 
               return (
                 <div
@@ -306,14 +307,14 @@ export default function Tratamientos() {
                         </p>
                       </div>
                     </div>
-                    {estaColapsado ? (
-                      <ChevronDown size={18} className="text-stone-400" />
-                    ) : (
+                    {estaExpandido ? (
                       <ChevronUp size={18} className="text-stone-400" />
+                    ) : (
+                      <ChevronDown size={18} className="text-stone-400" />
                     )}
                   </div>
 
-                  {!estaColapsado && (
+                  {estaExpandido && (
                     <div className="p-3 space-y-3 border-t border-stone-100 dark:border-stone-700/70">
                       {grupo.items.map((t) => {
                         const tieneStock = t.stockActual !== null && t.stockActual !== undefined;
