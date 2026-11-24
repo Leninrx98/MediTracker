@@ -4,6 +4,8 @@ import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { CatalogoService } from '../../core/db/catalogoService';
 import SelectorCostoBcv from '../shared/SelectorCostoBcv';
+import SelectorFechaTactil from '../shared/SelectorFechaTactil';
+import SelectorHoraTactil from '../shared/SelectorHoraTactil';
 
 export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada }) {
   const [medico, setMedico] = useState('');
@@ -23,6 +25,7 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
     if (isOpen) {
       const hoy = getHoyISO();
       setFecha(hoy);
+      setHora('');
       setMoneda('USD_BCV');
       setMontoBs('');
       setMontoDivisa('');
@@ -67,6 +70,12 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
     if (val && tasaBcv && parseFloat(tasaBcv) > 0) {
       setMontoBs((parseFloat(val) * parseFloat(tasaBcv)).toFixed(2));
     }
+  };
+
+  const handleCambioFechaConsulta = (nuevaFecha) => {
+    setFecha(nuevaFecha);
+    const info = CurrencyService.getTasaParaFecha(moneda, nuevaFecha || getHoyISO());
+    if (info.valor > 0) handleTasaChange(info.valor.toString());
   };
 
   const handleSubmit = (e) => {
@@ -161,25 +170,19 @@ export default function ModalNuevaConsulta({ isOpen, onClose, onConsultaAgregada
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Fecha de Consulta</label>
-              <input
-                type="date"
+              <SelectorFechaTactil
                 value={fecha}
-                onChange={(e) => {
-                  const nuevaFecha = e.target.value;
-                  setFecha(nuevaFecha);
-                  const info = CurrencyService.getTasaParaFecha(moneda, nuevaFecha || getHoyISO());
-                  if (info.valor > 0) handleTasaChange(info.valor.toString());
-                }}
-                className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={handleCambioFechaConsulta}
+                placeholder="Seleccionar"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Hora</label>
-              <input
-                type="time"
+              <SelectorHoraTactil
                 value={hora}
-                onChange={(e) => setHora(e.target.value)}
-                className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={setHora}
+                placeholder="Opcional"
+                permitirLimpiar={true}
               />
             </div>
           </div>

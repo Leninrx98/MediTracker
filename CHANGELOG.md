@@ -1,7 +1,9 @@
-## [0.8.0] - 2026-11-20
+## [0.8.5] - 2026-11-22
 
 ### Agregado
-- **Módulo de Seguimiento y Adherencia Diaria (`AdherenciaService`):** Registro offline multi-perfil de tomas cumplidas indexado por fecha (`YYYY-MM-DD`) y hora real de confirmación.
-- **Tablero Interactivo de Control de Tomas (`Dashboard`):** Barra de progreso global del día, botón de registro rápido en un toque y cuadrícula desplegable de celdas redondeadas con estados clínicos (**Cumplida**, **Atrasada**, **Siguiente**, **Pendiente**).
-- **Métrica de Cumplimiento en Reporte Médico (`FichaClinicaService`):** Nueva columna **Adherencia (7d)** en la tabla de tratamientos activos dentro de la ficha clínica imprimible/PDF.
-- **Empaquetado Nativo Android y CI/CD (`Capacitor` + `GitHub Actions`):** Inicialización del proyecto nativo `android/` y workflow `.github/workflows/build-apk.yml` (Node.js 22 + Java JDK 21) para generar y publicar automáticamente `app-debug.apk`.
+- **Integración Nativa de Barras del Sistema (`SystemBarsService` + `styles.xml`):** Sincronización automática de la `StatusBar` superior mediante `@capacitor/status-bar` y adaptación nativa de `statusBarColor` y `navigationBarColor` al tema oscuro (`#111827`) en Android.
+- **Contenedor de Menú Lateral Deslizable (`MainLayout`):** Estructura de *Drawer* izquierdo con gatillo en cabecera y slot reservado (`#drawer-settings-slot`) para alojar futuras configuraciones de cuenta y preferencias.
+- **Selectores Táctiles Modernos (`SelectorFechaTactil` y `SelectorHoraTactil`):** Nuevos componentes modales de selección táctil para calendario y selector horario de 2 columnas (24h / minutos), integrados en el modal de `Tratamientos`.
+
+### Contexto Técnico
+- **Fase 1 del Roadmap (En progreso):** Queda pendiente únicamente sustituir los `<input type="date">` / `<input type="time">` restantes en `SelectorCostoBcv.jsx` y `Consultas` antes de avanzar a la Fase 2.

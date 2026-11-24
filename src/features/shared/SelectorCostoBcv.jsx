@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { RefreshCw, Calendar, AlertCircle } from 'lucide-react';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
+import SelectorFechaTactil from './SelectorFechaTactil';
 
 const formatearFechaCorta = (isoDate) => {
   if (!isoDate) return 'sin fecha';
@@ -55,8 +56,9 @@ export default function SelectorCostoBcv({
   };
 
   const handleCambioFecha = (nuevaFecha) => {
-    if (onFechaReferenciaChange) onFechaReferenciaChange(nuevaFecha);
-    const info = CurrencyService.getTasaParaFecha(monedaConsulta, nuevaFecha);
+    const fechaValida = nuevaFecha || hoyISO;
+    if (onFechaReferenciaChange) onFechaReferenciaChange(fechaValida);
+    const info = CurrencyService.getTasaParaFecha(monedaConsulta, fechaValida);
     setInfoTasaActual(info);
     if (info.valor > 0) {
       onTasaBcvChange(info.valor.toString());
@@ -86,19 +88,19 @@ export default function SelectorCostoBcv({
         </select>
       </div>
 
-      {/* Selector de Fecha del Gasto / Tasa */}
+      {/* Selector Táctil de Fecha del Gasto / Tasa */}
       {!ocultarSelectorFecha && (
         <div className="flex items-center justify-between gap-2 bg-gray-50 dark:bg-gray-700/40 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600">
-          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600 dark:text-gray-300">
             <Calendar size={13} className="text-blue-500" />
             <span>Fecha de referencia:</span>
-          </label>
-          <input
-            type="date"
-            max={hoyISO}
+          </span>
+          <SelectorFechaTactil
             value={fechaEfectiva}
-            onChange={(e) => handleCambioFecha(e.target.value)}
-            className="px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded text-[11px] font-bold bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
+            onChange={handleCambioFecha}
+            maxDate={hoyISO}
+            permitirLimpiar={false}
+            compacto={true}
           />
         </div>
       )}
