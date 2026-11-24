@@ -1,5 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Pill, User, Stethoscope, Bell, AlertTriangle, FileText, Camera, Trash2, ExternalLink } from 'lucide-react';
+import {
+  X,
+  Pill,
+  User,
+  Stethoscope,
+  Bell,
+  AlertTriangle,
+  FileText,
+  Camera,
+  Trash2,
+  ExternalLink,
+  Banknote,
+  ChevronDown,
+  ChevronUp
+} from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
@@ -18,7 +32,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
 
-  // Estados financieros con tasa histórica / diaria BCV
+  // Estados financieros con tasa histórica / diaria BCV (Acordeón Opcional)
+  const [costoAbierto, setCostoAbierto] = useState(false);
   const [moneda, setMoneda] = useState('USD_BCV');
   const [fechaTasa, setFechaTasa] = useState(getHoyISO());
   const [montoBs, setMontoBs] = useState('');
@@ -55,12 +70,17 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         const fechaGuardada = tratamientoAEditar.fechaTasa?.slice(0, 10) || getHoyISO();
         const infoTasa = CurrencyService.getTasaParaFecha(monedaGuardada, fechaGuardada);
 
+        const tieneCostoPrevio =
+          (parseFloat(tratamientoAEditar.costo) || 0) > 0 ||
+          (parseFloat(tratamientoAEditar.montoVes) || 0) > 0;
+
         setMedicamento(tratamientoAEditar.medicamento || '');
         setDosis(tratamientoAEditar.dosis || '');
         setFrecuencia(tratamientoAEditar.frecuencia || '');
         setMedico(CatalogoService.normalizarTexto(tratamientoAEditar.medico) || '');
         setEspecialidad(CatalogoService.normalizarTexto(tratamientoAEditar.especialidad) || '');
 
+        setCostoAbierto(tieneCostoPrevio);
         setMoneda(monedaGuardada);
         setFechaTasa(fechaGuardada);
         setTasaBcv(
@@ -110,6 +130,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         setFrecuencia('');
         setMedico('');
         setEspecialidad('');
+        setCostoAbierto(false);
         setMoneda('USD_BCV');
         setFechaTasa(hoy);
         setTasaBcv(infoTasa.valor > 0 ? infoTasa.valor.toString() : '');
@@ -283,6 +304,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
     onClose();
   };
 
+  const numDivisaPreview = parseFloat(montoDivisa) || 0;
+  const simboloPreview = moneda === 'EUR_BCV' ? '€' : '$';
+
   return (
     <>
       <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -309,6 +333,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3">
+            {/* 1. Núcleo Clínico Prioritario */}
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
                 Tratamiento / Medicamento / Terapia *
@@ -346,48 +371,6 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               </div>
             </div>
 
-            {/* Récipe / Orden Médica Escaneada (Referencia PDF Ligera) */}
-            <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-200 dark:border-gray-600">
-              {documentoRef ? (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
-                    className="flex items-center gap-2 text-left min-w-0 flex-1 group"
-                  >
-                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 shrink-0">
-                      <FileText size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-blue-600 dark:text-blue-400 truncate group-hover:underline flex items-center gap-1">
-                        {documentoRef.nombreArchivo} <ExternalLink size={11} />
-                      </p>
-                      <p className="text-[10px] text-gray-400">
-                        {documentoRef.paginas} pág. • Guardado en Descargas
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuitarDocumento}
-                    className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg transition shrink-0"
-                    title="Quitar récipe adjunto"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEscanerOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 transition"
-                >
-                  <Camera size={15} />
-                  <span>Escanear / Anexar Récipe (PDF)</span>
-                </button>
-              )}
-            </div>
-
             {/* Configurador de Horarios y Alarmas */}
             <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-gray-700/40 border border-blue-100 dark:border-gray-600 space-y-2.5">
               <label className="flex items-center justify-between cursor-pointer">
@@ -421,7 +404,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                       <select
                         value={intervaloSelect}
                         onChange={(e) => setIntervaloSelect(e.target.value)}
-                        className="w-full px-2 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
+                        className="w-full px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100"
                       >
                         <option value="0.5">Cada 30 min</option>
                         <option value="1">Cada 1 hora</option>
@@ -516,21 +499,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               )}
             </div>
 
-            {/* Bloque Unificado de Costo, Fecha y Tasa BCV */}
-            <SelectorCostoBcv
-              tipoMoneda={moneda}
-              onTipoMonedaChange={handleTipoMonedaChange}
-              fechaReferencia={fechaTasa}
-              onFechaReferenciaChange={setFechaTasa}
-              montoBs={montoBs}
-              onMontoBsChange={handleBsChange}
-              tasaBcv={tasaBcv}
-              onTasaBcvChange={handleTasaChange}
-              montoDivisa={montoDivisa}
-              onMontoDivisaChange={handleDivisaChange}
-            />
-
-            {/* Información Médica con Perfil Vinculado */}
+            {/* 2. Contexto del Especialista ("Burbuja" Médico + Especialidad) */}
             <div className="border-t border-gray-100 dark:border-gray-700 pt-2">
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Médico Tratante</p>
               <div className="space-y-2">
@@ -599,6 +568,91 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* 3. Récipe / Orden Médica Escaneada (Referencia PDF Ligera) */}
+            <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-200 dark:border-gray-600">
+              {documentoRef ? (
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
+                    className="flex items-center gap-2 text-left min-w-0 flex-1 group"
+                  >
+                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 shrink-0">
+                      <FileText size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-blue-600 dark:text-blue-400 truncate group-hover:underline flex items-center gap-1">
+                        {documentoRef.nombreArchivo} <ExternalLink size={11} />
+                      </p>
+                      <p className="text-[10px] text-gray-400">
+                        {documentoRef.paginas} pág. • Guardado en Descargas
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleQuitarDocumento}
+                    className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg transition shrink-0"
+                    title="Quitar récipe adjunto"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEscanerOpen(true)}
+                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 transition"
+                >
+                  <Camera size={15} />
+                  <span>Escanear / Anexar Récipe (PDF)</span>
+                </button>
+              )}
+            </div>
+
+            {/* 4. Acordeón Opcional de Costo y Tasa BCV (Desacoplado del flujo clínico) */}
+            <div className="rounded-xl border border-emerald-200/80 dark:border-gray-600 bg-emerald-50/30 dark:bg-gray-700/30 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setCostoAbierto((prev) => !prev)}
+                className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-emerald-50/60 dark:hover:bg-gray-700/60 transition"
+              >
+                <span className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  <Banknote size={15} />
+                  <span>Costo y Tasa BCV (Opcional)</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {numDivisaPreview > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">
+                      {simboloPreview} {numDivisaPreview.toFixed(2)}
+                    </span>
+                  )}
+                  {costoAbierto ? (
+                    <ChevronUp size={15} className="text-gray-400" />
+                  ) : (
+                    <ChevronDown size={15} className="text-gray-400" />
+                  )}
+                </div>
+              </button>
+
+              {costoAbierto && (
+                <div className="px-3 pb-3 pt-1">
+                  <SelectorCostoBcv
+                    tipoMoneda={moneda}
+                    onTipoMonedaChange={handleTipoMonedaChange}
+                    fechaReferencia={fechaTasa}
+                    onFechaReferenciaChange={setFechaTasa}
+                    montoBs={montoBs}
+                    onMontoBsChange={handleBsChange}
+                    tasaBcv={tasaBcv}
+                    onTasaBcvChange={handleTasaChange}
+                    montoDivisa={montoDivisa}
+                    onMontoDivisaChange={handleDivisaChange}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="pt-2 flex gap-2">
