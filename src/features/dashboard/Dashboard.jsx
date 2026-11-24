@@ -6,7 +6,6 @@ import {
   Download,
   Upload,
   Database,
-  DollarSign,
   RefreshCw,
   Check,
   Edit2,
@@ -17,7 +16,8 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Stethoscope
 } from 'lucide-react';
 import { FichaClinicaService } from '../../core/reports/fichaClinicaService';
 import { StorageService } from '../../core/db/storage';
@@ -25,10 +25,11 @@ import { BackupService } from '../../core/db/backupService';
 import { CurrencyService } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { AdherenciaService } from '../../core/db/adherenciaService';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
 
 export default function Dashboard({ usuario }) {
+  const navigate = useNavigate();
   const [tratamientos, setTratamientos] = useState([]);
   const [mensajeBackup, setMensajeBackup] = useState(null);
   const fileInputRef = useRef(null);
@@ -47,6 +48,7 @@ export default function Dashboard({ usuario }) {
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
   const [mensajeTasa, setMensajeTasa] = useState(null);
+  const [bcvExpandido, setBcvExpandido] = useState(false);
   const [editando, setEditando] = useState(null);
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
@@ -86,7 +88,8 @@ export default function Dashboard({ usuario }) {
     setTickAdherencia((n) => n + 1);
   };
 
-  const handleSincronizarTodas = async () => {
+  const handleSincronizarTodas = async (e) => {
+    e?.stopPropagation();
     setSincronizandoTasa(true);
     setMensajeTasa(null);
     const res = await CurrencyService.sincronizarTasas();
@@ -121,24 +124,21 @@ export default function Dashboard({ usuario }) {
     setTimeout(() => setMensajeTasa(null), 2500);
   };
 
-  const renderFilaTasa = (clave, config) => {
+  const renderFilaTasaDetalle = (clave, config) => {
     const isEditing = editando === clave;
 
-    const formatearFechaLarga = (isoString) => {
+    const formatearFechaCorta = (isoString) => {
       if (!isoString) return null;
       const fechaObj = new Date(isoString);
       if (isNaN(fechaObj.getTime())) return null;
-      const texto = fechaObj.toLocaleDateString('es-VE', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
+      return fechaObj.toLocaleDateString('es-VE', {
+        day: '2-digit',
+        month: 'short',
         year: 'numeric'
       });
-      return texto.charAt(0).toUpperCase() + texto.slice(1);
     };
 
-    const vigenciaLarga = formatearFechaLarga(config.fechaVigencia);
-    const capturaFechaLarga = formatearFechaLarga(config.fecha);
+    const vigenciaCorta = formatearFechaCorta(config.fechaVigencia);
     const capturaHora = config.fecha
       ? new Date(config.fecha).toLocaleTimeString([], {
           hour: '2-digit',
@@ -147,28 +147,20 @@ export default function Dashboard({ usuario }) {
       : null;
 
     return (
-      <div key={clave} className="flex items-center justify-between py-2.5 border-b border-gray-100 dark:border-gray-700/50 last:border-0 gap-2">
-        <div className="space-y-0.5">
+      <div
+        key={clave}
+        className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700/60 last:border-0 gap-2"
+      >
+        <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-xs font-bold text-gray-700 dark:text-gray-200">{config.label}</p>
+            <span className="text-xs font-bold text-gray-700 dark:text-gray-200">{config.label}</span>
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 font-medium">
               {config.origen}
             </span>
           </div>
-
-          {vigenciaLarga && (
-            <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              Fecha valor BCV: {vigenciaLarga}
-            </p>
-          )}
-
-          <p className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1">
-            <Clock size={10} className="shrink-0" />
-            <span>
-              {capturaFechaLarga
-                ? `Sincronizado: ${capturaFechaLarga} • ${capturaHora}`
-                : 'Sin sincronizar'}
-            </span>
+          <p className="text-[10px] text-gray-400 dark:text-gray-500 truncate">
+            {vigenciaCorta ? `Valor BCV: ${vigenciaCorta}` : 'Sin fecha valor'}
+            {capturaHora ? ` • Sync ${capturaHora}` : ''}
           </p>
         </div>
 
@@ -184,19 +176,28 @@ export default function Dashboard({ usuario }) {
               className="w-24 px-2 py-1 bg-gray-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-600 rounded text-xs font-semibold text-gray-800 dark:text-gray-100 focus:outline-none"
             />
             <button type="submit" className="p-1 bg-emerald-600 text-white rounded hover:bg-emerald-700">
-              <Check size={14} />
+              <Check size={13} />
             </button>
-            <button type="button" onClick={() => setEditando(null)} className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded">
-              <X size={14} />
+            <button
+              type="button"
+              onClick={() => setEditando(null)}
+              className="p-1 bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-200 rounded"
+            >
+              <X size={13} />
             </button>
           </form>
         ) : (
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+            <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
               Bs. {CurrencyService.formatTasa(config.valor)}
             </span>
-            <button onClick={() => iniciarEdicion(clave, config.valor)} className="text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition" title="Editar tasa manual">
-              <Edit2 size={14} />
+            <button
+              type="button"
+              onClick={() => iniciarEdicion(clave, config.valor)}
+              className="p-1 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition"
+              title="Editar tasa manual"
+            >
+              <Edit2 size={13} />
             </button>
           </div>
         )}
@@ -266,32 +267,121 @@ export default function Dashboard({ usuario }) {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Saludo y Perfil */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 transition-colors">Resumen del Día</h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Monitoreo activo para {nombreMostrar}</p>
+    <div className="space-y-4">
+      {/* 1. Cabecera Ejecutiva + Banner Superior Delgado BCV */}
+      <div className="space-y-2.5">
+        <div className="flex justify-between items-center">
+          <div>
+            <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 leading-tight transition-colors">
+              Resumen del Día
+            </h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Monitoreo clínico para {nombreMostrar}
+            </p>
+          </div>
+          <div className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 rounded-xl flex items-center gap-1 text-[11px] font-bold">
+            <ShieldCheck size={14} /> Offline-First
+          </div>
         </div>
-        <div className="bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-400 p-2 rounded-xl flex items-center gap-1.5 text-xs font-bold transition-colors">
-          <ShieldCheck size={16} /> Sistema Estable
+
+        {/* Banner Superior Delgado BCV (Compacto para dar protagonismo a la salud) */}
+        <div className="bg-white dark:bg-gray-700/90 rounded-xl border border-emerald-100 dark:border-gray-600 shadow-xs overflow-hidden transition-colors">
+          <div
+            onClick={() => setBcvExpandido((prev) => !prev)}
+            className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-emerald-50/40 dark:hover:bg-gray-700 transition"
+          >
+            <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold tracking-wide shrink-0">
+                BCV
+              </span>
+
+              {Object.entries(tasas).map(([clave, config]) => {
+                const esEur = clave.includes('EUR');
+                return (
+                  <div key={clave} className="flex items-center gap-1 text-xs shrink-0">
+                    <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                      {esEur ? 'EUR:' : 'USD:'}
+                    </span>
+                    <span className="font-extrabold text-gray-800 dark:text-gray-100">
+                      Bs. {CurrencyService.formatTasa(config.valor)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleSincronizarTodas}
+                disabled={sincronizandoTasa}
+                title="Sincronizar tasas BCV (Requiere internet)"
+                className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={sincronizandoTasa ? 'animate-spin' : ''} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsDetalleGastosOpen(true);
+                }}
+                title="Ver detalle administrativo de gastos"
+                className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-emerald-600 transition"
+              >
+                <Receipt size={13} />
+              </button>
+              <span className="p-1 text-gray-400">
+                {bcvExpandido ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </span>
+            </div>
+          </div>
+
+          {mensajeTasa && (
+            <div
+              className={`px-3 py-1.5 text-[11px] font-medium text-center border-t border-gray-100 dark:border-gray-600 ${
+                mensajeTasa.tipo === 'exito'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {mensajeTasa.texto}
+            </div>
+          )}
+
+          {/* Desplegable Opcional para Edición Manual y Vigencia BCV */}
+          {bcvExpandido && (
+            <div className="px-3 pb-2.5 pt-1 border-t border-gray-100 dark:border-gray-600 bg-gray-50/70 dark:bg-gray-800/50 space-y-2">
+              {Object.entries(tasas).map(([clave, config]) => renderFilaTasaDetalle(clave, config))}
+              <button
+                type="button"
+                onClick={() => setIsDetalleGastosOpen(true)}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded-lg text-[11px] font-bold transition"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Receipt size={13} />
+                  Abrir resumen administrativo de gastos
+                </span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Control de Tomas y Adherencia Diaria (Cuadrícula Interactiva) */}
+      {/* 2. Viñeta Principal (Macro): Control de Tomas y Adherencia Diaria */}
       {evaluacionHoy.detallePorTratamiento.length > 0 && (
-        <div className="bg-white dark:bg-gray-700 p-4 rounded-xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors space-y-3.5">
-          {/* Cabecera Global + Barra de Progreso del Día */}
+        <section className="bg-white dark:bg-gray-700 p-4 rounded-2xl shadow-sm border border-blue-100 dark:border-gray-600 transition-colors space-y-3">
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-blue-50 dark:bg-gray-800 rounded-lg text-blue-600 dark:text-blue-400">
+                <div className="p-2 bg-blue-50 dark:bg-gray-800 rounded-xl text-blue-600 dark:text-blue-400">
                   <CheckCircle2 size={18} />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Control de Tomas Hoy</h3>
                   <p className="text-[10px] text-gray-400">
-                    {evaluacionHoy.totalCumplidas} de {evaluacionHoy.totalProgramadas} tomas registradas
+                    {evaluacionHoy.totalCumplidas} de {evaluacionHoy.totalProgramadas} dosis registradas
                   </p>
                 </div>
               </div>
@@ -307,8 +397,7 @@ export default function Dashboard({ usuario }) {
               </span>
             </div>
 
-            {/* Barra de Progreso Redondeada */}
-            <div className="w-full h-2.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   evaluacionHoy.porcentaje === 100 ? 'bg-emerald-500' : 'bg-blue-600'
@@ -318,8 +407,8 @@ export default function Dashboard({ usuario }) {
             </div>
           </div>
 
-          {/* Lista de Medicamentos con Check Rápido y Cuadrícula Desplegable */}
-          <div className="space-y-2.5">
+          {/* Viñetas Interactivas por Medicamento Programado */}
+          <div className="space-y-2">
             {evaluacionHoy.detallePorTratamiento.map((item) => {
               const t = item.tratamiento;
               const estaExpandido = Boolean(tratamientosExpandidos[t.id]);
@@ -333,7 +422,6 @@ export default function Dashboard({ usuario }) {
                       : 'bg-gray-50 dark:bg-gray-800/80 border-gray-200/80 dark:border-gray-600/70'
                   }`}
                 >
-                  {/* Fila Compacta del Tratamiento */}
                   <div
                     onClick={() => toggleExpandirTratamiento(t.id)}
                     className="flex items-center justify-between p-2.5 text-xs cursor-pointer hover:bg-gray-100/60 dark:hover:bg-gray-800 gap-2"
@@ -360,15 +448,13 @@ export default function Dashboard({ usuario }) {
                             <ChevronDown size={13} className="text-gray-400 shrink-0" />
                           )}
                         </div>
-                        {t.dosis && (
-                          <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
-                            {t.dosis}
-                          </span>
-                        )}
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400 block truncate">
+                          {t.dosis || 'Dosis indicada'}
+                          {t.medico && t.medico !== 'General / Sin Médico' ? ` • ${t.medico}` : ''}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Botón Rápido de Registro de Toma Pendiente + Campana .ics */}
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.tomaAccionable ? (
                         <button
@@ -377,7 +463,7 @@ export default function Dashboard({ usuario }) {
                             e.stopPropagation();
                             handleToggleToma(t.id, item.tomaAccionable.hora);
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition ${
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition active:scale-95 ${
                             item.tomaAccionable.estado === 'atrasada'
                               ? 'bg-amber-500 hover:bg-amber-600 text-white'
                               : 'bg-blue-600 hover:bg-blue-700 text-white'
@@ -389,7 +475,7 @@ export default function Dashboard({ usuario }) {
                         </button>
                       ) : (
                         <span className="px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                          Completado
+                          Al día
                         </span>
                       )}
 
@@ -400,18 +486,17 @@ export default function Dashboard({ usuario }) {
                           AlarmService.descargarAlarmasICS(t);
                         }}
                         className="p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-gray-700 rounded-lg transition"
-                        title={`Descargar alarmas (.ics) de ${t.medicamento}`}
+                        title={`Exportar alarmas (.ics) de ${t.medicamento}`}
                       >
                         <Bell size={14} />
                       </button>
                     </div>
                   </div>
 
-                  {/* Cuadrícula Didáctica de Celdas Redondeadas (Desplegable) */}
                   {estaExpandido && (
                     <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700 bg-white/70 dark:bg-gray-900/40 space-y-2">
                       <div className="flex justify-between items-center text-[10px] text-gray-400">
-                        <span>Toca una celda para marcar o desmarcar la toma:</span>
+                        <span>Toca una celda para registrar o desmarcar:</span>
                         <span>{AlarmService.formatearDias(t.diasSemana)}</span>
                       </div>
 
@@ -442,110 +527,154 @@ export default function Dashboard({ usuario }) {
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Tarjeta de Tasas Oficiales BCV */}
-      <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
-        <div className="flex justify-between items-center mb-3">
+      {/* 3. Tarjeta Ejecutiva en Viñetas Interactivas: Tratamientos Activos */}
+      <section className="bg-white dark:bg-gray-700 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors space-y-3">
+        <div className="flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-emerald-50 dark:bg-gray-800 rounded-lg text-emerald-600 dark:text-emerald-400">
-              <DollarSign size={20} />
+            <div className="p-2 bg-blue-50 dark:bg-gray-800 rounded-xl text-blue-600 dark:text-blue-400">
+              <Pill size={18} />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Tasas de Cambio</h3>
-              <p className="text-[10px] text-gray-400">Referencia oficial Banco Central de Venezuela</p>
+              <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Tratamientos Activos</h3>
+              <p className="text-[10px] text-gray-400">Toca una viñeta para gestionar recetas o dosis</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSincronizarTodas}
-            disabled={sincronizandoTasa}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 rounded-lg text-xs font-semibold transition disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={sincronizandoTasa ? 'animate-spin' : ''} />
-            <span>{sincronizandoTasa ? 'Sincronizando...' : 'Sincronizar'}</span>
-          </button>
-        </div>
-
-        <div className="mt-3 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg p-3">
-          {Object.entries(tasas).map(([clave, config]) => renderFilaTasa(clave, config))}
-        </div>
-
-        {mensajeTasa && (
-          <div className={`mt-3 p-2 rounded-lg text-xs font-medium text-center ${mensajeTasa.tipo === 'exito' ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'}`}>
-            {mensajeTasa.texto}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setIsDetalleGastosOpen(true)}
-          className="mt-3 w-full flex items-center justify-between px-3 py-2 bg-emerald-50/70 dark:bg-gray-800/70 hover:bg-emerald-100/70 dark:hover:bg-gray-800 text-emerald-700 dark:text-emerald-400 rounded-lg text-xs font-semibold border border-emerald-100 dark:border-gray-600 transition"
-        >
-          <span className="flex items-center gap-1.5">
-            <Receipt size={14} />
-            Ver detalle administrativo de gastos
+          <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-gray-800 text-xs font-extrabold text-blue-600 dark:text-blue-400">
+            {tratamientos.length}
           </span>
-          <ArrowRight size={14} />
-        </button>
-      </div>
-
-      {/* Tratamientos Activos */}
-      <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
-        <div className="flex justify-between items-center mb-3">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-blue-50 dark:bg-gray-800 rounded-lg text-blue-600 dark:text-blue-400">
-              <Pill size={20} />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Tratamientos Activos</h3>
-          </div>
-          <span className="text-xl font-bold text-blue-600 dark:text-blue-400">{tratamientos.length}</span>
         </div>
+
         {tratamientos.length === 0 ? (
-          <p className="text-gray-500 dark:text-gray-400 text-sm py-2">Aún no has registrado ningún tratamiento.</p>
+          <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-dashed border-gray-200 dark:border-gray-600 text-center space-y-1.5">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Aún no has registrado ningún tratamiento activo.
+            </p>
+            <Link
+              to="/tratamientos"
+              className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              <span>Registrar primer tratamiento</span>
+              <ArrowRight size={13} />
+            </Link>
+          </div>
         ) : (
-          <div className="space-y-2 mt-3">
-            {tratamientos.slice(0, 2).map((t) => (
-              <div key={t.id} className="flex justify-between items-center p-2.5 bg-gray-50 dark:bg-gray-800/60 rounded-lg text-sm">
-                <span className="font-bold text-gray-800 dark:text-gray-200">{t.medicamento}</span>
-                <span className="text-xs text-gray-500 dark:text-gray-400">{t.dosis || 'Dosis estándar'}</span>
+          <div className="space-y-2">
+            {tratamientos.slice(0, 4).map((t) => (
+              <div
+                key={t.id}
+                onClick={() => navigate('/tratamientos')}
+                className="group flex items-center justify-between p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/70 hover:bg-blue-50/70 dark:hover:bg-gray-800 border border-gray-100 dark:border-gray-600/70 cursor-pointer transition active:scale-[0.99] gap-2"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 mt-1.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-gray-800 dark:text-gray-100 truncate">
+                        {t.medicamento}
+                      </span>
+                      {t.dosis && (
+                        <span className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-700 text-[10px] font-semibold text-gray-600 dark:text-gray-300 border border-gray-200/70 dark:border-gray-600">
+                          {t.dosis}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                      <Stethoscope size={11} className="text-blue-500 shrink-0" />
+                      <span className="truncate">
+                        {t.medico || 'General'} • {t.especialidad || 'General'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {t.horasCalculadas?.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-blue-100/80 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[10px] font-bold">
+                      {t.horasCalculadas.length}x día
+                    </span>
+                  )}
+                  <ArrowRight
+                    size={14}
+                    className="text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition"
+                  />
+                </div>
               </div>
             ))}
           </div>
         )}
-        <Link to="/tratamientos" className="mt-4 flex items-center justify-between text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline pt-2 border-t border-gray-100 dark:border-gray-600">
-          <span>Ver todos los tratamientos</span><ArrowRight size={14} />
-        </Link>
-      </div>
 
-      {/* Respaldo Offline */}
-      <div className="bg-white dark:bg-gray-700 p-5 rounded-xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="p-2 bg-purple-50 dark:bg-gray-800 rounded-lg text-purple-600 dark:text-purple-400">
-            <Database size={20} />
-          </div>
-          <div>
-            <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">Respaldo Offline</h3>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">Tus datos nunca salen de este dispositivo</p>
+        <Link
+          to="/tratamientos"
+          className="flex items-center justify-between text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline pt-2 border-t border-gray-100 dark:border-gray-600"
+        >
+          <span>Gestionar todos los tratamientos ({tratamientos.length})</span>
+          <ArrowRight size={14} />
+        </Link>
+      </section>
+
+      {/* 4. Viñeta Ejecutiva de Portabilidad Offline y Ficha Clínica */}
+      <section className="bg-white dark:bg-gray-700 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-600 transition-colors space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-purple-50 dark:bg-gray-800 rounded-xl text-purple-600 dark:text-purple-400">
+              <Database size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Respaldo y Reporte Clínico</h3>
+              <p className="text-[10px] text-gray-400">Datos locales 100% privados en tu dispositivo</p>
+            </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 mt-4">
-          <button onClick={handleExportar} className="flex items-center justify-center gap-2 py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition shadow-sm"><Download size={15} /><span>Exportar JSON</span></button>
-          <button onClick={handleImportarClick} className="flex items-center justify-center gap-2 py-2.5 px-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-xl transition border border-gray-200 dark:border-gray-600"><Upload size={15} /><span>Restaurar</span></button>
-          <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleArchivoSeleccionado} className="hidden" />
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleExportar}
+            className="flex items-center justify-center gap-1.5 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition shadow-xs"
+          >
+            <Download size={14} />
+            <span>Exportar JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleImportarClick}
+            className="flex items-center justify-center gap-1.5 py-2 px-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-200 text-xs font-semibold rounded-xl transition border border-gray-200 dark:border-gray-600"
+          >
+            <Upload size={14} />
+            <span>Restaurar JSON</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleArchivoSeleccionado}
+            className="hidden"
+          />
         </div>
+
         <button
           type="button"
           onClick={handleGenerarFichaPdf}
-          className="mt-2.5 w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition shadow-sm"
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-xs"
         >
-          <Receipt size={15} />
+          <Receipt size={14} />
           <span>Generar Ficha Clínica (Imprimir / PDF)</span>
         </button>
-        {mensajeBackup && <div className={`mt-3 p-2.5 rounded-lg text-xs font-medium text-center ${mensajeBackup.tipo === 'exito' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{mensajeBackup.texto}</div>}
-      </div>
+
+        {mensajeBackup && (
+          <div
+            className={`p-2 rounded-lg text-xs font-medium text-center ${
+              mensajeBackup.tipo === 'exito' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+            }`}
+          >
+            {mensajeBackup.texto}
+          </div>
+        )}
+      </section>
 
       {/* Modal Administrativo de Gastos */}
       <ModalDetalleGastos
