@@ -1,5 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Plus, ClipboardList, Clock, Tag, User, Pill } from 'lucide-react';
+import {
+  Plus,
+  ClipboardList,
+  Clock,
+  Tag,
+  User,
+  Pill,
+  ChevronDown,
+  ChevronUp
+} from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import ModalNuevaObservacion from './ModalNuevaObservacion';
 
@@ -16,6 +25,9 @@ export default function Casos() {
   const [filtroCategoria, setFiltroCategoria] = useState('TODAS');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  // Tarjetas colapsadas por defecto; se despliegan al tocarlas
+  const [notasExpandidas, setNotasExpandidas] = useState({});
+
   const cargarBitacora = () => {
     const data = StorageService.getBitacora();
     setBitacora(data);
@@ -24,6 +36,13 @@ export default function Casos() {
   useEffect(() => {
     cargarBitacora();
   }, []);
+
+  const toggleNota = (id) => {
+    setNotasExpandidas((prev) => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
 
   const formatearFecha = (isoString) => {
     if (!isoString) return '';
@@ -34,6 +53,15 @@ export default function Casos() {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
+    });
+  };
+
+  const formatearFechaCorta = (isoString) => {
+    if (!isoString) return '';
+    const fecha = new Date(isoString);
+    return fecha.toLocaleDateString('es-ES', {
+      day: '2-digit',
+      month: 'short'
     });
   };
 
@@ -115,49 +143,75 @@ export default function Casos() {
               nota.titulo ||
               (nota.medicamento ? `Observación: ${nota.medicamento}` : 'Nota de seguimiento');
             const cuerpoMostrar = nota.descripcion || nota.texto || '';
+            const estaExpandida = Boolean(notasExpandidas[nota.id]);
 
             return (
               <div
                 key={nota.id}
-                className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 transition-colors"
+                className="bg-white dark:bg-stone-800/90 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 overflow-hidden transition-colors"
               >
-                <div className="flex justify-between items-start mb-2 border-b border-stone-100 dark:border-stone-700/70 pb-2 gap-2">
-                  <span
-                    className={`${getBadgeStyle(
-                      categoriaMostrar
-                    )} text-[10px] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider flex items-center gap-1`}
-                  >
-                    <Tag size={10} /> {categoriaMostrar}
-                  </span>
-                  <span className="text-[11px] text-stone-400 flex items-center gap-1 shrink-0">
-                    <Clock size={12} /> {formatearFecha(nota.fecha)}
-                  </span>
+                {/* Cabecera Táctil Compacta */}
+                <div
+                  onClick={() => toggleNota(nota.id)}
+                  className="p-3.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-700/50 transition"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`${getBadgeStyle(
+                          categoriaMostrar
+                        )} text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider inline-flex items-center gap-1`}
+                      >
+                        <Tag size={9} /> {categoriaMostrar}
+                      </span>
+                      <span className="text-[10px] text-stone-400">
+                        • {formatearFechaCorta(nota.fecha)}
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100 truncate mt-1">
+                      {tituloMostrar}
+                    </h3>
+                  </div>
+
+                  {estaExpandida ? (
+                    <ChevronUp size={18} className="text-stone-400 shrink-0" />
+                  ) : (
+                    <ChevronDown size={18} className="text-stone-400 shrink-0" />
+                  )}
                 </div>
 
-                <h3 className="text-base font-bold text-stone-800 dark:text-stone-100 mb-1">
-                  {tituloMostrar}
-                </h3>
-                {cuerpoMostrar && (
-                  <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
-                    {cuerpoMostrar}
-                  </p>
-                )}
+                {/* Contenido Desplegable al Tocar */}
+                {estaExpandida && (
+                  <div className="px-3.5 pb-3.5 pt-2.5 border-t border-stone-100 dark:border-stone-700/70 space-y-2.5">
+                    <div className="flex items-center gap-1 text-[11px] text-stone-400">
+                      <Clock size={12} />
+                      <span>{formatearFecha(nota.fecha)}</span>
+                    </div>
 
-                {/* Vínculos Clínicos con Especialidad */}
-                {(nota.medicamento || nota.medico) && (
-                  <div className="mt-3 pt-2 border-t border-stone-100 dark:border-stone-700/70 flex flex-wrap gap-2">
-                    {nota.medicamento && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 text-[11px] font-semibold">
-                        <Pill size={11} /> {nota.medicamento}
-                      </span>
+                    {cuerpoMostrar && (
+                      <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                        {cuerpoMostrar}
+                      </p>
                     )}
-                    {nota.medico && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-900/80 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 text-[11px] font-medium">
-                        <User size={11} /> {nota.medico}
-                        {nota.especialidad && nota.especialidad !== 'General'
-                          ? ` (${nota.especialidad})`
-                          : ''}
-                      </span>
+
+                    {/* Vínculos Clínicos con Especialidad */}
+                    {(nota.medicamento || nota.medico) && (
+                      <div className="pt-2 border-t border-stone-100 dark:border-stone-700/70 flex flex-wrap gap-2">
+                        {nota.medicamento && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/30 text-[11px] font-semibold">
+                            <Pill size={11} /> {nota.medicamento}
+                          </span>
+                        )}
+                        {nota.medico && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-900/80 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-700 text-[11px] font-medium">
+                            <User size={11} /> {nota.medico}
+                            {nota.especialidad && nota.especialidad !== 'General'
+                              ? ` (${nota.especialidad})`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
