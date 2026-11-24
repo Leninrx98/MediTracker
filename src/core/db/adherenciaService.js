@@ -9,6 +9,9 @@ const getStorageKey = () => {
 
 const DIAS_MAP = ['DO', 'LU', 'MA', 'MI', 'JU', 'VI', 'SA'];
 
+// Ventana de tolerancia previa (en minutos) para permitir marcar la toma próxima
+const VENTANA_TOLERANCIA_MIN = 45;
+
 export const getHoyISO = () => {
   const d = new Date();
   const y = d.getFullYear();
@@ -32,8 +35,19 @@ const getHoraActualHHMM = () => {
   return `${h}:${m}`;
 };
 
+const esTomaFuturaBloqueada = (horaProgramada, fechaISO = getHoyISO()) => {
+  if (fechaISO !== getHoyISO()) return false;
+  const minToma = horaAMinutos(horaProgramada);
+  const minAhora = horaAMinutos(getHoraActualHHMM());
+  return minToma - VENTANA_TOLERANCIA_MIN > minAhora;
+};
+
 export const AdherenciaService = {
   getHoyISO,
+  VENTANA_TOLERANCIA_MIN,
+
+  esTomaBloqueada: (horaProgramada, fechaISO = getHoyISO()) =>
+    esTomaFuturaBloqueada(horaProgramada, fechaISO),
 
   getTodoHistorial: () => {
     try {
@@ -57,7 +71,7 @@ export const AdherenciaService = {
     return todo[fechaISO] || {};
   },
 
-  // Marca o desmarca una toma puntual del día guardando la hora real en que se confirmó
+  // Marca o desmarca una toma puntual del día bloqueando tomas futuras fuera de ventana
   toggleToma: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
     const todo = AdherenciaService.getTodoHistorial();
     if (!todo[fechaISO]) todo[fechaISO] = {};
@@ -67,20 +81,32 @@ export const AdherenciaService = {
 
     if (yaCumplida) {
       delete todo[fechaISO][key];
-    } else {
-      todo[fechaISO][key] = {
-        cumplida: true,
-        horaReal: getHoraActualHHMM(),
-        timestamp: new Date().toISOString()
+      AdherenciaService.setTodoHistorial(todo);
+      return { ok: true, cumplida: false };
+    }
+
+    if (esTomaFuturaBloqueada(horaProgramada, fechaISO)) {
+      return {
+        ok: false,
+        bloqueada: true,
+        mensaje: `Disponible cerca de la hora programada (${horaProgramada})`
       };
     }
 
+    todo[fechaISO][key] = {
+      cumplida: true,
+      horaReal: getHoraActualHHMM(),
+      timestamp: new Date().toISOString()
+    };
+
     AdherenciaService.setTodoHistorial(todo);
-    return !yaCumplida;
+    return { ok: true, cumplida: true };
   },
 
   // Marca una toma como cumplida sin alternar (útil al confirmar desde la alarma en vivo)
   marcarTomaCumplida: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
+    if (esTomaFuturaBloqueada(horaProgramada, fechaISO)) return false;
+
     const todo = AdherenciaService.getTodoHistorial();
     if (!todo[fechaISO]) todo[fechaISO] = {};
 
@@ -93,9 +119,10 @@ export const AdherenciaService = {
       };
       AdherenciaService.setTodoHistorial(todo);
     }
+    return true;
   },
 
-  // Evalúa el cronograma completo de HOY por medicamento con estados clínicos por celda
+  // Evalúa el cronograma completo de HOY por medicamento con bloqueo de tomas futuras
   evaluarDia: (tratamientos = [], fechaISO = getHoyISO()) => {
     const hoyDate = new Date();
     const diaHoyKey = getDiaKeyDeFecha(hoyDate);
@@ -117,6 +144,7 @@ export const AdherenciaService = {
           const key = `${t.id}_${hora}`;
           const reg = registrosHoy[key];
           const minToma = horaAMinutos(hora);
+          const bloqueada = minToma - VENTANA_TOLERANCIA_MIN > minutosAhora;
 
           totalProgramadas++;
 
@@ -126,6 +154,7 @@ export const AdherenciaService = {
             return {
               hora,
               estado: 'cumplida',
+              bloqueada: false,
               horaReal: reg.horaReal || hora
             };
           }
@@ -134,30 +163,33 @@ export const AdherenciaService = {
             return {
               hora,
               estado: 'atrasada',
+              bloqueada: false,
               horaReal: null
             };
           }
 
-          if (!siguienteEncontrada) {
+          if (!siguienteEncontrada && !bloqueada) {
             siguienteEncontrada = true;
             return {
               hora,
               estado: 'siguiente',
+              bloqueada: false,
               horaReal: null
             };
           }
 
           return {
             hora,
-            estado: 'pendiente',
+            estado: bloqueada ? 'futura' : 'pendiente',
+            bloqueada,
             horaReal: null
           };
         });
 
-        // Toma accionable más urgente del tratamiento (primera atrasada o la siguiente)
+        // Solo toma accionable si es atrasada o está dentro de la ventana de tolerancia actual
         const tomaAccionable =
           celdas.find((c) => c.estado === 'atrasada') ||
-          celdas.find((c) => c.estado === 'siguiente') ||
+          celdas.find((c) => c.estado === 'siguiente' && !c.bloqueada) ||
           null;
 
         return {

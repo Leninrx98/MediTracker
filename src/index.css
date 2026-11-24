@@ -10,9 +10,15 @@
   -ms-overflow-style: none;  /* IE y Edge */
   scrollbar-width: none;  /* Firefox */
 }
-/* Forzar el tema oscuro nativo en la raíz y en los selectores de fecha/hora */
+
+/* Forzar el tema oscuro nativo en la raíz y suavizar selección en Dark Mode Cálido */
 .dark {
   color-scheme: dark;
+}
+
+.dark ::selection {
+  background-color: rgba(251, 191, 36, 0.25);
+  color: #f5f5f4;
 }
 
 .dark input[type="date"]::-webkit-calendar-picker-indicator,
