@@ -219,23 +219,23 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-gray-100 dark:border-gray-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
+      <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
           <div className="flex justify-between items-center mb-4">
-            <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <FileText size={20} />
-              <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100">
+              <h3 className="text-lg font-bold text-stone-800 dark:text-stone-100">
                 {examenAEditar ? 'Editar Examen' : 'Nuevo Examen / Estudio'}
               </h3>
             </div>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+            <button onClick={onClose} className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
               <X size={20} />
             </button>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Nombre del Estudio / Examen *
               </label>
               <input
@@ -243,21 +243,21 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                 placeholder="Ej. Perfil 20, Radiografía, Hematología"
                 value={estudio}
                 onChange={(e) => setEstudio(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 required
               />
             </div>
 
             {/* Selector de Origen Clínico: Orden Médica vs Control Propio */}
-            <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-200 dark:border-gray-600 space-y-2">
+            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 space-y-2">
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setEsControlPropio(false)}
                   className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
                     !esControlPropio
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                      ? 'bg-amber-500 text-stone-950 shadow-xs'
+                      : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
                   }`}
                 >
                   Orden Médica
@@ -268,7 +268,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                   className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
                     esControlPropio
                       ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                      : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
                   }`}
                 >
                   Control Propio
@@ -276,34 +276,34 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               </div>
 
               {esControlPropio ? (
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 px-1">
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 px-1">
                   Examen realizado por iniciativa propia o chequeo preventivo previo a consulta.
                 </p>
               ) : (
                 <div className="space-y-2 pt-1">
                   <div className="relative" ref={medicoRef}>
                     <div className="relative">
-                      <User className="absolute left-3 top-2.5 text-gray-400" size={15} />
+                      <User className="absolute left-3 top-2.5 text-stone-400" size={15} />
                       <input
                         type="text"
                         placeholder="Médico que lo indicó (Ej. Jorno)"
                         value={medico}
                         onFocus={() => setMostrarMedicos(true)}
                         onChange={(e) => handleCambioMedico(e.target.value)}
-                        className="w-full pl-9 pr-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                       />
                     </div>
                     {mostrarMedicos && perfilesFiltrados.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
                         {perfilesFiltrados.map((perfil) => (
                           <button
                             key={perfil.key}
                             type="button"
                             onClick={() => handleSeleccionarPerfilMedico(perfil)}
-                            className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
                           >
                             <span className="font-semibold">{perfil.medico}</span>{' '}
-                            <span className="text-blue-600 dark:text-blue-400 font-medium">
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">
                               ({perfil.especialidad})
                             </span>
                           </button>
@@ -314,7 +314,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
                   <div className="relative" ref={especialidadRef}>
                     <div className="relative">
-                      <Stethoscope className="absolute left-3 top-2.5 text-gray-400" size={15} />
+                      <Stethoscope className="absolute left-3 top-2.5 text-stone-400" size={15} />
                       <input
                         type="text"
                         placeholder="Especialidad (Ej. Cardiología, Internista)"
@@ -324,11 +324,11 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                           setEspecialidad(e.target.value);
                           setMostrarEspecialidades(true);
                         }}
-                        className="w-full pl-9 pr-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                       />
                     </div>
                     {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
                         {especialidadesFiltradas.map((esp, idx) => (
                           <button
                             key={idx}
@@ -337,7 +337,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                               setEspecialidad(esp);
                               setMostrarEspecialidades(false);
                             }}
-                            className="w-full text-left px-3 py-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-600 transition border-b border-gray-100 dark:border-gray-600/50 last:border-0"
+                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
                           >
                             {esp}
                           </button>
@@ -350,7 +350,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
             </div>
 
             {/* Orden Médica o Resultado Escaneado (Referencia PDF Ligera) */}
-            <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-700/40 border border-gray-200 dark:border-gray-600">
+            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700">
               {documentoRef ? (
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -358,14 +358,14 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                     onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
                     className="flex items-center gap-2 text-left min-w-0 flex-1 group"
                   >
-                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 shrink-0">
+                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 shrink-0">
                       <FileText size={16} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-blue-600 dark:text-blue-400 truncate group-hover:underline flex items-center gap-1">
+                      <p className="text-xs font-bold text-amber-600 dark:text-amber-400 truncate group-hover:underline flex items-center gap-1">
                         {documentoRef.nombreArchivo} <ExternalLink size={11} />
                       </p>
-                      <p className="text-[10px] text-gray-400">
+                      <p className="text-[10px] text-stone-400">
                         {documentoRef.paginas} pág. • Guardado en Descargas
                       </p>
                     </div>
@@ -373,7 +373,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                   <button
                     type="button"
                     onClick={handleQuitarDocumento}
-                    className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg transition shrink-0"
+                    className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
                     title="Quitar documento adjunto"
                   >
                     <Trash2 size={15} />
@@ -383,7 +383,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                 <button
                   type="button"
                   onClick={() => setIsEscanerOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 transition"
+                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-500 transition"
                 >
                   <Camera size={15} />
                   <span>Escanear Orden / Resultado (PDF)</span>
@@ -393,33 +393,33 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
             <div className="space-y-2 pt-1">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                   Laboratorio / Centro Médico
                 </label>
                 <div className="relative">
-                  <Building2 className="absolute left-3 top-2.5 text-gray-400" size={16} />
+                  <Building2 className="absolute left-3 top-2.5 text-stone-400" size={16} />
                   <input
                     type="text"
                     placeholder="Ej. Centro Médico Docente, Laboratorio X"
                     value={centro}
                     onChange={(e) => setCentro(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                   Dirección / Ubicación
                 </label>
                 <div className="relative">
-                  <MapPin className="absolute left-3 top-2.5 text-gray-400" size={16} />
+                  <MapPin className="absolute left-3 top-2.5 text-stone-400" size={16} />
                   <input
                     type="text"
                     placeholder="Ej. Av. Principal, San Bernardino"
                     value={direccion}
                     onChange={(e) => setDireccion(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
               </div>
@@ -443,13 +443,13 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                className="flex-1 px-4 py-2 border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-300 rounded-xl text-sm font-medium hover:bg-stone-50 dark:hover:bg-stone-700 transition"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition shadow-sm"
+                className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
               >
                 {examenAEditar ? 'Actualizar' : 'Guardar'}
               </button>
