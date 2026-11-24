@@ -1,30 +1,66 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Clock, Check, X } from 'lucide-react';
 
 const HORAS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-const MINUTOS_5 = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+const MINUTOS_RAPIDOS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
+const normalizarNumero = (valor, max) => {
+  const soloDigitos = String(valor || '').replace(/\D/g, '').slice(0, 2);
+  if (!soloDigitos) return '';
+  const num = Math.min(max, Math.max(0, parseInt(soloDigitos, 10)));
+  return String(num).padStart(2, '0');
+};
 
 export default function SelectorHoraTactil({
   value = '08:00',
   onChange,
   label,
+  placeholder = '08:00',
+  permitirLimpiar = false,
   required = false
 }) {
   const [abierto, setAbierto] = useState(false);
-
-  const [horaSel, setHoraSel] = useState('08');
-  const [minSel, setMinSel] = useState('00');
+  const [horaInput, setHoraInput] = useState('08');
+  const [minInput, setMinInput] = useState('00');
+  const minInputRef = useRef(null);
 
   useEffect(() => {
     if (value && value.includes(':')) {
       const [h, m] = value.split(':');
-      setHoraSel(h.padStart(2, '0'));
-      setMinSel(m.padStart(2, '0'));
+      setHoraInput(normalizarNumero(h, 23) || '08');
+      setMinInput(normalizarNumero(m, 59) || '00');
+    } else {
+      setHoraInput('08');
+      setMinInput('00');
     }
-  }, [value]);
+  }, [value, abierto]);
+
+  const handleHoraTyping = (e) => {
+    const limpio = e.target.value.replace(/\D/g, '').slice(0, 2);
+    if (limpio.length === 2) {
+      const ajustada = normalizarNumero(limpio, 23);
+      setHoraInput(ajustada);
+      minInputRef.current?.focus();
+      minInputRef.current?.select();
+    } else {
+      setHoraInput(limpio);
+    }
+  };
+
+  const handleMinTyping = (e) => {
+    const limpio = e.target.value.replace(/\D/g, '').slice(0, 2);
+    if (limpio.length === 2) {
+      setMinInput(normalizarNumero(limpio, 59));
+    } else {
+      setMinInput(limpio);
+    }
+  };
+
+  const horaFinal = normalizarNumero(horaInput, 23) || '00';
+  const minFinal = normalizarNumero(minInput, 59) || '00';
 
   const confirmar = () => {
-    onChange?.(`${horaSel}:${minSel}`);
+    onChange?.(`${horaFinal}:${minFinal}`);
     setAbierto(false);
   };
 
@@ -39,12 +75,12 @@ export default function SelectorHoraTactil({
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        className="w-full flex items-center justify-between px-3 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-left text-sm transition active:scale-[0.99] focus:outline-none focus:border-blue-500"
+        className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-left text-xs transition active:scale-[0.99] focus:outline-none focus:border-blue-500"
       >
-        <span className="font-bold text-gray-800 dark:text-gray-100">
-          {value || '08:00'}
+        <span className={value ? 'font-bold text-gray-800 dark:text-gray-100' : 'text-gray-400'}>
+          {value || placeholder}
         </span>
-        <Clock size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
+        <Clock size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />
       </button>
 
       {abierto && (
@@ -59,9 +95,7 @@ export default function SelectorHoraTactil({
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="text-sm font-bold text-gray-800 dark:text-gray-100">Seleccionar Hora</h4>
-                <p className="text-[11px] text-blue-600 dark:text-blue-400 font-extrabold">
-                  Hora elegida: {horaSel}:{minSel}
-                </p>
+                <p className="text-[11px] text-gray-400">Escribe la hora exacta o toca un atajo</p>
               </div>
               <button
                 type="button"
@@ -72,20 +106,54 @@ export default function SelectorHoraTactil({
               </button>
             </div>
 
+            {/* Entrada Manual Directa (Permite cualquier minuto exacto como 08:36) */}
+            <div className="flex items-center justify-center gap-2 bg-blue-50/70 dark:bg-gray-900/70 p-2.5 rounded-xl border border-blue-100 dark:border-gray-700">
+              <div className="flex flex-col items-center">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Hora"
+                  value={horaInput}
+                  onFocus={(e) => e.target.select()}
+                  onChange={handleHoraTyping}
+                  onBlur={() => setHoraInput(horaFinal)}
+                  className="w-16 h-11 text-center text-lg font-extrabold rounded-xl bg-white dark:bg-gray-800 border border-blue-300 dark:border-blue-600 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span className="text-[9px] font-bold uppercase text-gray-400 mt-1">Hora</span>
+              </div>
+
+              <span className="text-xl font-extrabold text-blue-600 dark:text-blue-400 pb-3">:</span>
+
+              <div className="flex flex-col items-center">
+                <input
+                  ref={minInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Minutos"
+                  value={minInput}
+                  onFocus={(e) => e.target.select()}
+                  onChange={handleMinTyping}
+                  onBlur={() => setMinInput(minFinal)}
+                  className="w-16 h-11 text-center text-lg font-extrabold rounded-xl bg-white dark:bg-gray-800 border border-blue-300 dark:border-blue-600 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span className="text-[9px] font-bold uppercase text-gray-400 mt-1">Minutos</span>
+              </div>
+            </div>
+
+            {/* Cuadrículas Rápidas Táctiles */}
             <div className="grid grid-cols-2 gap-3">
-              {/* Columna Horas */}
               <div>
                 <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1.5 text-center">
-                  Hora (24h)
+                  Atajo Hora (24h)
                 </span>
-                <div className="h-44 overflow-y-auto grid grid-cols-3 gap-1 pr-1 no-scrollbar">
+                <div className="h-40 overflow-y-auto grid grid-cols-3 gap-1 pr-1 no-scrollbar">
                   {HORAS_24.map((h) => (
                     <button
                       key={h}
                       type="button"
-                      onClick={() => setHoraSel(h)}
-                      className={`py-2 rounded-lg text-xs font-bold transition ${
-                        horaSel === h
+                      onClick={() => setHoraInput(h)}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                        horaFinal === h
                           ? 'bg-blue-600 text-white shadow-xs'
                           : 'bg-gray-50 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 hover:bg-gray-100'
                       }`}
@@ -96,19 +164,18 @@ export default function SelectorHoraTactil({
                 </div>
               </div>
 
-              {/* Columna Minutos */}
               <div>
                 <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1.5 text-center">
-                  Minutos
+                  Atajo Minutos
                 </span>
-                <div className="h-44 overflow-y-auto grid grid-cols-2 gap-1 pr-1 no-scrollbar">
-                  {MINUTOS_5.map((m) => (
+                <div className="h-40 overflow-y-auto grid grid-cols-2 gap-1 pr-1 no-scrollbar">
+                  {MINUTOS_RAPIDOS.map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMinSel(m)}
-                      className={`py-2 rounded-lg text-xs font-bold transition ${
-                        minSel === m
+                      onClick={() => setMinInput(m)}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                        minFinal === m
                           ? 'bg-blue-600 text-white shadow-xs'
                           : 'bg-gray-50 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 hover:bg-gray-100'
                       }`}
@@ -120,14 +187,28 @@ export default function SelectorHoraTactil({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={confirmar}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
-            >
-              <Check size={15} />
-              <span>Confirmar {horaSel}:{minSel}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {permitirLimpiar && value && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange?.('');
+                    setAbierto(false);
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold"
+                >
+                  Limpiar
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={confirmar}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+              >
+                <Check size={15} />
+                <span>Confirmar {horaFinal}:{minFinal}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
