@@ -1,9 +1,10 @@
-## [0.8.5] - 2026-11-22
+## [1.2.0] - 2026-11-24
 
-### Agregado
-- **Integración Nativa de Barras del Sistema (`SystemBarsService` + `styles.xml`):** Sincronización automática de la `StatusBar` superior mediante `@capacitor/status-bar` y adaptación nativa de `statusBarColor` y `navigationBarColor` al tema oscuro (`#111827`) en Android.
-- **Contenedor de Menú Lateral Deslizable (`MainLayout`):** Estructura de *Drawer* izquierdo con gatillo en cabecera y slot reservado (`#drawer-settings-slot`) para alojar futuras configuraciones de cuenta y preferencias.
-- **Selectores Táctiles Modernos (`SelectorFechaTactil` y `SelectorHoraTactil`):** Nuevos componentes modales de selección táctil para calendario y selector horario de 2 columnas (24h / minutos), integrados en el modal de `Tratamientos`.
+### Añadido
+- **OCR Local con Revisión Manual (`ModalEscanerPdf`):** Extracción de texto 100% offline mediante `tesseract.js` (`spa`) al escanear récipes u órdenes médicas, con área de edición obligatoria antes de anexar el PDF.
+- **Visor y Editor OCR en Exámenes:** Despliegue y corrección directa de la transcripción OCR dentro de cada ficha de estudio (`Examenes.jsx`).
+- **Stock Inicial Opcional en Tratamientos:** Acordeón desplegable en `ModalNuevoTratamiento` para definir cantidad disponible, umbral de alerta y unidad desde el registro o edición.
 
-### Contexto Técnico
-- **Fase 1 del Roadmap (En progreso):** Queda pendiente únicamente sustituir los `<input type="date">` / `<input type="time">` restantes en `SelectorCostoBcv.jsx` y `Consultas` antes de avanzar a la Fase 2.
+### Cambiado
+- **Paleta Dark Mode Cálido (`stone`):** Unificación visual completa de los módulos principales (`Tratamientos`, `Consultas`, `Exámenes`, `Casos`) y modales secundarios (`ModalNuevoTratamiento`, `ModalNuevaConsulta`, `ModalNuevoExamen`, `ModalNuevaObservacion`, `ModalDetalleGastos`, `ModalEscanerPdf`) hacia superficies grafito cálido (`stone-800/900`) con acentos ámbar y esmeralda.
+- **Tarjetas Colapsables por Defecto:** Las agrupaciones de especialistas y fichas en `Tratamientos`, `Consultas`, `Exámenes` y `Casos` inician compactas por defecto y despliegan sus detalles al tocarlas.
