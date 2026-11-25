@@ -1,15 +1,52 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Outlet } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import { AuthService } from '../auth/auth';
-import { LogOut, Menu, X, Sliders } from 'lucide-react';
+import { BackupService } from '../db/backupService';
+import { FichaClinicaService } from '../reports/fichaClinicaService';
+import { LogOut, Menu, X, Database, Download, Upload, Receipt } from 'lucide-react';
 
 export default function MainLayout({ onLogout, user }) {
   const [drawerAbierto, setDrawerAbierto] = useState(false);
+  const [mensajeBackup, setMensajeBackup] = useState(null);
+  const fileInputRef = useRef(null);
 
   const handleLogoutClick = () => {
     AuthService.logout();
     onLogout();
+  };
+
+  const handleExportar = () => {
+    const res = BackupService.exportarDatos();
+    if (res.ok) setMensajeBackup({ tipo: 'exito', texto: 'Copia JSON descargada.' });
+    else setMensajeBackup({ tipo: 'error', texto: res.error });
+    setTimeout(() => setMensajeBackup(null), 4000);
+  };
+
+  const handleImportarClick = () => fileInputRef.current?.click();
+
+  const handleArchivoSeleccionado = async (e) => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+    const res = await BackupService.importarDatos(archivo);
+    if (res.ok) {
+      setMensajeBackup({ tipo: 'exito', texto: 'Datos restaurados. Recargando...' });
+      setTimeout(() => window.location.reload(), 1200);
+    } else {
+      setMensajeBackup({ tipo: 'error', texto: res.error });
+      setTimeout(() => setMensajeBackup(null), 4500);
+    }
+    e.target.value = '';
+  };
+
+  const handleGenerarFichaPdf = () => {
+    const res = FichaClinicaService.generarYImprimir(user);
+    if (!res.ok) {
+      setMensajeBackup({ tipo: 'error', texto: res.error });
+      setTimeout(() => setMensajeBackup(null), 4500);
+    } else {
+      setDrawerAbierto(false);
+    }
   };
 
   // Iniciales del usuario para el avatar
@@ -19,7 +56,7 @@ export default function MainLayout({ onLogout, user }) {
     <div className="bg-stone-100 dark:bg-stone-950 h-screen flex justify-center overflow-hidden transition-colors duration-300">
       <div className="w-full max-w-md bg-stone-50 dark:bg-stone-900 h-full flex flex-col relative shadow-xl overflow-hidden transition-colors duration-300">
         
-        {/* Contenedor / Drawer Lateral Izquierdo Preparado para Futuras Configuraciones */}
+        {/* Fondo oscuro al abrir el menú lateral */}
         {drawerAbierto && (
           <div
             onClick={() => setDrawerAbierto(false)}
@@ -28,11 +65,12 @@ export default function MainLayout({ onLogout, user }) {
           />
         )}
 
+        {/* Drawer Lateral Izquierdo */}
         <aside
           className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between ${
             drawerAbierto ? 'translate-x-0' : '-translate-x-full'
           }`}
-          aria-label="Menú lateral de configuración"
+          aria-label="Menú lateral de configuración y respaldo"
         >
           <div>
             <div className="bg-blue-600 dark:bg-stone-800 dark:border-b dark:border-stone-700/70 text-white dark:text-stone-100 p-4 flex items-center justify-between">
@@ -55,16 +93,69 @@ export default function MainLayout({ onLogout, user }) {
               </button>
             </div>
 
-            {/* Slot reservado para futuras configuraciones (Fase posterior) */}
+            {/* Módulo de Respaldo y Reporte Clínico */}
             <div id="drawer-settings-slot" className="p-4 space-y-3">
-              <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-dashed border-stone-200 dark:border-stone-700/70 text-center space-y-1.5">
-                <Sliders size={18} className="mx-auto text-blue-500 dark:text-amber-400" />
-                <p className="text-xs font-semibold text-stone-700 dark:text-stone-100">
-                  Panel de Configuración
-                </p>
-                <p className="text-[11px] text-stone-400 leading-relaxed">
-                  Espacio preparado para preferencias de cuenta, notificaciones y apariencia.
-                </p>
+              <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
+                    <Database size={16} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-stone-800 dark:text-stone-100">
+                      Respaldo y Reporte Clínico
+                    </p>
+                    <p className="text-[10px] text-stone-400">
+                      Datos 100% locales en tu dispositivo
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportar}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 dark:hover:bg-stone-600 text-stone-100 text-[11px] font-semibold rounded-xl transition shadow-xs"
+                  >
+                    <Download size={13} />
+                    <span>Exportar JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleImportarClick}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 text-[11px] font-semibold rounded-xl transition border border-stone-200 dark:border-stone-700"
+                  >
+                    <Upload size={13} />
+                    <span>Restaurar JSON</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleArchivoSeleccionado}
+                    className="hidden"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerarFichaPdf}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold rounded-xl transition shadow-xs"
+                >
+                  <Receipt size={14} />
+                  <span>Generar Ficha Clínica (PDF)</span>
+                </button>
+
+                {mensajeBackup && (
+                  <div
+                    className={`p-2 rounded-lg text-[11px] font-medium text-center ${
+                      mensajeBackup.tipo === 'exito'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    {mensajeBackup.texto}
+                  </div>
+                )}
               </div>
             </div>
           </div>
