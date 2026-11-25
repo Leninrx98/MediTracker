@@ -29,6 +29,103 @@ import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adhere
 import { Link, useNavigate } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
 
+function MiniGraficoCumplimiento({ tratamiento }) {
+  const matriz = AdherenciaService.generarMatrizTratamiento(tratamiento);
+  let verdes = 0;
+  let amarillas = 0;
+  let rojas = 0;
+
+  matriz.filas.forEach((f) => {
+    f.celdas.forEach((c) => {
+      if (c.estado === 'verde') verdes += 1;
+      else if (c.estado === 'amarillo') amarillas += 1;
+      else if (c.estado === 'rojo') rojas += 1;
+    });
+  });
+
+  const evaluadas = verdes + amarillas + rojas;
+  const pctVerde = evaluadas > 0 ? Math.round((verdes / evaluadas) * 100) : 0;
+  const pctAmarillo = evaluadas > 0 ? Math.round((amarillas / evaluadas) * 100) : 0;
+  const pctRojo = evaluadas > 0 ? Math.max(0, 100 - pctVerde - pctAmarillo) : 0;
+  const pctTotal =
+    evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 100;
+
+  const radio = 15;
+  const circ = 2 * Math.PI * radio;
+  const arcoV = (pctVerde / 100) * circ;
+  const arcoA = (pctAmarillo / 100) * circ;
+  const arcoR = (pctRojo / 100) * circ;
+
+  return (
+    <div className="mt-2 p-2 rounded-xl bg-stone-900/90 border border-stone-700/80 flex items-center gap-2.5">
+      <div className="relative shrink-0 flex items-center justify-center">
+        <svg width={38} height={38} viewBox="0 0 38 38" className="-rotate-90">
+          <circle
+            cx={19}
+            cy={19}
+            r={radio}
+            fill="transparent"
+            stroke="currentColor"
+            strokeWidth={4.5}
+            className="text-stone-800"
+          />
+          {evaluadas > 0 && (
+            <>
+              <circle
+                cx={19}
+                cy={19}
+                r={radio}
+                fill="transparent"
+                stroke="#10b981"
+                strokeWidth={4.5}
+                strokeDasharray={`${arcoV} ${circ}`}
+                strokeDashoffset={0}
+              />
+              <circle
+                cx={19}
+                cy={19}
+                r={radio}
+                fill="transparent"
+                stroke="#f59e0b"
+                strokeWidth={4.5}
+                strokeDasharray={`${arcoA} ${circ}`}
+                strokeDashoffset={-arcoV}
+              />
+              <circle
+                cx={19}
+                cy={19}
+                r={radio}
+                fill="transparent"
+                stroke="#ef4444"
+                strokeWidth={4.5}
+                strokeDasharray={`${arcoR} ${circ}`}
+                strokeDashoffset={-(arcoV + arcoA)}
+              />
+            </>
+          )}
+        </svg>
+        <span className="absolute text-[9px] font-black text-stone-100">
+          {evaluadas > 0 ? `${pctTotal}%` : '—'}
+        </span>
+      </div>
+
+      <div className="flex-1 space-y-1 min-w-0">
+        <div className="flex items-center justify-between text-[9px] font-bold">
+          <span className="text-stone-400 uppercase tracking-wider">Cumplimiento</span>
+          <span className="text-emerald-400">
+            🟢{pctVerde}% • 🟡{pctAmarillo}% • 🔴{pctRojo}%
+          </span>
+        </div>
+        <div className="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden flex">
+          <div className="bg-emerald-500 h-full" style={{ width: `${pctVerde}%` }} />
+          <div className="bg-amber-500 h-full" style={{ width: `${pctAmarillo}%` }} />
+          <div className="bg-red-500 h-full" style={{ width: `${pctRojo}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard({ usuario }) {
   const navigate = useNavigate();
   const [tratamientos, setTratamientos] = useState([]);
@@ -38,10 +135,7 @@ export default function Dashboard({ usuario }) {
   const [tickAdherencia, setTickAdherencia] = useState(0);
   const [avisoTomaBloqueada, setAvisoTomaBloqueada] = useState(null);
 
-  // Doctor seleccionado en el Carrusel Horizontal de "Control de Tomas Hoy" (Ficha Monopoly)
   const [doctorTomasActivoKey, setDoctorTomasActivoKey] = useState(null);
-
-  // Doctor seleccionado en el Carrusel Horizontal de "Especialistas y Casos Activos" (Ficha Monopoly)
   const [especialistaActivoKey, setEspecialistaActivoKey] = useState(null);
 
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
@@ -399,7 +493,6 @@ export default function Dashboard({ usuario }) {
           </div>
         </div>
 
-        {/* Banner Superior Delgado BCV */}
         <div className="bg-white dark:bg-stone-800/90 rounded-xl border border-stone-200 dark:border-stone-700/70 shadow-xs overflow-hidden transition-colors">
           <div
             onClick={() => setBcvExpandido((prev) => !prev)}
@@ -530,7 +623,6 @@ export default function Dashboard({ usuario }) {
             </div>
           )}
 
-          {/* Carrusel Horizontal Rectangular por Doctor para Tomas de Hoy */}
           <div className="flex gap-3 overflow-x-auto pb-1.5 snap-x snap-mandatory no-scrollbar">
             {gruposTomasHoyPorDoctor.map((grupo) => {
               const estaSeleccionado = doctorTomasActivoKey === grupo.key;
@@ -600,7 +692,6 @@ export default function Dashboard({ usuario }) {
             })}
           </div>
 
-          {/* Ficha Estilo Monopoly de Tomas del Día del Doctor Seleccionado */}
           {doctorTomasSeleccionado && (
             <div className="bg-stone-50 dark:bg-stone-900 rounded-2xl border-2 border-stone-800 dark:border-amber-500/70 shadow-xl overflow-hidden transition-all">
               <div className="bg-amber-500 text-stone-950 px-4 py-2.5 flex items-center justify-between gap-2 border-b-2 border-stone-800 dark:border-amber-400">
@@ -700,6 +791,9 @@ export default function Dashboard({ usuario }) {
                           );
                         })}
                       </div>
+
+                      {/* Mini Gráfico de Torta + Porcentaje en la Ficha */}
+                      <MiniGraficoCumplimiento tratamiento={t} />
                     </div>
                   );
                 })}
@@ -715,7 +809,7 @@ export default function Dashboard({ usuario }) {
                   }
                   className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
                 >
-                  <span>Ver Dashboard de {doctorTomasSeleccionado.medico}</span>
+                  <span>Ver Fichas Semanales de {doctorTomasSeleccionado.medico}</span>
                   <ArrowRight size={14} />
                 </button>
               </div>
@@ -875,18 +969,7 @@ export default function Dashboard({ usuario }) {
                                 )}
                               </div>
 
-                              {t.horasCalculadas?.length > 0 && (
-                                <div className="flex flex-wrap gap-1 pt-0.5">
-                                  {t.horasCalculadas.map((h) => (
-                                    <span
-                                      key={h}
-                                      className="px-1.5 py-0.5 rounded bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[10px] font-bold text-stone-700 dark:text-stone-300"
-                                    >
-                                      {h}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
+                              <MiniGraficoCumplimiento tratamiento={t} />
                             </div>
                           );
                         })}
@@ -927,7 +1010,7 @@ export default function Dashboard({ usuario }) {
                     }
                     className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black uppercase tracking-wide flex items-center justify-center gap-2 shadow-sm transition"
                   >
-                    <span>Ir al Dashboard de Cumplimiento</span>
+                    <span>Ir a Fichas Resumen de Cumplimiento</span>
                     <ArrowRight size={15} />
                   </button>
                 </div>

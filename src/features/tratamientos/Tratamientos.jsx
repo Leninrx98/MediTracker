@@ -22,9 +22,11 @@ import {
   Table2,
   GitCommitHorizontal,
   Layers,
-  Lock,
   MessageSquarePlus,
-  CalendarRange
+  CalendarRange,
+  ArrowLeft,
+  Award,
+  X
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService } from '../../core/currency/currencyService';
@@ -44,6 +46,208 @@ function obtenerDiaSemanaCorto(fechaISO) {
   return DIAS_SEMANA_CORTOS[fecha.getDay()] || '';
 }
 
+function calcularEstadisticasCeldas(filas) {
+  let verdes = 0;
+  let amarillas = 0;
+  let rojas = 0;
+
+  filas.forEach((f) => {
+    f.celdas.forEach((c) => {
+      if (c.estado === 'verde') verdes += 1;
+      else if (c.estado === 'amarillo') amarillas += 1;
+      else if (c.estado === 'rojo') rojas += 1;
+    });
+  });
+
+  const evaluadas = verdes + amarillas + rojas;
+  const pctVerde = evaluadas > 0 ? Math.round((verdes / evaluadas) * 100) : 0;
+  const pctAmarillo = evaluadas > 0 ? Math.round((amarillas / evaluadas) * 100) : 0;
+  const pctRojo = evaluadas > 0 ? Math.max(0, 100 - pctVerde - pctAmarillo) : 0;
+  const porcentajeCumplimiento =
+    evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 100;
+
+  return {
+    verdes,
+    amarillas,
+    rojas,
+    evaluadas,
+    pctVerde,
+    pctAmarillo,
+    pctRojo,
+    porcentajeCumplimiento
+  };
+}
+
+function agruparFilasPorSemanas(filas) {
+  if (!filas || filas.length === 0) return [];
+  const mapa = new Map();
+
+  filas.forEach((fila) => {
+    const semanaNum = Math.floor((fila.diaNumero - 1) / 7) + 1;
+    if (!mapa.has(semanaNum)) {
+      mapa.set(semanaNum, {
+        semanaNumero: semanaNum,
+        dias: []
+      });
+    }
+    mapa.get(semanaNum).dias.push(fila);
+  });
+
+  return Array.from(mapa.values()).map((sem) => {
+    const stats = calcularEstadisticasCeldas(sem.dias);
+    const primerDia = sem.dias[0];
+    const ultimoDia = sem.dias[sem.dias.length - 1];
+    return {
+      ...sem,
+      stats,
+      rangoDias: `D${primerDia.diaNumero}–D${ultimoDia.diaNumero}`,
+      rangoFechas: `${primerDia.fechaCorta} al ${ultimoDia.fechaCorta}`
+    };
+  });
+}
+
+/**
+ * Gráfico circular SVG (Torta/Dona) + 3 Barras Porcentuales (Verde, Amarillo, Rojo)
+ * Inspirado en los bocetos de Ficha Resumen, Semanas y Resumen Final.
+ */
+function GraficoCumplimientoFicha({ stats, titulo = 'Gráficos y Porcentaje de Cumplimiento', compacto = false }) {
+  const radio = compacto ? 18 : 22;
+  const circunferencia = 2 * Math.PI * radio;
+
+  const arcoVerde = (stats.pctVerde / 100) * circunferencia;
+  const arcoAmarillo = (stats.pctAmarillo / 100) * circunferencia;
+  const arcoRojo = (stats.pctRojo / 100) * circunferencia;
+
+  const colorPrincipal =
+    stats.evaluadas === 0
+      ? 'text-stone-400'
+      : stats.porcentajeCumplimiento >= 80
+        ? 'text-emerald-400'
+        : stats.porcentajeCumplimiento >= 50
+          ? 'text-amber-400'
+          : 'text-red-400';
+
+  return (
+    <div className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-700/80 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[9px] font-extrabold uppercase tracking-wider text-stone-400 leading-tight">
+          {titulo}
+        </span>
+        <span className={`text-xs font-black ${colorPrincipal}`}>
+          {stats.evaluadas > 0 ? `${stats.porcentajeCumplimiento}%` : 'Sin evaluar'}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        {/* Gráfico de Torta / Dona SVG */}
+        <div className="relative shrink-0 flex items-center justify-center">
+          <svg
+            width={compacto ? 46 : 56}
+            height={compacto ? 46 : 56}
+            viewBox={compacto ? '0 0 46 46' : '0 0 56 56'}
+            className="-rotate-90"
+          >
+            <circle
+              cx={compacto ? 23 : 28}
+              cy={compacto ? 23 : 28}
+              r={radio}
+              fill="transparent"
+              stroke="currentColor"
+              strokeWidth={compacto ? 5 : 6}
+              className="text-stone-800"
+            />
+            {stats.evaluadas > 0 && (
+              <>
+                <circle
+                  cx={compacto ? 23 : 28}
+                  cy={compacto ? 23 : 28}
+                  r={radio}
+                  fill="transparent"
+                  stroke="#10b981"
+                  strokeWidth={compacto ? 5 : 6}
+                  strokeDasharray={`${arcoVerde} ${circunferencia}`}
+                  strokeDashoffset={0}
+                />
+                <circle
+                  cx={compacto ? 23 : 28}
+                  cy={compacto ? 23 : 28}
+                  r={radio}
+                  fill="transparent"
+                  stroke="#f59e0b"
+                  strokeWidth={compacto ? 5 : 6}
+                  strokeDasharray={`${arcoAmarillo} ${circunferencia}`}
+                  strokeDashoffset={-arcoVerde}
+                />
+                <circle
+                  cx={compacto ? 23 : 28}
+                  cy={compacto ? 23 : 28}
+                  r={radio}
+                  fill="transparent"
+                  stroke="#ef4444"
+                  strokeWidth={compacto ? 5 : 6}
+                  strokeDasharray={`${arcoRojo} ${circunferencia}`}
+                  strokeDashoffset={-(arcoVerde + arcoAmarillo)}
+                />
+              </>
+            )}
+          </svg>
+          <span className="absolute text-[10px] font-black text-stone-100">
+            {stats.evaluadas > 0 ? `${stats.porcentajeCumplimiento}%` : '—'}
+          </span>
+        </div>
+
+        {/* 3 Barras Horizontales de Porcentaje (Verde / Amarillo / Rojo) */}
+        <div className="flex-1 space-y-1.5 min-w-0">
+          <div className="space-y-0.5">
+            <div className="flex justify-between text-[9px] font-bold">
+              <span className="text-emerald-400">A tiempo</span>
+              <span className="text-stone-300">
+                {stats.pctVerde}% ({stats.verdes})
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden">
+              <div
+                className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                style={{ width: `${stats.pctVerde}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="flex justify-between text-[9px] font-bold">
+              <span className="text-amber-400">Fuera de hora</span>
+              <span className="text-stone-300">
+                {stats.pctAmarillo}% ({stats.amarillas})
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden">
+              <div
+                className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                style={{ width: `${stats.pctAmarillo}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="flex justify-between text-[9px] font-bold">
+              <span className="text-red-400">No cumplida</span>
+              <span className="text-stone-300">
+                {stats.pctRojo}% ({stats.rojas})
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden">
+              <div
+                className="h-full bg-red-500 rounded-full transition-all duration-300"
+                style={{ width: `${stats.pctRojo}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Tratamientos() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tratamientos, setTratamientos] = useState([]);
@@ -52,20 +256,23 @@ export default function Tratamientos() {
 
   // Submódulos: 'dashboard' | 'timeline' | 'fichas' | 'historial'
   const [submodulo, setSubmodulo] = useState(() => searchParams.get('tab') || 'dashboard');
-  // Filtro por Doctor ('TODOS' o nombre normalizado en minúsculas)
   const [filtroMedico, setFiltroMedico] = useState(() => searchParams.get('medico') || 'TODOS');
 
-  // Hojas de cálculo del Dashboard colapsadas por defecto (se despliegan al tocarlas)
-  const [matricesExpandidas, setMatricesExpandidas] = useState({});
+  // Tratamiento seleccionado en el carrusel de Fichas Resumen (Foto 1 -> Foto 2)
+  const [tratamientoDashboardActivoId, setTratamientoDashboardActivoId] = useState(null);
+  // Semana expandida para ver su desglose diario compacto (opcional al tocar una Semana)
+  const [semanaDetalleAbierta, setSemanaDetalleAbierta] = useState(null);
+  // Tratamiento visto en modo "Resumen Final" (Foto 3)
+  const [resumenFinalItem, setResumenFinalItem] = useState(null);
 
   const [gruposExpandidos, setGruposExpandidos] = useState({});
   const [alertaAlarma, setAlertaAlarma] = useState(null);
   const [tickMatrices, setTickMatrices] = useState(0);
 
-  // Editor de Contexto para Etiquetas Amarillas (se abre al tocar la celda amarilla)
+  // Editor de Contexto para Etiquetas Amarillas
   const [contextoEditando, setContextoEditando] = useState(null);
 
-  // Estados para control de stock inline y observaciones por ficha
+  // Control de stock y notas en Fichas Clínicas
   const [stockEditandoId, setStockEditandoId] = useState(null);
   const [stockForm, setStockForm] = useState({
     stockActual: '',
@@ -101,15 +308,9 @@ export default function Tratamientos() {
     if (medParam) setFiltroMedico(medParam);
   }, [searchParams]);
 
-  const toggleMatrizExpandida = (id) => {
-    setMatricesExpandidas((prev) => ({
-      ...prev,
-      [id]: !prev[id]
-    }));
-  };
-
   const cambiarSubmodulo = (nuevoSub) => {
     setSubmodulo(nuevoSub);
+    setResumenFinalItem(null);
     const next = new URLSearchParams(searchParams);
     next.set('tab', nuevoSub);
     setSearchParams(next, { replace: true });
@@ -117,6 +318,9 @@ export default function Tratamientos() {
 
   const cambiarFiltroMedico = (medKey) => {
     setFiltroMedico(medKey);
+    setTratamientoDashboardActivoId(null);
+    setSemanaDetalleAbierta(null);
+    setResumenFinalItem(null);
     const next = new URLSearchParams(searchParams);
     if (medKey === 'TODOS') next.delete('medico');
     else next.set('medico', medKey);
@@ -155,23 +359,29 @@ export default function Tratamientos() {
   }, [tratamientos, filtroMedico]);
 
   void tickMatrices;
-  const matricesDashboard = useMemo(() => {
-    return tratamientosFiltrados.map((t) => AdherenciaService.generarMatrizTratamiento(t));
+  const fichasResumenDashboard = useMemo(() => {
+    return tratamientosFiltrados.map((t, index) => {
+      const matriz = AdherenciaService.generarMatrizTratamiento(t);
+      const stats = calcularEstadisticasCeldas(matriz.filas);
+      const semanas = agruparFilasPorSemanas(matriz.filas);
+      return {
+        numero: index + 1,
+        tratamiento: t,
+        vigencia: matriz.vigencia,
+        horas: matriz.horas,
+        filas: matriz.filas,
+        stats,
+        semanas
+      };
+    });
   }, [tratamientosFiltrados, tickMatrices]);
 
-  const resumenGlobalDashboard = useMemo(() => {
-    const conHorario = matricesDashboard.filter((m) => m.resumen.evaluadas > 0);
-    const verdes = matricesDashboard.reduce((acc, m) => acc + m.resumen.verdes, 0);
-    const amarillas = matricesDashboard.reduce((acc, m) => acc + m.resumen.amarillas, 0);
-    const rojas = matricesDashboard.reduce((acc, m) => acc + m.resumen.rojas, 0);
-    const evaluadas = verdes + amarillas + rojas;
-    const porcentaje =
-      conHorario.length > 0 && evaluadas > 0
-        ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100)
-        : 100;
-
-    return { verdes, amarillas, rojas, faltantes: rojas + amarillas, evaluadas, porcentaje };
-  }, [matricesDashboard]);
+  const fichaSeleccionada = useMemo(
+    () =>
+      fichasResumenDashboard.find((f) => f.tratamiento.id === tratamientoDashboardActivoId) ||
+      null,
+    [fichasResumenDashboard, tratamientoDashboardActivoId]
+  );
 
   const eventosTimeline = useMemo(() => {
     const eventos = [];
@@ -294,10 +504,22 @@ export default function Tratamientos() {
   };
 
   const handleCompletarTratamiento = (tratamiento) => {
+    const matriz = AdherenciaService.generarMatrizTratamiento(tratamiento);
+    const statsFinal = calcularEstadisticasCeldas(matriz.filas);
+    const semanasFinal = agruparFilasPorSemanas(matriz.filas);
+
     StorageService.archivarTratamiento(tratamiento.id, 'Completado');
-    setAlertaAlarma(`"${tratamiento.medicamento}" marcado como completado y movido al historial.`);
+    setAlertaAlarma(`"${tratamiento.medicamento}" finalizado. Mostrando Resumen Final.`);
     setTimeout(() => setAlertaAlarma(null), 4000);
     cargarDatos();
+
+    setTratamientoDashboardActivoId(null);
+    setResumenFinalItem({
+      tratamiento: tratamiento,
+      vigencia: matriz.vigencia,
+      stats: statsFinal,
+      totalSemanas: semanasFinal.length
+    });
   };
 
   const handleExportarAlarma = (tratamiento) => {
@@ -452,7 +674,7 @@ export default function Tratamientos() {
             Tratamientos
           </h2>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Cumplimiento, línea de tiempo y fichas clínicas
+            Fichas resumen, cumplimiento semanal y archivo
           </p>
         </div>
         <button
@@ -529,7 +751,7 @@ export default function Tratamientos() {
                 : 'bg-white dark:bg-stone-800/90 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700/70'
             }`}
           >
-            Dashboard General ({tratamientos.length})
+            Todos ({tratamientos.length})
           </button>
           {doctoresDisponibles.map((doc) => (
             <button
@@ -549,11 +771,57 @@ export default function Tratamientos() {
       )}
 
       {/* =====================================================================
-          SUBMÓDULO 1: DASHBOARD TIPO EXCEL COMPACTO Y COLAPSABLE POR DEFECTO
+          SUBMÓDULO 1: DASHBOARD DE FICHAS RESUMEN -> SEMANAS -> RESUMEN FINAL
       ====================================================================== */}
       {submodulo === 'dashboard' && (
-        <div className="space-y-3">
-          {tratamientosFiltrados.length === 0 ? (
+        <div className="space-y-4">
+          {/* FOTO 3: VISTA RESUMEN FINAL (Cuando se completa o se consulta el cierre) */}
+          {resumenFinalItem ? (
+            <div className="bg-white dark:bg-stone-800/95 rounded-2xl border-2 border-amber-500/80 shadow-xl overflow-hidden space-y-3">
+              <div className="bg-amber-500 text-stone-950 px-4 py-3 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest block opacity-85">
+                    RESUMEN FINAL DEL TRATAMIENTO
+                  </span>
+                  <h3 className="text-lg font-black leading-tight">
+                    {resumenFinalItem.tratamiento.medicamento}
+                  </h3>
+                </div>
+                <Award size={22} className="shrink-0" />
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-700 space-y-1 text-xs">
+                  <p className="font-bold text-stone-800 dark:text-stone-100">
+                    Especialista: {resumenFinalItem.tratamiento.medico || 'General'} (
+                    {resumenFinalItem.tratamiento.especialidad || 'General'})
+                  </p>
+                  <p className="text-stone-500 dark:text-stone-400">
+                    Pauta: {resumenFinalItem.tratamiento.dosis || 'Dosis indicada'} •{' '}
+                    {resumenFinalItem.tratamiento.frecuencia || 'Frecuencia registrada'}
+                  </p>
+                  <p className="text-stone-500 dark:text-stone-400">
+                    Duración completada: {resumenFinalItem.totalSemanas} semana(s) •{' '}
+                    {resumenFinalItem.stats.evaluadas} tomas evaluadas
+                  </p>
+                </div>
+
+                <GraficoCumplimientoFicha
+                  stats={resumenFinalItem.stats}
+                  titulo="Gráficos y Balance Final"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setResumenFinalItem(null)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black uppercase tracking-wide flex items-center justify-center gap-2 transition"
+                >
+                  <ArrowLeft size={15} />
+                  <span>Volver a Tratamientos</span>
+                </button>
+              </div>
+            </div>
+          ) : fichasResumenDashboard.length === 0 ? (
             <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70">
               <p className="text-stone-500 dark:text-stone-400 text-sm">
                 No hay tratamientos activos para este filtro.
@@ -561,130 +829,223 @@ export default function Tratamientos() {
             </div>
           ) : (
             <>
-              {/* Tarjeta Consolidada de Adherencia */}
-              <div className="bg-white dark:bg-stone-800/90 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700/70 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 block">
-                      {filtroMedico === 'TODOS'
-                        ? 'Cumplimiento General Activo'
-                        : `Especialista: ${normalizarTexto(filtroMedico)}`}
-                    </span>
-                    <h3 className="text-xl font-extrabold text-stone-800 dark:text-stone-100 mt-0.5">
-                      {resumenGlobalDashboard.porcentaje}% de cumplimiento
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] font-bold text-stone-400 bg-stone-100 dark:bg-stone-900 px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-700">
-                    <Lock size={12} className="text-amber-500" />
-                    <span>Inmutable</span>
-                  </div>
+              {/* FOTO 1: CARRUSEL HORIZONTAL DE FICHAS RESUMEN (TRATAMIENTO Nº 1, Nº 2...) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400">
+                    Desliza las fichas y toca una para desplegar sus semanas
+                  </span>
+                  <span className="text-[11px] font-extrabold text-amber-500">
+                    {fichasResumenDashboard.length} ficha(s)
+                  </span>
                 </div>
 
-                {/* Semáforo Resumen Compacto */}
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="py-1.5 px-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50">
-                    <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 block">
-                      {resumenGlobalDashboard.verdes}
-                    </span>
-                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      A tiempo (≤5m)
-                    </span>
-                  </div>
-                  <div className="py-1.5 px-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
-                    <span className="text-sm font-extrabold text-amber-600 dark:text-amber-400 block">
-                      {resumenGlobalDashboard.amarillas}
-                    </span>
-                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                      Fuera de hora
-                    </span>
-                  </div>
-                  <div className="py-1.5 px-2 rounded-xl bg-red-50/80 dark:bg-red-950/40 border border-red-200/70 dark:border-red-800/50">
-                    <span className="text-sm font-extrabold text-red-600 dark:text-red-400 block">
-                      {resumenGlobalDashboard.rojas}
-                    </span>
-                    <span className="text-[10px] font-semibold text-red-700 dark:text-red-300">
-                      No cumplidas
-                    </span>
-                  </div>
+                <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
+                  {fichasResumenDashboard.map((ficha) => {
+                    const { tratamiento: t, vigencia, stats, numero } = ficha;
+                    const estaSeleccionada = tratamientoDashboardActivoId === t.id;
+
+                    return (
+                      <div
+                        key={t.id}
+                        onClick={() => {
+                          setTratamientoDashboardActivoId((prev) =>
+                            prev === t.id ? null : t.id
+                          );
+                          setSemanaDetalleAbierta(null);
+                        }}
+                        className={`snap-start shrink-0 w-72 rounded-2xl border-2 p-3.5 cursor-pointer transition-all flex flex-col justify-between gap-3 ${
+                          estaSeleccionada
+                            ? 'bg-stone-900 border-amber-500 shadow-xl ring-2 ring-amber-400/30'
+                            : 'bg-white dark:bg-stone-800/95 border-stone-200 dark:border-stone-700/80 hover:border-amber-500/50'
+                        }`}
+                      >
+                        {/* Encabezado: Tratamiento Nº X / Ficha Resumen */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 border-b border-stone-200 dark:border-stone-700/80 pb-2">
+                            <div>
+                              <span className="text-[10px] font-black uppercase tracking-widest text-amber-500 block">
+                                TRATAMIENTO Nº {numero}
+                              </span>
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                                Ficha Resumen
+                              </span>
+                            </div>
+
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold">
+                              {vigencia.diasTotales
+                                ? `Día ${vigencia.diaActual}/${vigencia.diasTotales}`
+                                : `Día ${vigencia.diaActual}`}
+                            </span>
+                          </div>
+
+                          {/* Líneas de Información Clínica del Tratamiento */}
+                          <div className="space-y-1 text-xs">
+                            <h3 className="text-base font-extrabold text-stone-800 dark:text-stone-100 truncate">
+                              {t.medicamento}
+                            </h3>
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                              👨‍⚕️ {t.medico || 'General'} • {t.especialidad || 'General'}
+                            </p>
+                            <p className="text-[11px] text-stone-500 dark:text-stone-300 truncate">
+                              💊 {t.dosis || 'Dosis indicada'} •{' '}
+                              {ficha.horas.length > 0
+                                ? `${ficha.horas.length} toma(s)/día`
+                                : t.frecuencia || 'Según pauta'}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Bloque Inferior: Gráficos y Porcentaje de Cumplimiento */}
+                        <div className="space-y-2">
+                          <GraficoCumplimientoFicha
+                            stats={stats}
+                            titulo="Gráficos y Porcentaje de Cumplimiento"
+                          />
+
+                          <div className="flex items-center justify-between text-[10px] font-extrabold pt-0.5">
+                            <span className="text-amber-500">
+                              {estaSeleccionada ? 'Ocultar semanas ▲' : 'Desplegar semanas ▼'}
+                            </span>
+
+                            {(vigencia.finalizado || stats.evaluadas > 0) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setResumenFinalItem({
+                                    tratamiento: t,
+                                    vigencia,
+                                    stats,
+                                    totalSemanas: ficha.semanas.length
+                                  });
+                                }}
+                                className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 transition"
+                              >
+                                Resumen Final
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Hojas Tipo Excel Recogidas/Compactas por Defecto — Desplegables al Tocar */}
-              {matricesDashboard.map((matriz) => {
-                const { tratamiento: t, vigencia, horas, filas, resumen } = matriz;
-                const estaExpandida = Boolean(matricesExpandidas[t.id]);
-
-                return (
-                  <div
-                    key={t.id}
-                    className="bg-white dark:bg-stone-800/90 rounded-2xl border border-stone-200 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 overflow-hidden shadow-sm transition-colors"
-                  >
-                    {/* Cabecera Táctil Compacta */}
-                    <div
-                      onClick={() => toggleMatrizExpandida(t.id)}
-                      className="p-3 bg-stone-50 dark:bg-stone-800 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700/60 transition"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="text-sm font-extrabold text-stone-800 dark:text-stone-100 truncate">
-                            {t.medicamento}
-                          </h4>
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold shrink-0">
-                            {vigencia.diasTotales
-                              ? `Día ${vigencia.diaActual}/${vigencia.diasTotales}`
-                              : `Día ${vigencia.diaActual}`}
-                          </span>
-                          {horas.length > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px] font-bold shrink-0">
-                              {horas.length} tomas/día
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                          <span className="truncate">{t.medico}</span>
-                          <span>•</span>
-                          <span className="font-bold text-emerald-500">🟢 {resumen.verdes}</span>
-                          <span className="font-bold text-amber-400">🟡 {resumen.amarillas}</span>
-                          <span className="font-bold text-red-400">🔴 {resumen.rojas}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="text-right">
-                          <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 block">
-                            {resumen.porcentajeCumplimiento}%
-                          </span>
-                        </div>
-                        {estaExpandida ? (
-                          <ChevronUp size={18} className="text-stone-400" />
-                        ) : (
-                          <ChevronDown size={18} className="text-stone-400" />
-                        )}
-                      </div>
+              {/* FOTO 2: DESPLIEGUE HORIZONTAL CENTRADO DE SEMANAS (SEMANA Nº 1, Nº 2, Nº 3...) */}
+              {fichaSeleccionada && (
+                <div className="bg-stone-50 dark:bg-stone-900/95 rounded-2xl border-2 border-amber-500/70 p-3.5 space-y-3 shadow-xl transition-all">
+                  <div className="flex items-center justify-between gap-2 border-b border-stone-200 dark:border-stone-800 pb-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-amber-500 block">
+                        DESGLOSE POR SEMANAS • TRATAMIENTO Nº {fichaSeleccionada.numero}
+                      </span>
+                      <h4 className="text-sm font-extrabold text-stone-800 dark:text-stone-100 truncate">
+                        {fichaSeleccionada.tratamiento.medicamento} ({fichaSeleccionada.semanas.length}{' '}
+                        semana(s))
+                      </h4>
                     </div>
 
-                    {/* Contenido Desplegable Horizontal Tipo Excel (Limpio, sin lista inferior) */}
-                    {estaExpandida && (
-                      <div className="border-t border-stone-200 dark:border-stone-700/70">
-                        <div className="px-3 py-1.5 bg-stone-100/60 dark:bg-stone-900/60 flex items-center justify-between gap-2 text-[10px] text-stone-400">
-                          <span>Toca celda amarilla para nota</span>
-                          <span>Desliza →</span>
-                        </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTratamientoDashboardActivoId(null);
+                        setSemanaDetalleAbierta(null);
+                      }}
+                      className="p-1.5 rounded-lg bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:text-amber-400 transition shrink-0"
+                      title="Volver a fichas"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
 
-                        {horas.length === 0 ? (
-                          <div className="p-4 text-center text-xs text-stone-400">
-                            Este tratamiento no tiene horarios programados para generar cuadrícula.
+                  {/* Carrusel Horizontal Centrado: Semana Nº 1 (Izq), Semana Nº 2 (Centro), Semana Nº 3 (Der) */}
+                  <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar md:justify-center">
+                    {fichaSeleccionada.semanas.map((sem) => {
+                      const claveSem = `${fichaSeleccionada.tratamiento.id}_sem_${sem.semanaNumero}`;
+                      const detalleAbierto = semanaDetalleAbierta === claveSem;
+
+                      return (
+                        <div
+                          key={claveSem}
+                          onClick={() =>
+                            setSemanaDetalleAbierta((prev) =>
+                              prev === claveSem ? null : claveSem
+                            )
+                          }
+                          className={`snap-center shrink-0 w-64 rounded-2xl border p-3 cursor-pointer transition-all flex flex-col justify-between gap-2.5 ${
+                            detalleAbierto
+                              ? 'bg-stone-800 border-amber-400 ring-2 ring-amber-400/30 shadow-lg'
+                              : 'bg-white dark:bg-stone-800/90 border-stone-200 dark:border-stone-700/80 hover:border-amber-500/50'
+                          }`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-1 border-b border-stone-200 dark:border-stone-700/80 pb-1.5">
+                              <h5 className="text-xs font-black uppercase tracking-wider text-amber-500">
+                                SEMANA Nº {sem.semanaNumero}
+                              </h5>
+                              <span className="text-[10px] font-bold text-stone-400">
+                                {sem.rangoDias}
+                              </span>
+                            </div>
+
+                            {/* Resumen Compacto de la Semana */}
+                            <div className="space-y-1 text-[11px] text-stone-600 dark:text-stone-300">
+                              <p className="truncate font-semibold">{sem.rangoFechas}</p>
+                              <p className="text-[10px] text-stone-400">
+                                • {sem.stats.verdes} a tiempo • {sem.stats.amarillas} fuera de hora •{' '}
+                                {sem.stats.rojas} no cumplidas
+                              </p>
+                            </div>
                           </div>
-                        ) : (
-                          <div className="overflow-x-auto no-scrollbar max-h-72">
+
+                          {/* Gráfico o Barra de Porcentajes de la Semana */}
+                          <div className="space-y-1.5">
+                            <GraficoCumplimientoFicha
+                              stats={sem.stats}
+                              titulo="Gráfico y Porcentaje Semanal"
+                              compacto
+                            />
+
+                            {fichaSeleccionada.horas.length > 0 && (
+                              <p className="text-[10px] font-bold text-center text-amber-500">
+                                {detalleAbierto ? 'Ocultar días ▲' : 'Toca para ver días (7) ▼'}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Mini-cuadrícula opcional de los 7 días de la semana seleccionada (para notas amarillas) */}
+                  {semanaDetalleAbierta &&
+                    (() => {
+                      const semActiva = fichaSeleccionada.semanas.find(
+                        (s) =>
+                          `${fichaSeleccionada.tratamiento.id}_sem_${s.semanaNumero}` ===
+                          semanaDetalleAbierta
+                      );
+                      if (!semActiva || fichaSeleccionada.horas.length === 0) return null;
+
+                      return (
+                        <div className="rounded-xl border border-stone-700 bg-stone-950/80 overflow-hidden">
+                          <div className="px-3 py-1.5 bg-stone-800/90 flex items-center justify-between text-[10px] text-stone-400">
+                            <span className="font-bold text-amber-400">
+                              Detalle Semana Nº {semActiva.semanaNumero} ({semActiva.rangoFechas})
+                            </span>
+                            <span>Toca celda amarilla para nota</span>
+                          </div>
+
+                          <div className="overflow-x-auto no-scrollbar">
                             <table className="w-full text-left border-collapse text-xs">
-                              <thead className="sticky top-0 z-20">
-                                <tr className="bg-stone-100 dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 text-[9px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
-                                  <th className="py-1 px-2 sticky left-0 bg-stone-100 dark:bg-stone-900 z-30">
+                              <thead>
+                                <tr className="bg-stone-900 border-b border-stone-700 text-[9px] font-extrabold uppercase text-stone-400">
+                                  <th className="py-1 px-2 sticky left-0 bg-stone-900 z-20">
                                     Día / Fecha
                                   </th>
-                                  {horas.map((h) => (
+                                  {fichaSeleccionada.horas.map((h) => (
                                     <th
                                       key={h}
                                       className="py-1 px-1.5 text-center whitespace-nowrap"
@@ -694,22 +1055,14 @@ export default function Tratamientos() {
                                   ))}
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-stone-200/60 dark:divide-stone-700/60">
-                                {[...filas].reverse().map((fila) => {
-                                  const diaSemana = obtenerDiaSemanaCorto(fila.fechaISO);
-
+                              <tbody className="divide-y divide-stone-800">
+                                {[...semActiva.dias].reverse().map((fila) => {
+                                  const diaSem = obtenerDiaSemanaCorto(fila.fechaISO);
                                   return (
-                                    <tr
-                                      key={fila.fechaISO}
-                                      className={
-                                        fila.esHoy
-                                          ? 'bg-amber-500/5'
-                                          : 'hover:bg-stone-50/60 dark:hover:bg-stone-800/40'
-                                      }
-                                    >
-                                      <td className="py-1 px-2 font-bold text-stone-700 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-800 z-10 border-r border-stone-200/60 dark:border-stone-700/60 leading-tight">
-                                        <span className="text-[9px] font-extrabold text-amber-600 dark:text-amber-400 block">
-                                          D{fila.diaNumero} • {diaSemana} {fila.esHoy ? '(Hoy)' : ''}
+                                    <tr key={fila.fechaISO}>
+                                      <td className="py-1 px-2 font-bold text-stone-200 whitespace-nowrap sticky left-0 bg-stone-900 z-10 border-r border-stone-800 leading-tight">
+                                        <span className="text-[9px] font-extrabold text-amber-400 block">
+                                          D{fila.diaNumero} • {diaSem} {fila.esHoy ? '(Hoy)' : ''}
                                         </span>
                                         <span className="text-[10px]">{fila.fechaCorta}</span>
                                       </td>
@@ -722,34 +1075,23 @@ export default function Tratamientos() {
                                             onClick={() => {
                                               if (celda.estado === 'amarillo') {
                                                 setContextoEditando({
-                                                  tratamientoId: t.id,
-                                                  medicamento: t.medicamento,
-                                                  medico: t.medico,
+                                                  tratamientoId: fichaSeleccionada.tratamiento.id,
+                                                  medicamento:
+                                                    fichaSeleccionada.tratamiento.medicamento,
+                                                  medico: fichaSeleccionada.tratamiento.medico,
                                                   fechaISO: fila.fechaISO,
                                                   hora: celda.hora,
                                                   texto: celda.notaContexto || ''
                                                 });
                                               }
                                             }}
-                                            title={
-                                              celda.estado === 'amarillo'
-                                                ? celda.notaContexto
-                                                  ? `Contexto: ${celda.notaContexto}`
-                                                  : 'Toca para añadir contexto'
-                                                : 'Registro inmutable'
-                                            }
-                                            className={`w-full min-w-[62px] px-1.5 py-0.5 rounded-md border text-[9px] leading-tight font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition ${getEstiloCeldaExcel(
+                                            className={`w-full min-w-[60px] px-1.5 py-0.5 rounded-md border text-[9px] leading-tight font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
                                               celda.estado
                                             )}`}
                                           >
                                             <span>{celda.etiqueta}</span>
                                             {celda.estado === 'amarillo' && (
-                                              <span className="inline-flex items-center gap-0.5 shrink-0">
-                                                <MessageSquarePlus size={9} />
-                                                {celda.notaContexto && (
-                                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-300" />
-                                                )}
-                                              </span>
+                                              <MessageSquarePlus size={9} className="shrink-0" />
                                             )}
                                           </button>
                                         </td>
@@ -760,12 +1102,11 @@ export default function Tratamientos() {
                               </tbody>
                             </table>
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                        </div>
+                      );
+                    })()}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -946,7 +1287,7 @@ export default function Tratamientos() {
                                 <button
                                   onClick={() => handleCompletarTratamiento(t)}
                                   className="text-stone-400 hover:text-emerald-500 p-1.5 rounded-lg transition"
-                                  title="Marcar tratamiento como completado"
+                                  title="Completar y ver Resumen Final"
                                 >
                                   <CheckCircle2 size={15} />
                                 </button>
@@ -992,7 +1333,7 @@ export default function Tratamientos() {
                               )}
                             </ul>
 
-                            {/* Barra de Control de Stock / Inventario */}
+                            {/* Barra de Control de Stock */}
                             <div className="p-2 rounded-xl bg-white dark:bg-stone-800/90 border border-stone-200/80 dark:border-stone-700/70 space-y-2">
                               <div className="flex items-center justify-between gap-2">
                                 <button
@@ -1242,7 +1583,7 @@ export default function Tratamientos() {
         </div>
       )}
 
-      {/* Modal de Contexto para Etiquetas Amarillas (se abre al tocar la celda amarilla) */}
+      {/* Modal de Contexto para Etiquetas Amarillas */}
       {contextoEditando && (
         <div
           onClick={() => setContextoEditando(null)}
