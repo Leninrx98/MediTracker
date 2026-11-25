@@ -1,4 +1,4 @@
-// Servicio Offline Multi-Perfil de Seguimiento y Adherencia Diaria a Tratamientos
+// Servicio Offline Multi-Perfil de Seguimiento, Regla de 5 Minutos e Inmutabilidad Clínica
 import { AuthService } from '../auth/auth';
 
 const getStorageKey = () => {
@@ -9,8 +9,10 @@ const getStorageKey = () => {
 
 const DIAS_MAP = ['DO', 'LU', 'MA', 'MI', 'JU', 'VI', 'SA'];
 
-// Ventana de tolerancia previa (en minutos) para permitir marcar la toma próxima
+// Ventana anticipada (45 min antes) para habilitar el botón de toma
 const VENTANA_TOLERANCIA_MIN = 45;
+// Tolerancia puntual (5 min después de la alarma) antes de pasar automáticamente a Amarillo
+const TOLERANCIA_PUNTUAL_MIN = 5;
 
 export const getHoyISO = () => {
   const d = new Date();
@@ -18,6 +20,30 @@ export const getHoyISO = () => {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+};
+
+export const parseISODate = (iso) => {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export const sumarDiasISO = (isoInicio, dias) => {
+  const base = parseISODate(isoInicio) || new Date();
+  const d = new Date(base);
+  d.setDate(d.getDate() + Math.max(0, Number(dias) - 1));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+export const diferenciaDiasISO = (isoInicio, isoFin) => {
+  const a = parseISODate(isoInicio);
+  const b = parseISODate(isoFin);
+  if (!a || !b) return null;
+  const ms = b.setHours(0, 0, 0, 0) - a.setHours(0, 0, 0, 0);
+  return Math.floor(ms / (1000 * 60 * 60 * 24)) + 1;
 };
 
 const getDiaKeyDeFecha = (dateObj) => DIAS_MAP[dateObj.getDay()];
@@ -36,15 +62,70 @@ const getHoraActualHHMM = () => {
 };
 
 const esTomaFuturaBloqueada = (horaProgramada, fechaISO = getHoyISO()) => {
-  if (fechaISO !== getHoyISO()) return false;
+  if (fechaISO !== getHoyISO()) return true;
   const minToma = horaAMinutos(horaProgramada);
   const minAhora = horaAMinutos(getHoraActualHHMM());
   return minToma - VENTANA_TOLERANCIA_MIN > minAhora;
 };
 
+export const resolverInicioTratamientoISO = (tratamiento) => {
+  if (tratamiento?.fechaInicioISO && /^\d{4}-\d{2}-\d{2}$/.test(tratamiento.fechaInicioISO)) {
+    return tratamiento.fechaInicioISO;
+  }
+  if (tratamiento?.fechaRegistroISO) {
+    const d = new Date(tratamiento.fechaRegistroISO);
+    if (!isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+  }
+  return getHoyISO();
+};
+
+export const esTratamientoActivoEnFecha = (tratamiento, fechaISO = getHoyISO()) => {
+  const inicioISO = resolverInicioTratamientoISO(tratamiento);
+  if (fechaISO < inicioISO) return false;
+  if (tratamiento?.fechaFinISO && fechaISO > tratamiento.fechaFinISO) return false;
+
+  const dateObj = parseISODate(fechaISO);
+  if (!dateObj) return false;
+  const diaKey = getDiaKeyDeFecha(dateObj);
+  if (
+    Array.isArray(tratamiento.diasSemana) &&
+    tratamiento.diasSemana.length > 0 &&
+    !tratamiento.diasSemana.includes(diaKey)
+  ) {
+    return false;
+  }
+  return true;
+};
+
+export const obtenerProgresoVigencia = (tratamiento, fechaRefISO = getHoyISO()) => {
+  const inicioISO = resolverInicioTratamientoISO(tratamiento);
+  const finISO = tratamiento?.fechaFinISO || null;
+  const diaActual = Math.max(1, diferenciaDiasISO(inicioISO, fechaRefISO) || 1);
+  const diasTotales = finISO ? Math.max(1, diferenciaDiasISO(inicioISO, finISO) || 1) : null;
+  const finalizado = Boolean(finISO && fechaRefISO > finISO);
+  const porcentajeTiempo = diasTotales
+    ? Math.min(100, Math.round((Math.min(diaActual, diasTotales) / diasTotales) * 100))
+    : null;
+
+  return {
+    inicioISO,
+    finISO,
+    diaActual: diasTotales ? Math.min(diaActual, diasTotales) : diaActual,
+    diasTotales,
+    finalizado,
+    porcentajeTiempo
+  };
+};
+
 export const AdherenciaService = {
   getHoyISO,
   VENTANA_TOLERANCIA_MIN,
+  TOLERANCIA_PUNTUAL_MIN,
 
   esTomaBloqueada: (horaProgramada, fechaISO = getHoyISO()) =>
     esTomaFuturaBloqueada(horaProgramada, fechaISO),
@@ -71,15 +152,24 @@ export const AdherenciaService = {
     return todo[fechaISO] || {};
   },
 
-  // Marca o desmarca una toma puntual del día bloqueando tomas futuras fuera de ventana
+  // Marca una toma puntual del día respetando regla de 5 minutos (Verde <= +5m, Amarillo > +5m)
   toggleToma: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
+    // Inmutabilidad: días pasados no son editables
+    if (fechaISO !== getHoyISO()) {
+      return {
+        ok: false,
+        bloqueada: true,
+        mensaje: 'Los registros de días anteriores son inmutables.'
+      };
+    }
+
     const todo = AdherenciaService.getTodoHistorial();
     if (!todo[fechaISO]) todo[fechaISO] = {};
 
     const key = `${tratamientoId}_${horaProgramada}`;
-    const yaCumplida = Boolean(todo[fechaISO][key]?.cumplida);
+    const regActual = todo[fechaISO][key];
 
-    if (yaCumplida) {
+    if (regActual?.cumplida) {
       delete todo[fechaISO][key];
       AdherenciaService.setTodoHistorial(todo);
       return { ok: true, cumplida: false };
@@ -93,17 +183,73 @@ export const AdherenciaService = {
       };
     }
 
+    const horaReal = getHoraActualHHMM();
+    const minToma = horaAMinutos(horaProgramada);
+    const minReal = horaAMinutos(horaReal);
+    const retrasoMin = Math.max(0, minReal - minToma);
+    const puntual = retrasoMin <= TOLERANCIA_PUNTUAL_MIN;
+
     todo[fechaISO][key] = {
+      ...(regActual || {}),
       cumplida: true,
+      noCumplida: false,
+      puntual,
+      retrasoMin,
+      horaReal,
+      timestamp: new Date().toISOString()
+    };
+
+    AdherenciaService.setTodoHistorial(todo);
+    return { ok: true, cumplida: true, puntual, retrasoMin };
+  },
+
+  // Marca explícitamente en ROJO que la dosis no se cumplió (inmutable una vez marcada)
+  marcarNoCumplida: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
+    if (fechaISO !== getHoyISO()) {
+      return { ok: false, mensaje: 'Los registros pasados son inmutables.' };
+    }
+
+    const todo = AdherenciaService.getTodoHistorial();
+    if (!todo[fechaISO]) todo[fechaISO] = {};
+
+    const key = `${tratamientoId}_${horaProgramada}`;
+    const regActual = todo[fechaISO][key];
+
+    todo[fechaISO][key] = {
+      ...(regActual || {}),
+      cumplida: false,
+      noCumplida: true,
+      puntual: false,
       horaReal: getHoraActualHHMM(),
       timestamp: new Date().toISOString()
     };
 
     AdherenciaService.setTodoHistorial(todo);
-    return { ok: true, cumplida: true };
+    return { ok: true };
   },
 
-  // Marca una toma como cumplida sin alternar (útil al confirmar desde la alarma en vivo)
+  // Permite adjuntar nota de contexto únicamente a etiquetas amarillas (atrasada o cumplida fuera de +5 min)
+  guardarContextoToma: (tratamientoId, horaProgramada, fechaISO, notaContexto) => {
+    const todo = AdherenciaService.getTodoHistorial();
+    if (!todo[fechaISO]) todo[fechaISO] = {};
+
+    const key = `${tratamientoId}_${horaProgramada}`;
+    const regActual = todo[fechaISO][key] || {
+      cumplida: false,
+      noCumplida: false,
+      puntual: false
+    };
+
+    todo[fechaISO][key] = {
+      ...regActual,
+      notaContexto: (notaContexto || '').trim(),
+      contextoActualizadoISO: new Date().toISOString()
+    };
+
+    AdherenciaService.setTodoHistorial(todo);
+    return { ok: true, registro: todo[fechaISO][key] };
+  },
+
   marcarTomaCumplida: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
     if (esTomaFuturaBloqueada(horaProgramada, fechaISO)) return false;
 
@@ -112,9 +258,14 @@ export const AdherenciaService = {
 
     const key = `${tratamientoId}_${horaProgramada}`;
     if (!todo[fechaISO][key]?.cumplida) {
+      const horaReal = getHoraActualHHMM();
+      const retrasoMin = Math.max(0, horaAMinutos(horaReal) - horaAMinutos(horaProgramada));
       todo[fechaISO][key] = {
         cumplida: true,
-        horaReal: getHoraActualHHMM(),
+        noCumplida: false,
+        puntual: retrasoMin <= TOLERANCIA_PUNTUAL_MIN,
+        retrasoMin,
+        horaReal,
         timestamp: new Date().toISOString()
       };
       AdherenciaService.setTodoHistorial(todo);
@@ -122,10 +273,8 @@ export const AdherenciaService = {
     return true;
   },
 
-  // Evalúa el cronograma completo de HOY por medicamento con bloqueo de tomas futuras
+  // Evalúa el cronograma completo de HOY por medicamento con vigencia y tolerancia de 5 min
   evaluarDia: (tratamientos = [], fechaISO = getHoyISO()) => {
-    const hoyDate = new Date();
-    const diaHoyKey = getDiaKeyDeFecha(hoyDate);
     const minutosAhora = horaAMinutos(getHoraActualHHMM());
     const registrosHoy = AdherenciaService.getRegistrosFecha(fechaISO);
 
@@ -134,7 +283,7 @@ export const AdherenciaService = {
 
     const detallePorTratamiento = tratamientos
       .filter((t) => Array.isArray(t.horasCalculadas) && t.horasCalculadas.length > 0)
-      .filter((t) => !Array.isArray(t.diasSemana) || t.diasSemana.length === 0 || t.diasSemana.includes(diaHoyKey))
+      .filter((t) => esTratamientoActivoEnFecha(t, fechaISO))
       .map((t) => {
         const horasOrdenadas = [...t.horasCalculadas].sort((a, b) => horaAMinutos(a) - horaAMinutos(b));
         let cumplidasTrat = 0;
@@ -145,26 +294,45 @@ export const AdherenciaService = {
           const reg = registrosHoy[key];
           const minToma = horaAMinutos(hora);
           const bloqueada = minToma - VENTANA_TOLERANCIA_MIN > minutosAhora;
+          const retrasoMin = minutosAhora - minToma;
 
           totalProgramadas++;
+
+          if (reg?.noCumplida) {
+            return {
+              hora,
+              estado: 'no_cumplida',
+              bloqueada: false,
+              horaReal: reg.horaReal || null,
+              notaContexto: reg.notaContexto || ''
+            };
+          }
 
           if (reg?.cumplida) {
             totalCumplidas++;
             cumplidasTrat++;
+            const esPuntual =
+              reg.puntual !== undefined
+                ? reg.puntual
+                : horaAMinutos(reg.horaReal || hora) - minToma <= TOLERANCIA_PUNTUAL_MIN;
+
             return {
               hora,
-              estado: 'cumplida',
+              estado: esPuntual ? 'cumplida' : 'cumplida_tarde',
               bloqueada: false,
-              horaReal: reg.horaReal || hora
+              horaReal: reg.horaReal || hora,
+              notaContexto: reg.notaContexto || ''
             };
           }
 
-          if (minToma < minutosAhora) {
+          // Automático a Amarillo si pasaron más de 5 minutos desde la alarma
+          if (retrasoMin > TOLERANCIA_PUNTUAL_MIN) {
             return {
               hora,
               estado: 'atrasada',
               bloqueada: false,
-              horaReal: null
+              horaReal: null,
+              notaContexto: reg?.notaContexto || ''
             };
           }
 
@@ -174,7 +342,8 @@ export const AdherenciaService = {
               hora,
               estado: 'siguiente',
               bloqueada: false,
-              horaReal: null
+              horaReal: null,
+              notaContexto: ''
             };
           }
 
@@ -182,23 +351,28 @@ export const AdherenciaService = {
             hora,
             estado: bloqueada ? 'futura' : 'pendiente',
             bloqueada,
-            horaReal: null
+            horaReal: null,
+            notaContexto: ''
           };
         });
 
-        // Solo toma accionable si es atrasada o está dentro de la ventana de tolerancia actual
         const tomaAccionable =
           celdas.find((c) => c.estado === 'atrasada') ||
           celdas.find((c) => c.estado === 'siguiente' && !c.bloqueada) ||
           null;
+
+        const cerradasHoy = celdas.filter((c) =>
+          ['cumplida', 'cumplida_tarde', 'no_cumplida'].includes(c.estado)
+        ).length;
 
         return {
           tratamiento: t,
           celdas,
           cumplidas: cumplidasTrat,
           total: celdas.length,
-          completadoHoy: cumplidasTrat === celdas.length && celdas.length > 0,
-          tomaAccionable
+          completadoHoy: cerradasHoy === celdas.length && celdas.length > 0,
+          tomaAccionable,
+          vigencia: obtenerProgresoVigencia(t, fechaISO)
         };
       });
 
@@ -213,55 +387,182 @@ export const AdherenciaService = {
     };
   },
 
-  // Calcula el % de adherencia de los últimos N días para la Ficha Clínica PDF
-  calcularAdherenciaTratamiento: (tratamiento, dias = 7) => {
-    if (!tratamiento?.horasCalculadas?.length) return null;
-
+  // Genera la Matriz Tipo Excel Inmutable (Días x Tomas) y métricas históricas hasta hoy
+  generarMatrizTratamiento: (tratamiento) => {
+    const hoyISO = getHoyISO();
+    const minutosAhora = horaAMinutos(getHoraActualHHMM());
     const todo = AdherenciaService.getTodoHistorial();
-    const hoy = new Date();
-    const fechaInicioMs = tratamiento.fechaRegistroISO
-      ? new Date(tratamiento.fechaRegistroISO).setHours(0, 0, 0, 0)
-      : null;
+    const vigencia = obtenerProgresoVigencia(tratamiento, hoyISO);
+    const horasOrdenadas = Array.isArray(tratamiento.horasCalculadas)
+      ? [...tratamiento.horasCalculadas].sort((a, b) => horaAMinutos(a) - horaAMinutos(b))
+      : [];
 
-    let esperadas = 0;
-    let cumplidas = 0;
+    const inicioDate = parseISODate(vigencia.inicioISO) || new Date();
+    const limiteISO =
+      vigencia.finISO && vigencia.finISO < hoyISO ? vigencia.finISO : hoyISO;
+    const limiteDate = parseISODate(limiteISO) || new Date();
 
-    for (let i = 0; i < dias; i++) {
-      const d = new Date(hoy);
-      d.setDate(hoy.getDate() - i);
-      const dMidnight = new Date(d).setHours(0, 0, 0, 0);
+    const filas = [];
+    const etiquetasAmarillas = [];
 
-      // No contar días anteriores a la creación del tratamiento
-      if (fechaInicioMs && dMidnight < fechaInicioMs) continue;
+    let verdes = 0;
+    let amarillas = 0;
+    let rojas = 0;
+    let pendientesHoy = 0;
 
-      const diaKey = getDiaKeyDeFecha(d);
-      if (
-        Array.isArray(tratamiento.diasSemana) &&
-        tratamiento.diasSemana.length > 0 &&
-        !tratamiento.diasSemana.includes(diaKey)
-      ) {
-        continue;
-      }
+    if (horasOrdenadas.length > 0) {
+      const cursor = new Date(inicioDate);
+      cursor.setHours(0, 0, 0, 0);
+      const finCursor = new Date(limiteDate);
+      finCursor.setHours(0, 0, 0, 0);
 
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const iso = `${y}-${m}-${day}`;
+      let numDia = 1;
+      while (cursor <= finCursor) {
+        const y = cursor.getFullYear();
+        const m = String(cursor.getMonth() + 1).padStart(2, '0');
+        const d = String(cursor.getDate()).padStart(2, '0');
+        const iso = `${y}-${m}-${d}`;
+        const diaKey = getDiaKeyDeFecha(cursor);
+        const aplicaDia =
+          !Array.isArray(tratamiento.diasSemana) ||
+          tratamiento.diasSemana.length === 0 ||
+          tratamiento.diasSemana.includes(diaKey);
 
-      const regDia = todo[iso] || {};
-      tratamiento.horasCalculadas.forEach((hora) => {
-        esperadas++;
-        if (regDia[`${tratamiento.id}_${hora}`]?.cumplida) {
-          cumplidas++;
+        if (aplicaDia) {
+          const regDia = todo[iso] || {};
+          const esHoy = iso === hoyISO;
+
+          const celdas = horasOrdenadas.map((hora) => {
+            const key = `${tratamiento.id}_${hora}`;
+            const reg = regDia[key];
+            const minToma = horaAMinutos(hora);
+
+            // 1. Marcado explícitamente como No Cumplido -> ROJO
+            if (reg?.noCumplida) {
+              rojas++;
+              return {
+                hora,
+                estado: 'rojo',
+                etiqueta: 'No cumplida',
+                horaReal: reg.horaReal || null,
+                notaContexto: reg.notaContexto || ''
+              };
+            }
+
+            // 2. Marcado como Cumplido -> VERDE (<= +5 min) o AMARILLO (> +5 min)
+            if (reg?.cumplida) {
+              const esPuntual =
+                reg.puntual !== undefined
+                  ? reg.puntual
+                  : horaAMinutos(reg.horaReal || hora) - minToma <= TOLERANCIA_PUNTUAL_MIN;
+
+              if (esPuntual) {
+                verdes++;
+                return {
+                  hora,
+                  estado: 'verde',
+                  etiqueta: reg.horaReal || hora,
+                  horaReal: reg.horaReal || hora,
+                  notaContexto: ''
+                };
+              } else {
+                amarillas++;
+                const celdaAmarilla = {
+                  fechaISO: iso,
+                  hora,
+                  estado: 'amarillo',
+                  etiqueta: reg.horaReal ? `Tarde (${reg.horaReal})` : 'Fuera de hora',
+                  horaReal: reg.horaReal || null,
+                  notaContexto: reg.notaContexto || ''
+                };
+                etiquetasAmarillas.push(celdaAmarilla);
+                return celdaAmarilla;
+              }
+            }
+
+            // 3. Sin marcar en un día pasado -> ROJO automático (Inmutable)
+            if (!esHoy) {
+              rojas++;
+              return {
+                hora,
+                estado: 'rojo',
+                etiqueta: 'Omitida',
+                horaReal: null,
+                notaContexto: ''
+              };
+            }
+
+            // 4. Sin marcar HOY: si ya pasaron > 5 min -> AMARILLO automático
+            if (minutosAhora - minToma > TOLERANCIA_PUNTUAL_MIN) {
+              amarillas++;
+              const celdaAtrasada = {
+                fechaISO: iso,
+                hora,
+                estado: 'amarillo',
+                etiqueta: '+5m atraso',
+                horaReal: null,
+                notaContexto: reg?.notaContexto || ''
+              };
+              etiquetasAmarillas.push(celdaAtrasada);
+              return celdaAtrasada;
+            }
+
+            // 5. Pendiente del día de hoy (aún dentro de hora)
+            pendientesHoy++;
+            return {
+              hora,
+              estado: 'pendiente',
+              etiqueta: 'En curso',
+              horaReal: null,
+              notaContexto: ''
+            };
+          });
+
+          filas.push({
+            diaNumero: numDia,
+            fechaISO: iso,
+            fechaCorta: cursor.toLocaleDateString('es-VE', { day: '2-digit', month: 'short' }),
+            esHoy,
+            celdas
+          });
         }
-      });
+
+        numDia++;
+        cursor.setDate(cursor.getDate() + 1);
+      }
     }
 
-    if (esperadas === 0) return null;
+    const evaluadas = verdes + amarillas + rojas;
+    // Verde = 100%, Amarillo (fuera de tiempo) = 50% de peso, Rojo = 0%
+    const porcentajeCumplimiento =
+      evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 100;
+
     return {
-      cumplidas,
-      esperadas,
-      porcentaje: Math.round((cumplidas / esperadas) * 100)
+      tratamiento,
+      vigencia,
+      horas: horasOrdenadas,
+      filas,
+      etiquetasAmarillas,
+      resumen: {
+        verdes,
+        amarillas,
+        rojas,
+        pendientesHoy,
+        evaluadas,
+        faltantes: rojas + amarillas,
+        porcentajeCumplimiento
+      }
+    };
+  },
+
+  // Calcula el % de adherencia para la Ficha Clínica PDF
+  calcularAdherenciaTratamiento: (tratamiento, dias = 7) => {
+    const matriz = AdherenciaService.generarMatrizTratamiento(tratamiento);
+    if (!matriz || matriz.resumen.evaluadas === 0) return null;
+    return {
+      cumplidas: matriz.resumen.verdes + matriz.resumen.amarillas,
+      esperadas: matriz.resumen.evaluadas,
+      porcentaje: matriz.resumen.porcentajeCumplimiento
     };
   }
 };

@@ -13,25 +13,48 @@ import {
   Banknote,
   ChevronDown,
   ChevronUp,
-  Package
+  Package,
+  CalendarRange
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
+import {
+  resolverInicioTratamientoISO,
+  sumarDiasISO,
+  diferenciaDiasISO
+} from '../../core/db/adherenciaService';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 import SelectorCostoBcv from '../shared/SelectorCostoBcv';
 import SelectorHoraTactil from '../shared/SelectorHoraTactil';
+import SelectorFechaTactil from '../shared/SelectorFechaTactil';
 
 const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
+const PRESETS_DURACION = [
+  { dias: 7, label: '7 días' },
+  { dias: 10, label: '10 días' },
+  { dias: 15, label: '15 días' },
+  { dias: 30, label: '30 días' },
+  { dias: null, label: 'Continuo' }
+];
 
-export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAgregado, tratamientoAEditar = null }) {
+export default function ModalNuevoTratamiento({
+  isOpen,
+  onClose,
+  onTratamientoAgregado,
+  tratamientoAEditar = null
+}) {
   const [medicamento, setMedicamento] = useState('');
   const [dosis, setDosis] = useState('');
   const [frecuencia, setFrecuencia] = useState('');
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
+
+  // Estados de Vigencia en Calendario (Desde -> Hasta)
+  const [fechaInicioISO, setFechaInicioISO] = useState(getHoyISO());
+  const [fechaFinISO, setFechaFinISO] = useState('');
 
   // Estados de Inventario / Stock Opcional
   const [stockAbierto, setStockAbierto] = useState(false);
@@ -86,11 +109,16 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
           tratamientoAEditar.stockActual !== undefined &&
           tratamientoAEditar.stockActual !== '';
 
+        const inicioPrevio = resolverInicioTratamientoISO(tratamientoAEditar);
+
         setMedicamento(tratamientoAEditar.medicamento || '');
         setDosis(tratamientoAEditar.dosis || '');
         setFrecuencia(tratamientoAEditar.frecuencia || '');
         setMedico(CatalogoService.normalizarTexto(tratamientoAEditar.medico) || '');
         setEspecialidad(CatalogoService.normalizarTexto(tratamientoAEditar.especialidad) || '');
+
+        setFechaInicioISO(inicioPrevio);
+        setFechaFinISO(tratamientoAEditar.fechaFinISO || '');
 
         setStockAbierto(tieneStockPrevio);
         setStockActual(tieneStockPrevio ? String(tratamientoAEditar.stockActual) : '');
@@ -124,11 +152,15 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
         setDocumentoRef(tratamientoAEditar.documentoRef || null);
 
-        const tieneHorario = Boolean(tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras);
+        const tieneHorario = Boolean(
+          tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras
+        );
         setProgramarHorario(tieneHorario);
         setHoraInicio(tratamientoAEditar.horaInicio || '08:00');
 
-        const intervStr = tratamientoAEditar.intervaloHoras ? String(tratamientoAEditar.intervaloHoras) : '8';
+        const intervStr = tratamientoAEditar.intervaloHoras
+          ? String(tratamientoAEditar.intervaloHoras)
+          : '8';
         if (INTERVALOS_PREDEFINIDOS.includes(intervStr)) {
           setIntervaloSelect(intervStr);
           setIntervaloPersonalizado('3');
@@ -151,6 +183,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
         setFrecuencia('');
         setMedico('');
         setEspecialidad('');
+        setFechaInicioISO(hoy);
+        setFechaFinISO('');
         setStockAbierto(false);
         setStockActual('');
         setStockMinimo('3');
@@ -174,13 +208,34 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (medicoRef.current && !medicoRef.current.contains(e.target)) setMostrarMedicos(false);
-      if (especialidadRef.current && !especialidadRef.current.contains(e.target)) setMostrarEspecialidades(false);
+      if (especialidadRef.current && !especialidadRef.current.contains(e.target))
+        setMostrarEspecialidades(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   if (!isOpen) return null;
+
+  const handleAplicarPresetDuracion = (dias) => {
+    if (!dias) {
+      setFechaFinISO('');
+      return;
+    }
+    const base = fechaInicioISO || getHoyISO();
+    setFechaFinISO(sumarDiasISO(base, dias));
+  };
+
+  const handleCambioFechaInicio = (nuevaInicio) => {
+    const inicioValido = nuevaInicio || getHoyISO();
+    setFechaInicioISO(inicioValido);
+    if (fechaFinISO && fechaFinISO < inicioValido) {
+      setFechaFinISO(inicioValido);
+    }
+  };
+
+  const duracionCalculada =
+    fechaInicioISO && fechaFinISO ? diferenciaDiasISO(fechaInicioISO, fechaFinISO) : null;
 
   const handleTipoMonedaChange = (nuevaMoneda) => {
     setMoneda(nuevaMoneda);
@@ -250,7 +305,11 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
   const toggleDia = (diaKey) => {
     setDiasSemana((prev) =>
-      prev.includes(diaKey) ? (prev.length > 1 ? prev.filter((d) => d !== diaKey) : prev) : [...prev, diaKey]
+      prev.includes(diaKey)
+        ? prev.length > 1
+          ? prev.filter((d) => d !== diaKey)
+          : prev
+        : [...prev, diaKey]
     );
   };
 
@@ -259,7 +318,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       ? Math.min(24, Math.max(0.5, parseFloat(intervaloPersonalizado) || 1))
       : Number(intervaloSelect);
 
-  const horasCalculadas = programarHorario ? AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo) : [];
+  const horasCalculadas = programarHorario
+    ? AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo)
+    : [];
 
   const formatearIntervaloLegible = (horas) => {
     if (horas === 0.5) return 'Cada 30 min';
@@ -296,9 +357,18 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
     const frecuenciaFinal =
       frecuencia.trim() ||
-      (programarHorario ? `${formatearIntervaloLegible(intervaloEfectivo)} (${AlarmService.formatearDias(diasSemana)})` : '');
+      (programarHorario
+        ? `${formatearIntervaloLegible(intervaloEfectivo)} (${AlarmService.formatearDias(diasSemana)})`
+        : '');
 
     const tieneStockValido = stockActual !== '' && stockActual !== null && !isNaN(Number(stockActual));
+
+    const inicioFinalISO = fechaInicioISO || getHoyISO();
+    const finFinalISO = fechaFinISO && fechaFinISO >= inicioFinalISO ? fechaFinISO : null;
+    const duracionFinal = finFinalISO ? diferenciaDiasISO(inicioFinalISO, finFinalISO) : null;
+
+    const [y, m, d] = inicioFinalISO.split('-');
+    const fechaInicioLegible = `${d}/${m}/${y}`;
 
     const datosTratamiento = {
       medicamento: medicamento.trim(),
@@ -320,8 +390,11 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
       intervaloHoras: programarHorario ? intervaloEfectivo : null,
       diasSemana: programarHorario ? diasSemana : [],
       horasCalculadas,
-      fechaRegistroISO: tratamientoAEditar?.fechaRegistroISO || new Date().toISOString(),
-      fechaInicio: tratamientoAEditar ? tratamientoAEditar.fechaInicio : new Date().toLocaleDateString()
+      fechaInicioISO: inicioFinalISO,
+      fechaFinISO: finFinalISO,
+      duracionDias: duracionFinal,
+      fechaRegistroISO: tratamientoAEditar?.fechaRegistroISO || `${inicioFinalISO}T08:00:00.000Z`,
+      fechaInicio: fechaInicioLegible
     };
 
     if (tratamientoAEditar) {
@@ -349,7 +422,10 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                 {tratamientoAEditar ? 'Editar Tratamiento' : 'Nuevo Tratamiento'}
               </h3>
             </div>
-            <button onClick={onClose} className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
+            <button
+              onClick={onClose}
+              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+            >
               <X size={20} />
             </button>
           </div>
@@ -358,7 +434,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
             <div className="mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
               <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
               <p>
-                <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda <strong>eliminar manualmente las alarmas antiguas</strong> en el calendario/reloj de tu teléfono antes de exportar las nuevas.
+                <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda{' '}
+                <strong>eliminar manualmente las alarmas antiguas</strong> en el calendario/reloj de tu teléfono.
               </p>
             </div>
           )}
@@ -381,7 +458,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Dosis / Aplicación</label>
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                  Dosis / Aplicación
+                </label>
                 <input
                   type="text"
                   placeholder="Ej. 1 gota por ojo"
@@ -391,7 +470,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Indicaciones</label>
+                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                  Indicaciones
+                </label>
                 <input
                   type="text"
                   placeholder="Ej. Con comidas"
@@ -402,7 +483,69 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               </div>
             </div>
 
-            {/* Configurador de Horarios y Alarmas */}
+            {/* 2. Vigencia en Calendario (Desde -> Hasta) */}
+            <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
+                  <CalendarRange size={14} className="text-amber-500" />
+                  <span>Duración del Tratamiento</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
+                  {duracionCalculada ? `${duracionCalculada} día(s)` : 'Uso continuo'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                    Fecha Inicio
+                  </label>
+                  <SelectorFechaTactil
+                    value={fechaInicioISO}
+                    onChange={handleCambioFechaInicio}
+                    permitirLimpiar={false}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                    Fecha Fin
+                  </label>
+                  <SelectorFechaTactil
+                    value={fechaFinISO}
+                    minDate={fechaInicioISO}
+                    onChange={(val) => setFechaFinISO(val)}
+                    placeholder="Continuo"
+                    permitirLimpiar={true}
+                  />
+                </div>
+              </div>
+
+              {/* Atajos Rápidos de Duración */}
+              <div className="flex flex-wrap gap-1.5">
+                {PRESETS_DURACION.map((preset) => {
+                  const activo =
+                    (preset.dias === null && !fechaFinISO) ||
+                    (preset.dias !== null && duracionCalculada === preset.dias);
+
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => handleAplicarPresetDuracion(preset.dias)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+                        activo
+                          ? 'bg-amber-500 text-stone-950'
+                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Configurador de Horarios y Alarmas */}
             <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-stone-900/70 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
               <label className="flex items-center justify-between cursor-pointer">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
@@ -469,7 +612,9 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
 
                   <div>
                     <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-300">Días de aplicación</span>
+                      <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-300">
+                        Días de aplicación
+                      </span>
                       <div className="flex gap-1.5 text-[10px] font-bold">
                         <button
                           type="button"
@@ -512,7 +657,8 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
                   {horasCalculadas.length > 0 && (
                     <div className="bg-white dark:bg-stone-800 p-2 rounded-lg border border-stone-200 dark:border-stone-700">
                       <span className="text-[10px] text-stone-400 block mb-1">
-                        Horas generadas ({horasCalculadas.length} toma{horasCalculadas.length > 1 ? 's' : ''}/día):
+                        Horas generadas ({horasCalculadas.length} toma
+                        {horasCalculadas.length > 1 ? 's' : ''}/día):
                       </span>
                       <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
                         {horasCalculadas.map((h) => (
@@ -530,9 +676,11 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               )}
             </div>
 
-            {/* 2. Contexto del Especialista ("Burbuja" Médico + Especialidad) */}
+            {/* 4. Médico Tratante */}
             <div className="border-t border-stone-200 dark:border-stone-700 pt-2">
-              <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">Médico Tratante</p>
+              <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">
+                Médico Tratante
+              </p>
               <div className="space-y-2">
                 <div className="relative" ref={medicoRef}>
                   <div className="relative">
@@ -601,7 +749,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               </div>
             </div>
 
-            {/* 3. Récipe / Orden Médica Escaneada */}
+            {/* 5. Récipe / Orden Médica Escaneada */}
             <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700">
               {documentoRef ? (
                 <div className="flex items-center justify-between gap-2">
@@ -643,7 +791,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               )}
             </div>
 
-            {/* 4. Acordeón Opcional de Inventario / Stock */}
+            {/* 6. Acordeón Opcional de Inventario / Stock */}
             <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/50 overflow-hidden">
               <button
                 type="button"
@@ -716,7 +864,7 @@ export default function ModalNuevoTratamiento({ isOpen, onClose, onTratamientoAg
               )}
             </div>
 
-            {/* 5. Acordeón Opcional de Costo y Tasa BCV */}
+            {/* 7. Acordeón Opcional de Costo y Tasa BCV */}
             <div className="rounded-xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-900/50 overflow-hidden">
               <button
                 type="button"
