@@ -47,12 +47,15 @@ export default function Tratamientos() {
   // Filtro por Doctor ('TODOS' o nombre normalizado en minúsculas)
   const [filtroMedico, setFiltroMedico] = useState(() => searchParams.get('medico') || 'TODOS');
 
+  // Hojas de cálculo del Dashboard colapsadas por defecto (se despliegan al tocarlas)
+  const [matricesExpandidas, setMatricesExpandidas] = useState({});
+
   const [gruposExpandidos, setGruposExpandidos] = useState({});
   const [alertaAlarma, setAlertaAlarma] = useState(null);
   const [tickMatrices, setTickMatrices] = useState(0);
 
   // Editor de Contexto para Etiquetas Amarillas
-  const [contextoEditando, setContextoEditando] = useState(null); // { tratamientoId, medicamento, medico, fechaISO, hora, texto }
+  const [contextoEditando, setContextoEditando] = useState(null);
 
   // Estados para control de stock inline y observaciones por ficha
   const [stockEditandoId, setStockEditandoId] = useState(null);
@@ -90,6 +93,13 @@ export default function Tratamientos() {
     if (medParam) setFiltroMedico(medParam);
   }, [searchParams]);
 
+  const toggleMatrizExpandida = (id) => {
+    setMatricesExpandidas((prev) => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
+
   const cambiarSubmodulo = (nuevoSub) => {
     setSubmodulo(nuevoSub);
     const next = new URLSearchParams(searchParams);
@@ -116,7 +126,6 @@ export default function Tratamientos() {
       .join(' ');
   };
 
-  // Lista única de doctores activos para el selector de filtro
   const doctoresDisponibles = useMemo(() => {
     const mapa = new Map();
     tratamientos.forEach((t) => {
@@ -137,7 +146,6 @@ export default function Tratamientos() {
     );
   }, [tratamientos, filtroMedico]);
 
-  // Matrices Tipo Excel Inmutables para el Dashboard
   void tickMatrices;
   const matricesDashboard = useMemo(() => {
     return tratamientosFiltrados.map((t) => AdherenciaService.generarMatrizTratamiento(t));
@@ -157,7 +165,6 @@ export default function Tratamientos() {
     return { verdes, amarillas, rojas, faltantes: rojas + amarillas, evaluadas, porcentaje };
   }, [matricesDashboard]);
 
-  // Construcción de la Línea de Tiempo Clínica
   const eventosTimeline = useMemo(() => {
     const eventos = [];
 
@@ -189,7 +196,6 @@ export default function Tratamientos() {
         });
       }
 
-      // Etiquetas amarillas con contexto en la línea de tiempo
       const matriz = AdherenciaService.generarMatrizTratamiento(t);
       matriz.etiquetasAmarillas.forEach((am, idx) => {
         eventos.push({
@@ -205,7 +211,6 @@ export default function Tratamientos() {
       });
     });
 
-    // Observaciones de bitácora vinculadas al filtro
     bitacora.forEach((nota) => {
       const medNorm = (normalizarTexto(nota.medico) || '').toLowerCase();
       if (filtroMedico !== 'TODOS' && medNorm !== filtroMedico) return;
@@ -500,7 +505,7 @@ export default function Tratamientos() {
         </button>
       </div>
 
-      {/* Filtro por Doctor (General vs Doctor específico) */}
+      {/* Filtro por Doctor */}
       {submodulo !== 'historial' && doctoresDisponibles.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button
@@ -532,10 +537,10 @@ export default function Tratamientos() {
       )}
 
       {/* =====================================================================
-          SUBMÓDULO 1: DASHBOARD TIPO EXCEL INMUTABLE + ETIQUETAS AMARILLAS
+          SUBMÓDULO 1: DASHBOARD TIPO EXCEL COMPACTO Y COLAPSABLE POR DEFECTO
       ====================================================================== */}
       {submodulo === 'dashboard' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {tratamientosFiltrados.length === 0 ? (
             <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70">
               <p className="text-stone-500 dark:text-stone-400 text-sm">
@@ -545,7 +550,7 @@ export default function Tratamientos() {
           ) : (
             <>
               {/* Tarjeta Consolidada de Adherencia */}
-              <div className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl border border-stone-200 dark:border-stone-700/70 space-y-3">
+              <div className="bg-white dark:bg-stone-800/90 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-700/70 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 block">
@@ -553,19 +558,19 @@ export default function Tratamientos() {
                         ? 'Cumplimiento General Activo'
                         : `Especialista: ${normalizarTexto(filtroMedico)}`}
                     </span>
-                    <h3 className="text-2xl font-extrabold text-stone-800 dark:text-stone-100 mt-0.5">
+                    <h3 className="text-xl font-extrabold text-stone-800 dark:text-stone-100 mt-0.5">
                       {resumenGlobalDashboard.porcentaje}% de cumplimiento
                     </h3>
                   </div>
                   <div className="flex items-center gap-1 text-[10px] font-bold text-stone-400 bg-stone-100 dark:bg-stone-900 px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-700">
                     <Lock size={12} className="text-amber-500" />
-                    <span>Tabla Inmutable</span>
+                    <span>Inmutable</span>
                   </div>
                 </div>
 
-                {/* Semáforo Resumen */}
+                {/* Semáforo Resumen Compacto */}
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50">
+                  <div className="py-1.5 px-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50">
                     <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 block">
                       {resumenGlobalDashboard.verdes}
                     </span>
@@ -573,7 +578,7 @@ export default function Tratamientos() {
                       A tiempo (≤5m)
                     </span>
                   </div>
-                  <div className="p-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
+                  <div className="py-1.5 px-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
                     <span className="text-sm font-extrabold text-amber-600 dark:text-amber-400 block">
                       {resumenGlobalDashboard.amarillas}
                     </span>
@@ -581,7 +586,7 @@ export default function Tratamientos() {
                       Fuera de hora
                     </span>
                   </div>
-                  <div className="p-2 rounded-xl bg-red-50/80 dark:bg-red-950/40 border border-red-200/70 dark:border-red-800/50">
+                  <div className="py-1.5 px-2 rounded-xl bg-red-50/80 dark:bg-red-950/40 border border-red-200/70 dark:border-red-800/50">
                     <span className="text-sm font-extrabold text-red-600 dark:text-red-400 block">
                       {resumenGlobalDashboard.rojas}
                     </span>
@@ -592,174 +597,194 @@ export default function Tratamientos() {
                 </div>
               </div>
 
-              {/* Tablas Tipo Excel por Cada Tratamiento Activo */}
+              {/* Hojas Tipo Excel Recogidas/Compactas por Defecto — Desplegables al Tocar */}
               {matricesDashboard.map((matriz) => {
                 const { tratamiento: t, vigencia, horas, filas, etiquetasAmarillas, resumen } = matriz;
+                const estaExpandida = Boolean(matricesExpandidas[t.id]);
 
                 return (
                   <div
                     key={t.id}
-                    className="bg-white dark:bg-stone-800/90 rounded-2xl border border-stone-200 dark:border-stone-700/70 overflow-hidden shadow-sm"
+                    className="bg-white dark:bg-stone-800/90 rounded-2xl border border-stone-200 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 overflow-hidden shadow-sm transition-colors"
                   >
-                    {/* Encabezado de la Hoja de Cálculo */}
-                    <div className="p-3.5 bg-stone-50 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-sm font-extrabold text-stone-800 dark:text-stone-100">
-                              {t.medicamento}
-                            </h4>
-                            <span className="px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
-                              {vigencia.diasTotales
-                                ? `Día ${vigencia.diaActual} de ${vigencia.diasTotales}`
-                                : `Día ${vigencia.diaActual} (Continuo)`}
+                    {/* Cabecera Táctil Compacta (Siempre visible y recogida) */}
+                    <div
+                      onClick={() => toggleMatrizExpandida(t.id)}
+                      className="p-3 bg-stone-50 dark:bg-stone-800 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700/60 transition"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-sm font-extrabold text-stone-800 dark:text-stone-100 truncate">
+                            {t.medicamento}
+                          </h4>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold shrink-0">
+                            {vigencia.diasTotales
+                              ? `Día ${vigencia.diaActual}/${vigencia.diasTotales}`
+                              : `Día ${vigencia.diaActual}`}
+                          </span>
+                          {horas.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px] font-bold shrink-0">
+                              {horas.length} tomas/día
                             </span>
-                          </div>
-                          <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                            {t.medico} ({t.especialidad}) • Desde {vigencia.inicioISO}
-                            {vigencia.finISO ? ` hasta ${vigencia.finISO}` : ''}
-                          </p>
+                          )}
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <span className="text-base font-black text-emerald-600 dark:text-emerald-400 block">
+                        <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          <span className="truncate">{t.medico}</span>
+                          <span>•</span>
+                          <span className="font-bold text-emerald-500">🟢 {resumen.verdes}</span>
+                          <span className="font-bold text-amber-400">🟡 {resumen.amarillas}</span>
+                          <span className="font-bold text-red-400">🔴 {resumen.rojas}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 block">
                             {resumen.porcentajeCumplimiento}%
                           </span>
-                          <span className="text-[10px] text-stone-400">
-                            {resumen.faltantes > 0
-                              ? `${resumen.faltantes} con novedad`
-                              : 'Sin faltas'}
-                          </span>
                         </div>
+                        {estaExpandida ? (
+                          <ChevronUp size={18} className="text-stone-400" />
+                        ) : (
+                          <ChevronDown size={18} className="text-stone-400" />
+                        )}
                       </div>
-
-                      {vigencia.porcentajeTiempo !== null && (
-                        <div className="w-full h-1.5 bg-stone-200 dark:bg-stone-900 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-amber-500 rounded-full"
-                            style={{ width: `${vigencia.porcentajeTiempo}%` }}
-                          />
-                        </div>
-                      )}
                     </div>
 
-                    {/* Cuadrícula Tipo Excel Segmentada por Tomas del Día */}
-                    {horas.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-stone-400">
-                        Este tratamiento no tiene horarios programados para generar cuadrícula.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto no-scrollbar">
-                        <table className="w-full text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="bg-stone-100/80 dark:bg-stone-900/90 border-b border-stone-200 dark:border-stone-700 text-[10px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
-                              <th className="py-2 px-3 sticky left-0 bg-stone-100 dark:bg-stone-900 z-10">
-                                Día / Fecha
-                              </th>
-                              {horas.map((h) => (
-                                <th key={h} className="py-2 px-2.5 text-center whitespace-nowrap">
-                                  Toma {h}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-stone-200/70 dark:divide-stone-700/70">
-                            {[...filas].reverse().map((fila) => (
-                              <tr
-                                key={fila.fechaISO}
-                                className={
-                                  fila.esHoy
-                                    ? 'bg-amber-500/5'
-                                    : 'hover:bg-stone-50/60 dark:hover:bg-stone-800/40'
-                                }
-                              >
-                                <td className="py-2 px-3 font-bold text-stone-700 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-800 z-10 border-r border-stone-200/60 dark:border-stone-700/60">
-                                  <span className="text-[10px] text-amber-600 dark:text-amber-400 block">
-                                    Día {fila.diaNumero} {fila.esHoy ? '(Hoy)' : ''}
-                                  </span>
-                                  <span>{fila.fechaCorta}</span>
-                                </td>
-
-                                {fila.celdas.map((celda) => (
-                                  <td key={celda.hora} className="py-1.5 px-2 text-center">
-                                    <button
-                                      type="button"
-                                      disabled={celda.estado !== 'amarillo'}
-                                      onClick={() => {
-                                        if (celda.estado === 'amarillo') {
-                                          setContextoEditando({
-                                            tratamientoId: t.id,
-                                            medicamento: t.medicamento,
-                                            medico: t.medico,
-                                            fechaISO: fila.fechaISO,
-                                            hora: celda.hora,
-                                            texto: celda.notaContexto || ''
-                                          });
-                                        }
-                                      }}
-                                      title={
-                                        celda.estado === 'amarillo'
-                                          ? 'Toca para añadir o editar contexto de esta etiqueta amarilla'
-                                          : 'Registro inmutable'
-                                      }
-                                      className={`w-full min-w-[78px] px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 ${getEstiloCeldaExcel(
-                                        celda.estado
-                                      )}`}
-                                    >
-                                      <span>{celda.etiqueta}</span>
-                                      {celda.estado === 'amarillo' && (
-                                        <MessageSquarePlus size={11} className="shrink-0" />
-                                      )}
-                                    </button>
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-
-                    {/* Sección de Etiquetas Amarillas / Contexto */}
-                    {etiquetasAmarillas.length > 0 && (
-                      <div className="p-3 bg-amber-950/20 border-t border-amber-500/30 space-y-2">
-                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                          <AlertCircle size={12} /> Etiquetas Amarillas — Contexto (
-                          {etiquetasAmarillas.length})
-                        </p>
-                        <div className="space-y-1.5">
-                          {etiquetasAmarillas.map((am, i) => (
-                            <div
-                              key={`${am.fechaISO}_${am.hora}_${i}`}
-                              className="p-2 rounded-xl bg-stone-900/90 border border-amber-500/30 flex items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-bold text-amber-300">
-                                  {am.fechaISO} • {am.hora}
-                                </span>
-                                <p className="text-stone-300 truncate">
-                                  {am.notaContexto || 'Sin contexto registrado'}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setContextoEditando({
-                                    tratamientoId: t.id,
-                                    medicamento: t.medicamento,
-                                    medico: t.medico,
-                                    fechaISO: am.fechaISO,
-                                    hora: am.hora,
-                                    texto: am.notaContexto || ''
-                                  })
-                                }
-                                className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0"
-                              >
-                                {am.notaContexto ? 'Editar' : '+ Contexto'}
-                              </button>
-                            </div>
-                          ))}
+                    {/* Contenido Desplegable Horizontal Tipo Excel al Tocar */}
+                    {estaExpandida && (
+                      <div className="border-t border-stone-200 dark:border-stone-700/70">
+                        {/* Sub-barra de Vigencia y Desglose Horizontal */}
+                        <div className="px-3 py-2 bg-stone-100/60 dark:bg-stone-900/60 flex items-center justify-between gap-2 text-[10px] text-stone-400">
+                          <span>
+                            Desde {vigencia.inicioISO}
+                            {vigencia.finISO ? ` hasta ${vigencia.finISO}` : ' (Continuo)'}
+                          </span>
+                          <span>Desliza horizontalmente →</span>
                         </div>
+
+                        {horas.length === 0 ? (
+                          <div className="p-4 text-center text-xs text-stone-400">
+                            Este tratamiento no tiene horarios programados para generar cuadrícula.
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto no-scrollbar max-h-64">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead className="sticky top-0 z-20">
+                                <tr className="bg-stone-100 dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 text-[10px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
+                                  <th className="py-1.5 px-2.5 sticky left-0 bg-stone-100 dark:bg-stone-900 z-30">
+                                    Día
+                                  </th>
+                                  {horas.map((h) => (
+                                    <th
+                                      key={h}
+                                      className="py-1.5 px-2 text-center whitespace-nowrap"
+                                    >
+                                      {h}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-stone-200/70 dark:divide-stone-700/70">
+                                {[...filas].reverse().map((fila) => (
+                                  <tr
+                                    key={fila.fechaISO}
+                                    className={
+                                      fila.esHoy
+                                        ? 'bg-amber-500/5'
+                                        : 'hover:bg-stone-50/60 dark:hover:bg-stone-800/40'
+                                    }
+                                  >
+                                    <td className="py-1.5 px-2.5 font-bold text-stone-700 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-800 z-10 border-r border-stone-200/60 dark:border-stone-700/60 text-[11px]">
+                                      <span className="text-[9px] text-amber-600 dark:text-amber-400 block">
+                                        D{fila.diaNumero} {fila.esHoy ? '(Hoy)' : ''}
+                                      </span>
+                                      <span>{fila.fechaCorta}</span>
+                                    </td>
+
+                                    {fila.celdas.map((celda) => (
+                                      <td key={celda.hora} className="py-1 px-1.5 text-center">
+                                        <button
+                                          type="button"
+                                          disabled={celda.estado !== 'amarillo'}
+                                          onClick={() => {
+                                            if (celda.estado === 'amarillo') {
+                                              setContextoEditando({
+                                                tratamientoId: t.id,
+                                                medicamento: t.medicamento,
+                                                medico: t.medico,
+                                                fechaISO: fila.fechaISO,
+                                                hora: celda.hora,
+                                                texto: celda.notaContexto || ''
+                                              });
+                                            }
+                                          }}
+                                          title={
+                                            celda.estado === 'amarillo'
+                                              ? 'Toca para añadir o editar contexto de esta etiqueta amarilla'
+                                              : 'Registro inmutable'
+                                          }
+                                          className={`w-full min-w-[72px] px-1.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
+                                            celda.estado
+                                          )}`}
+                                        >
+                                          <span>{celda.etiqueta}</span>
+                                          {celda.estado === 'amarillo' && (
+                                            <MessageSquarePlus size={10} className="shrink-0" />
+                                          )}
+                                        </button>
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {/* Sección de Etiquetas Amarillas / Contexto */}
+                        {etiquetasAmarillas.length > 0 && (
+                          <div className="p-3 bg-amber-950/20 border-t border-amber-500/30 space-y-2">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                              <AlertCircle size={12} /> Etiquetas Amarillas — Contexto (
+                              {etiquetasAmarillas.length})
+                            </p>
+                            <div className="space-y-1.5">
+                              {etiquetasAmarillas.map((am, i) => (
+                                <div
+                                  key={`${am.fechaISO}_${am.hora}_${i}`}
+                                  className="p-2 rounded-xl bg-stone-900/90 border border-amber-500/30 flex items-center justify-between gap-2 text-[11px]"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-bold text-amber-300">
+                                      {am.fechaISO} • {am.hora}
+                                    </span>
+                                    <p className="text-stone-300 truncate">
+                                      {am.notaContexto || 'Sin contexto registrado'}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setContextoEditando({
+                                        tratamientoId: t.id,
+                                        medicamento: t.medicamento,
+                                        medico: t.medico,
+                                        fechaISO: am.fechaISO,
+                                        hora: am.hora,
+                                        texto: am.notaContexto || ''
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0"
+                                  >
+                                    {am.notaContexto ? 'Editar' : '+ Contexto'}
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1106,7 +1131,6 @@ export default function Tratamientos() {
                               )}
                             </div>
 
-                            {/* Fila de Acciones Secundarias: Récipe PDF + Observaciones */}
                             <div className="flex flex-wrap items-center gap-2">
                               {t.documentoRef && (
                                 <button
