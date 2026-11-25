@@ -23,7 +23,6 @@ import {
   GitCommitHorizontal,
   Layers,
   Lock,
-  AlertCircle,
   MessageSquarePlus,
   CalendarRange
 } from 'lucide-react';
@@ -35,6 +34,15 @@ import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adhere
 import ModalNuevoTratamiento from './ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
+
+const DIAS_SEMANA_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+function obtenerDiaSemanaCorto(fechaISO) {
+  if (!fechaISO) return '';
+  const fecha = new Date(`${fechaISO}T12:00:00`);
+  if (Number.isNaN(fecha.getTime())) return '';
+  return DIAS_SEMANA_CORTOS[fecha.getDay()] || '';
+}
 
 export default function Tratamientos() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -54,7 +62,7 @@ export default function Tratamientos() {
   const [alertaAlarma, setAlertaAlarma] = useState(null);
   const [tickMatrices, setTickMatrices] = useState(0);
 
-  // Editor de Contexto para Etiquetas Amarillas
+  // Editor de Contexto para Etiquetas Amarillas (se abre al tocar la celda amarilla)
   const [contextoEditando, setContextoEditando] = useState(null);
 
   // Estados para control de stock inline y observaciones por ficha
@@ -170,10 +178,11 @@ export default function Tratamientos() {
 
     tratamientosFiltrados.forEach((t) => {
       const vig = obtenerProgresoVigencia(t);
+      const diaSemInicio = obtenerDiaSemanaCorto(vig.inicioISO);
       eventos.push({
         id: `inicio_${t.id}`,
         fechaOrden: `${vig.inicioISO}T08:00:00`,
-        fechaEtiqueta: vig.inicioISO,
+        fechaEtiqueta: `${diaSemInicio ? `${diaSemInicio} ` : ''}${vig.inicioISO}`,
         tipo: 'INICIO',
         titulo: `Inicio: ${t.medicamento}`,
         detalle: `${t.dosis || 'Dosis indicada'} • ${
@@ -184,10 +193,11 @@ export default function Tratamientos() {
       });
 
       if (vig.finISO) {
+        const diaSemFin = obtenerDiaSemanaCorto(vig.finISO);
         eventos.push({
           id: `fin_${t.id}`,
           fechaOrden: `${vig.finISO}T23:59:00`,
-          fechaEtiqueta: vig.finISO,
+          fechaEtiqueta: `${diaSemFin ? `${diaSemFin} ` : ''}${vig.finISO}`,
           tipo: vig.finalizado ? 'COMPLETADO' : 'META',
           titulo: vig.finalizado ? `Finalizado: ${t.medicamento}` : `Cierre programado: ${t.medicamento}`,
           detalle: `Día ${vig.diaActual} de ${vig.diasTotales} (${vig.porcentajeTiempo}% del calendario)`,
@@ -198,10 +208,11 @@ export default function Tratamientos() {
 
       const matriz = AdherenciaService.generarMatrizTratamiento(t);
       matriz.etiquetasAmarillas.forEach((am, idx) => {
+        const diaSemAm = obtenerDiaSemanaCorto(am.fechaISO);
         eventos.push({
           id: `amarillo_${t.id}_${am.fechaISO}_${am.hora}_${idx}`,
           fechaOrden: `${am.fechaISO}T${am.hora}:00`,
-          fechaEtiqueta: `${am.fechaISO} • ${am.hora}`,
+          fechaEtiqueta: `${diaSemAm ? `${diaSemAm} ` : ''}${am.fechaISO} • ${am.hora}`,
           tipo: 'AMARILLO',
           titulo: `Toma fuera de hora (+5m): ${t.medicamento}`,
           detalle: am.notaContexto || 'Sin nota de contexto registrada aún.',
@@ -219,6 +230,7 @@ export default function Tratamientos() {
         fechaOrden: nota.fecha || '',
         fechaEtiqueta: nota.fecha
           ? new Date(nota.fecha).toLocaleDateString('es-VE', {
+              weekday: 'short',
               day: '2-digit',
               month: 'short',
               year: 'numeric'
@@ -422,11 +434,11 @@ export default function Tratamientos() {
   const getEstiloCeldaExcel = (estado) => {
     switch (estado) {
       case 'verde':
-        return 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300';
+        return 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300';
       case 'amarillo':
-        return 'bg-amber-500/20 border-amber-400/60 text-amber-300 cursor-pointer hover:bg-amber-500/30';
+        return 'bg-amber-500/15 border-amber-400/55 text-amber-300 cursor-pointer hover:bg-amber-500/30 active:scale-95';
       case 'rojo':
-        return 'bg-red-500/20 border-red-500/50 text-red-300';
+        return 'bg-red-500/15 border-red-500/45 text-red-300';
       default:
         return 'bg-stone-800/80 border-stone-700 text-stone-400';
     }
@@ -599,7 +611,7 @@ export default function Tratamientos() {
 
               {/* Hojas Tipo Excel Recogidas/Compactas por Defecto — Desplegables al Tocar */}
               {matricesDashboard.map((matriz) => {
-                const { tratamiento: t, vigencia, horas, filas, etiquetasAmarillas, resumen } = matriz;
+                const { tratamiento: t, vigencia, horas, filas, resumen } = matriz;
                 const estaExpandida = Boolean(matricesExpandidas[t.id]);
 
                 return (
@@ -607,7 +619,7 @@ export default function Tratamientos() {
                     key={t.id}
                     className="bg-white dark:bg-stone-800/90 rounded-2xl border border-stone-200 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 overflow-hidden shadow-sm transition-colors"
                   >
-                    {/* Cabecera Táctil Compacta (Siempre visible y recogida) */}
+                    {/* Cabecera Táctil Compacta */}
                     <div
                       onClick={() => toggleMatrizExpandida(t.id)}
                       className="p-3 bg-stone-50 dark:bg-stone-800 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700/60 transition"
@@ -652,16 +664,12 @@ export default function Tratamientos() {
                       </div>
                     </div>
 
-                    {/* Contenido Desplegable Horizontal Tipo Excel al Tocar */}
+                    {/* Contenido Desplegable Horizontal Tipo Excel (Limpio, sin lista inferior) */}
                     {estaExpandida && (
                       <div className="border-t border-stone-200 dark:border-stone-700/70">
-                        {/* Sub-barra de Vigencia y Desglose Horizontal */}
-                        <div className="px-3 py-2 bg-stone-100/60 dark:bg-stone-900/60 flex items-center justify-between gap-2 text-[10px] text-stone-400">
-                          <span>
-                            Desde {vigencia.inicioISO}
-                            {vigencia.finISO ? ` hasta ${vigencia.finISO}` : ' (Continuo)'}
-                          </span>
-                          <span>Desliza horizontalmente →</span>
+                        <div className="px-3 py-1.5 bg-stone-100/60 dark:bg-stone-900/60 flex items-center justify-between gap-2 text-[10px] text-stone-400">
+                          <span>Toca celda amarilla para nota</span>
+                          <span>Desliza →</span>
                         </div>
 
                         {horas.length === 0 ? (
@@ -669,120 +677,88 @@ export default function Tratamientos() {
                             Este tratamiento no tiene horarios programados para generar cuadrícula.
                           </div>
                         ) : (
-                          <div className="overflow-x-auto no-scrollbar max-h-64">
+                          <div className="overflow-x-auto no-scrollbar max-h-72">
                             <table className="w-full text-left border-collapse text-xs">
                               <thead className="sticky top-0 z-20">
-                                <tr className="bg-stone-100 dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 text-[10px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
-                                  <th className="py-1.5 px-2.5 sticky left-0 bg-stone-100 dark:bg-stone-900 z-30">
-                                    Día
+                                <tr className="bg-stone-100 dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 text-[9px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
+                                  <th className="py-1 px-2 sticky left-0 bg-stone-100 dark:bg-stone-900 z-30">
+                                    Día / Fecha
                                   </th>
                                   {horas.map((h) => (
                                     <th
                                       key={h}
-                                      className="py-1.5 px-2 text-center whitespace-nowrap"
+                                      className="py-1 px-1.5 text-center whitespace-nowrap"
                                     >
                                       {h}
                                     </th>
                                   ))}
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-stone-200/70 dark:divide-stone-700/70">
-                                {[...filas].reverse().map((fila) => (
-                                  <tr
-                                    key={fila.fechaISO}
-                                    className={
-                                      fila.esHoy
-                                        ? 'bg-amber-500/5'
-                                        : 'hover:bg-stone-50/60 dark:hover:bg-stone-800/40'
-                                    }
-                                  >
-                                    <td className="py-1.5 px-2.5 font-bold text-stone-700 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-800 z-10 border-r border-stone-200/60 dark:border-stone-700/60 text-[11px]">
-                                      <span className="text-[9px] text-amber-600 dark:text-amber-400 block">
-                                        D{fila.diaNumero} {fila.esHoy ? '(Hoy)' : ''}
-                                      </span>
-                                      <span>{fila.fechaCorta}</span>
-                                    </td>
+                              <tbody className="divide-y divide-stone-200/60 dark:divide-stone-700/60">
+                                {[...filas].reverse().map((fila) => {
+                                  const diaSemana = obtenerDiaSemanaCorto(fila.fechaISO);
 
-                                    {fila.celdas.map((celda) => (
-                                      <td key={celda.hora} className="py-1 px-1.5 text-center">
-                                        <button
-                                          type="button"
-                                          disabled={celda.estado !== 'amarillo'}
-                                          onClick={() => {
-                                            if (celda.estado === 'amarillo') {
-                                              setContextoEditando({
-                                                tratamientoId: t.id,
-                                                medicamento: t.medicamento,
-                                                medico: t.medico,
-                                                fechaISO: fila.fechaISO,
-                                                hora: celda.hora,
-                                                texto: celda.notaContexto || ''
-                                              });
-                                            }
-                                          }}
-                                          title={
-                                            celda.estado === 'amarillo'
-                                              ? 'Toca para añadir o editar contexto de esta etiqueta amarilla'
-                                              : 'Registro inmutable'
-                                          }
-                                          className={`w-full min-w-[72px] px-1.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
-                                            celda.estado
-                                          )}`}
-                                        >
-                                          <span>{celda.etiqueta}</span>
-                                          {celda.estado === 'amarillo' && (
-                                            <MessageSquarePlus size={10} className="shrink-0" />
-                                          )}
-                                        </button>
+                                  return (
+                                    <tr
+                                      key={fila.fechaISO}
+                                      className={
+                                        fila.esHoy
+                                          ? 'bg-amber-500/5'
+                                          : 'hover:bg-stone-50/60 dark:hover:bg-stone-800/40'
+                                      }
+                                    >
+                                      <td className="py-1 px-2 font-bold text-stone-700 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-800 z-10 border-r border-stone-200/60 dark:border-stone-700/60 leading-tight">
+                                        <span className="text-[9px] font-extrabold text-amber-600 dark:text-amber-400 block">
+                                          D{fila.diaNumero} • {diaSemana} {fila.esHoy ? '(Hoy)' : ''}
+                                        </span>
+                                        <span className="text-[10px]">{fila.fechaCorta}</span>
                                       </td>
-                                    ))}
-                                  </tr>
-                                ))}
+
+                                      {fila.celdas.map((celda) => (
+                                        <td key={celda.hora} className="py-0.5 px-1 text-center">
+                                          <button
+                                            type="button"
+                                            disabled={celda.estado !== 'amarillo'}
+                                            onClick={() => {
+                                              if (celda.estado === 'amarillo') {
+                                                setContextoEditando({
+                                                  tratamientoId: t.id,
+                                                  medicamento: t.medicamento,
+                                                  medico: t.medico,
+                                                  fechaISO: fila.fechaISO,
+                                                  hora: celda.hora,
+                                                  texto: celda.notaContexto || ''
+                                                });
+                                              }
+                                            }}
+                                            title={
+                                              celda.estado === 'amarillo'
+                                                ? celda.notaContexto
+                                                  ? `Contexto: ${celda.notaContexto}`
+                                                  : 'Toca para añadir contexto'
+                                                : 'Registro inmutable'
+                                            }
+                                            className={`w-full min-w-[62px] px-1.5 py-0.5 rounded-md border text-[9px] leading-tight font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition ${getEstiloCeldaExcel(
+                                              celda.estado
+                                            )}`}
+                                          >
+                                            <span>{celda.etiqueta}</span>
+                                            {celda.estado === 'amarillo' && (
+                                              <span className="inline-flex items-center gap-0.5 shrink-0">
+                                                <MessageSquarePlus size={9} />
+                                                {celda.notaContexto && (
+                                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-300" />
+                                                )}
+                                              </span>
+                                            )}
+                                          </button>
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
-                          </div>
-                        )}
-
-                        {/* Sección de Etiquetas Amarillas / Contexto */}
-                        {etiquetasAmarillas.length > 0 && (
-                          <div className="p-3 bg-amber-950/20 border-t border-amber-500/30 space-y-2">
-                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                              <AlertCircle size={12} /> Etiquetas Amarillas — Contexto (
-                              {etiquetasAmarillas.length})
-                            </p>
-                            <div className="space-y-1.5">
-                              {etiquetasAmarillas.map((am, i) => (
-                                <div
-                                  key={`${am.fechaISO}_${am.hora}_${i}`}
-                                  className="p-2 rounded-xl bg-stone-900/90 border border-amber-500/30 flex items-center justify-between gap-2 text-[11px]"
-                                >
-                                  <div className="min-w-0">
-                                    <span className="font-bold text-amber-300">
-                                      {am.fechaISO} • {am.hora}
-                                    </span>
-                                    <p className="text-stone-300 truncate">
-                                      {am.notaContexto || 'Sin contexto registrado'}
-                                    </p>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setContextoEditando({
-                                        tratamientoId: t.id,
-                                        medicamento: t.medicamento,
-                                        medico: t.medico,
-                                        fechaISO: am.fechaISO,
-                                        hora: am.hora,
-                                        texto: am.notaContexto || ''
-                                      })
-                                    }
-                                    className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0"
-                                  >
-                                    {am.notaContexto ? 'Editar' : '+ Contexto'}
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
                           </div>
                         )}
                       </div>
@@ -1266,7 +1242,7 @@ export default function Tratamientos() {
         </div>
       )}
 
-      {/* Modal de Contexto para Etiquetas Amarillas */}
+      {/* Modal de Contexto para Etiquetas Amarillas (se abre al tocar la celda amarilla) */}
       {contextoEditando && (
         <div
           onClick={() => setContextoEditando(null)}
@@ -1282,7 +1258,8 @@ export default function Tratamientos() {
                 Etiqueta Amarilla • Contexto Clínico
               </span>
               <h4 className="text-sm font-bold text-stone-800 dark:text-stone-100 mt-0.5">
-                {contextoEditando.medicamento} ({contextoEditando.fechaISO} • {contextoEditando.hora})
+                {contextoEditando.medicamento} ({obtenerDiaSemanaCorto(contextoEditando.fechaISO)}{' '}
+                {contextoEditando.fechaISO} • {contextoEditando.hora})
               </h4>
             </div>
 

@@ -1,11 +1,7 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  Pill,
   ShieldCheck,
   ArrowRight,
-  Download,
-  Upload,
-  Database,
   RefreshCw,
   Check,
   Edit2,
@@ -23,12 +19,10 @@ import {
   Lock,
   XCircle
 } from 'lucide-react';
-import { FichaClinicaService } from '../../core/reports/fichaClinicaService';
 import { StorageService } from '../../core/db/storage';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CatalogoService } from '../../core/db/catalogoService';
-import { BackupService } from '../../core/db/backupService';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adherenciaService';
@@ -40,8 +34,6 @@ export default function Dashboard({ usuario }) {
   const [tratamientos, setTratamientos] = useState([]);
   const [consultas, setConsultas] = useState([]);
   const [examenes, setExamenes] = useState([]);
-  const [mensajeBackup, setMensajeBackup] = useState(null);
-  const fileInputRef = useRef(null);
 
   const [tickAdherencia, setTickAdherencia] = useState(0);
   const [avisoTomaBloqueada, setAvisoTomaBloqueada] = useState(null);
@@ -51,14 +43,6 @@ export default function Dashboard({ usuario }) {
 
   // Doctor seleccionado en el Carrusel Horizontal de "Especialistas y Casos Activos" (Ficha Monopoly)
   const [especialistaActivoKey, setEspecialistaActivoKey] = useState(null);
-
-  const handleGenerarFichaPdf = () => {
-    const res = FichaClinicaService.generarYImprimir(usuario);
-    if (!res.ok) {
-      setMensajeBackup({ tipo: 'error', texto: res.error });
-      setTimeout(() => setMensajeBackup(null), 4500);
-    }
-  };
 
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
@@ -226,35 +210,11 @@ export default function Dashboard({ usuario }) {
     );
   };
 
-  const handleExportar = () => {
-    const res = BackupService.exportarDatos();
-    if (res.ok) setMensajeBackup({ tipo: 'exito', texto: 'Copia descargada.' });
-    else setMensajeBackup({ tipo: 'error', texto: res.error });
-    setTimeout(() => setMensajeBackup(null), 4000);
-  };
-
-  const handleImportarClick = () => fileInputRef.current?.click();
-
-  const handleArchivoSeleccionado = async (e) => {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
-    const res = await BackupService.importarDatos(archivo);
-    if (res.ok) {
-      setMensajeBackup({ tipo: 'exito', texto: 'Datos restaurados...' });
-      setTimeout(() => window.location.reload(), 1200);
-    } else {
-      setMensajeBackup({ tipo: 'error', texto: res.error });
-      setTimeout(() => setMensajeBackup(null), 4500);
-    }
-    e.target.value = '';
-  };
-
   void tickAdherencia;
   const evaluacionHoy = AdherenciaService.evaluarDia(tratamientos);
   const nombreMostrar = usuario?.nombre || 'Usuario';
   const hoyISO = getHoyISO();
 
-  // Agrupación por Doctor + Especialidad para el Carrusel Horizontal de "Control de Tomas Hoy"
   const gruposTomasHoyPorDoctor = useMemo(() => {
     const mapa = new Map();
 
@@ -294,7 +254,6 @@ export default function Dashboard({ usuario }) {
     [gruposTomasHoyPorDoctor, doctorTomasActivoKey]
   );
 
-  // Agrupación por Doctor + Especialidad para el Carrusel Horizontal de "Especialistas y Casos Activos"
   const burbujasEspecialistas = useMemo(() => {
     const mapa = new Map();
 
@@ -644,7 +603,6 @@ export default function Dashboard({ usuario }) {
           {/* Ficha Estilo Monopoly de Tomas del Día del Doctor Seleccionado */}
           {doctorTomasSeleccionado && (
             <div className="bg-stone-50 dark:bg-stone-900 rounded-2xl border-2 border-stone-800 dark:border-amber-500/70 shadow-xl overflow-hidden transition-all">
-              {/* Franja Superior Estilo Título de Propiedad Monopoly */}
               <div className="bg-amber-500 text-stone-950 px-4 py-2.5 flex items-center justify-between gap-2 border-b-2 border-stone-800 dark:border-amber-400">
                 <div className="min-w-0">
                   <span className="block text-[9px] font-black uppercase tracking-widest opacity-85">
@@ -665,7 +623,6 @@ export default function Dashboard({ usuario }) {
                 </button>
               </div>
 
-              {/* Cuerpo Tabular de Medicamentos y Tomas del Doctor */}
               <div className="p-3.5 space-y-3">
                 {doctorTomasSeleccionado.items.map((item) => {
                   const t = item.tratamiento;
@@ -703,7 +660,6 @@ export default function Dashboard({ usuario }) {
                         </button>
                       </div>
 
-                      {/* Celdas de Horarios del Día (Verde / Amarillo / No Cumplida Rojo) */}
                       <div className="grid grid-cols-3 gap-2">
                         {item.celdas.map((celda) => {
                           const estilo = getEstiloCelda(celda.estado);
@@ -978,68 +934,6 @@ export default function Dashboard({ usuario }) {
               </div>
             )}
           </>
-        )}
-      </section>
-
-      {/* 4. Respaldo Offline y Ficha Clínica */}
-      <section className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-700/70 transition-colors space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
-            <Database size={18} />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100">
-              Respaldo y Reporte Clínico
-            </h3>
-            <p className="text-[10px] text-stone-400">Datos locales 100% privados en tu dispositivo</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleExportar}
-            className="flex items-center justify-center gap-1.5 py-2 px-3 bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 dark:hover:bg-stone-600 text-stone-100 text-xs font-semibold rounded-xl transition shadow-xs"
-          >
-            <Download size={14} />
-            <span>Exportar JSON</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleImportarClick}
-            className="flex items-center justify-center gap-1.5 py-2 px-3 bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 text-xs font-semibold rounded-xl transition border border-stone-200 dark:border-stone-700"
-          >
-            <Upload size={14} />
-            <span>Restaurar JSON</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleArchivoSeleccionado}
-            className="hidden"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGenerarFichaPdf}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold rounded-xl transition shadow-xs"
-        >
-          <Receipt size={14} />
-          <span>Generar Ficha Clínica (Imprimir / PDF)</span>
-        </button>
-
-        {mensajeBackup && (
-          <div
-            className={`p-2 rounded-lg text-xs font-medium text-center ${
-              mensajeBackup.tipo === 'exito'
-                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                : 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
-            }`}
-          >
-            {mensajeBackup.texto}
-          </div>
         )}
       </section>
 
