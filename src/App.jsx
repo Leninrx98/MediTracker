@@ -2,7 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { APP_MODULES } from './modules.config';
 import { AuthService } from './core/auth/auth';
-import { SystemBarsService } from './core/native/systemBarsService';
+import { ThemeService } from './core/theme/themeService';
 
 // 1. Núcleo (Core Layout)
 import MainLayout from './core/layout/MainLayout';
@@ -28,26 +28,10 @@ export default function App() {
     setCargando(false);
   }, []);
 
-  // Sincronización reactiva de barras nativas de Android con el tema visual activo
+  // Inicialización y escucha reactiva del tema (Automático del teléfono / Claro / Oscuro)
   useEffect(() => {
-    const sincronizarBarrasNativas = () => {
-      const tieneClaseDark = document.documentElement.classList.contains('dark');
-      const prefiereDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      SystemBarsService.aplicarTema(tieneClaseDark || prefiereDark);
-    };
-
-    sincronizarBarrasNativas();
-
-    const observer = new MutationObserver(sincronizarBarrasNativas);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    mediaQuery.addEventListener?.('change', sincronizarBarrasNativas);
-
-    return () => {
-      observer.disconnect();
-      mediaQuery.removeEventListener?.('change', sincronizarBarrasNativas);
-    };
+    const cleanup = ThemeService.init();
+    return cleanup;
   }, []);
 
   const handleLogin = (userObj) => {

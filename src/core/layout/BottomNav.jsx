@@ -11,8 +11,8 @@ export default function BottomNav() {
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 z-40 transition-colors">
-      <div className="max-w-md mx-auto flex justify-around items-center h-16">
+    <nav className="w-full bg-white/95 dark:bg-stone-900/95 backdrop-blur-xs border-t border-stone-200 dark:border-stone-800 pb-[env(safe-area-inset-bottom)] transition-colors">
+      <div className="flex justify-around items-center h-16">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -22,8 +22,8 @@ export default function BottomNav() {
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center w-full h-full text-[11px] font-medium transition-colors ${
                   isActive
-                    ? 'text-blue-600 dark:text-amber-400 font-bold'
-                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
+                    ? 'text-amber-600 dark:text-amber-400 font-extrabold'
+                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
                 }`
               }
             >

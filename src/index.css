@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Habilitar variante dark controlada por clase .dark (compatible con modo Automático, Claro y Oscuro) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Ocultar barra de desplazamiento para Chrome, Safari y Opera */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
