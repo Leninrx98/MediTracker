@@ -16,7 +16,8 @@ import {
   Calendar,
   Lock,
   XCircle,
-  BarChart3
+  BarChart3,
+  Award
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
@@ -258,6 +259,16 @@ export default function Dashboard({ usuario }) {
   const nombreMostrar = usuario?.nombre || 'Usuario';
   const hoyISO = getHoyISO();
 
+  // Detectar tratamientos que ya completaron su período programado para notificar en Dashboard
+  const tratamientosCompletados = useMemo(() => {
+    return tratamientos
+      .map((t) => ({
+        tratamiento: t,
+        vigencia: obtenerProgresoVigencia(t, hoyISO)
+      }))
+      .filter((item) => item.vigencia.finalizado);
+  }, [tratamientos, hoyISO]);
+
   // Ficha Principal Unificada por Doctor (Solo tratamientos activos + cumplimiento de HOY)
   const fichasDoctores = useMemo(() => {
     const mapa = new Map();
@@ -282,7 +293,6 @@ export default function Dashboard({ usuario }) {
       return mapa.get(key);
     };
 
-    // Mapear items evaluados HOY por id de tratamiento
     const mapaEvaluacionHoy = new Map();
     evaluacionHoy.detallePorTratamiento.forEach((item) => {
       mapaEvaluacionHoy.set(item.tratamiento.id, item);
@@ -503,6 +513,42 @@ export default function Dashboard({ usuario }) {
         </div>
       </div>
 
+      {/* NOTIFICACIÓN DE TRATAMIENTO COMPLETADO EN DASHBOARD PRINCIPAL */}
+      {tratamientosCompletados.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-500/70 shadow-sm space-y-2">
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+            <Award size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider block">
+                ¡Tratamiento Completado!
+              </span>
+              <p className="text-xs font-bold">
+                Has culminado el período de{' '}
+                {tratamientosCompletados.map((c) => c.tratamiento.medicamento).join(', ')}.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {tratamientosCompletados.map(({ tratamiento: tc }) => (
+              <button
+                key={tc.id}
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/tratamientos?tab=dashboard&resumenFinal=${encodeURIComponent(tc.id)}`
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 transition"
+              >
+                <span>Ver Resumen Final ({tc.medicamento})</span>
+                <ArrowRight size={13} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {avisoTomaBloqueada && (
         <div className="px-3 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 border border-amber-400/50 flex items-center gap-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
           <Lock size={13} className="shrink-0 text-amber-500" />
@@ -561,7 +607,6 @@ export default function Dashboard({ usuario }) {
                   }`}
                 >
                   <div className="w-full">
-                    {/* Banda Superior Estilo Título de Propiedad Monopoly */}
                     <div
                       className={`px-4 py-3.5 text-center border-b-2 ${
                         doc.completadoHoy
@@ -577,7 +622,6 @@ export default function Dashboard({ usuario }) {
                       </h4>
                     </div>
 
-                    {/* Filas Limpias de Información (Estilo Tabla de Rentas Monopoly) */}
                     <div className="p-4 divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
                       <div className="pb-2.5 flex items-center justify-between gap-2">
                         <span className="text-stone-500 dark:text-stone-400 font-medium">
@@ -658,7 +702,6 @@ export default function Dashboard({ usuario }) {
                     </div>
                   </div>
 
-                  {/* Pie de Ficha Monopoly */}
                   <div className="w-full px-4 py-3 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 text-center">
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
                       {estaSeleccionado ? 'Ocultar tratamientos ▲' : 'Ver tratamientos de hoy ▼'}
@@ -709,7 +752,6 @@ export default function Dashboard({ usuario }) {
                   className="snap-start shrink-0 w-72 min-h-[340px] rounded-2xl border-2 border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    {/* Franja Superior Estilo Monopoly */}
                     <div
                       className={`px-4 py-3 border-b-2 flex items-center justify-between gap-2 ${
                         item.completadoHoy
@@ -736,7 +778,6 @@ export default function Dashboard({ usuario }) {
                       </button>
                     </div>
 
-                    {/* Cuerpo Limpio: SOLO LO DE HOY */}
                     <div className="p-4 space-y-3 text-xs">
                       <div className="flex items-center justify-between pb-2 border-b border-stone-200/80 dark:border-stone-800">
                         <span className="text-stone-500 dark:text-stone-400">Dosis / Pauta</span>
@@ -758,7 +799,6 @@ export default function Dashboard({ usuario }) {
                         </span>
                       </div>
 
-                      {/* Tomas Programadas para HOY */}
                       <div className="space-y-1.5">
                         <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 block">
                           Tomas de Hoy
@@ -815,7 +855,6 @@ export default function Dashboard({ usuario }) {
                         )}
                       </div>
 
-                      {/* Estadística Acumulada Opcional (Colapsada por defecto) */}
                       {statsAbierta && acumulada && (
                         <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700 space-y-1.5 text-[11px]">
                           <div className="flex items-center justify-between">
@@ -854,7 +893,6 @@ export default function Dashboard({ usuario }) {
                     </div>
                   </div>
 
-                  {/* Pie de Ficha: Botón Opcional de Estadística */}
                   <div className="px-4 py-2.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800">
                     <button
                       type="button"

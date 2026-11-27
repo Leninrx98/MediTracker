@@ -38,12 +38,34 @@ import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
 
 const DIAS_SEMANA_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 function obtenerDiaSemanaCorto(fechaISO) {
   if (!fechaISO) return '';
   const fecha = new Date(`${fechaISO}T12:00:00`);
   if (Number.isNaN(fecha.getTime())) return '';
   return DIAS_SEMANA_CORTOS[fecha.getDay()] || '';
+}
+
+function sumarDiasISO(fechaISO, diasASumar) {
+  if (!fechaISO) return '';
+  const fecha = new Date(`${fechaISO}T12:00:00`);
+  if (Number.isNaN(fecha.getTime())) return '';
+  fecha.setDate(fecha.getDate() + diasASumar);
+  const y = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, '0');
+  const d = String(fecha.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatearFechaConDia(fechaISO, fallbackCorta = '') {
+  if (!fechaISO) return fallbackCorta;
+  const fecha = new Date(`${fechaISO}T12:00:00`);
+  if (Number.isNaN(fecha.getTime())) return fallbackCorta;
+  const diaSem = DIAS_SEMANA_CORTOS[fecha.getDay()];
+  const diaNum = fecha.getDate();
+  const mes = MESES_CORTOS[fecha.getMonth()];
+  return `${diaSem} ${diaNum} ${mes}`;
 }
 
 function calcularEstadisticasCeldas(filas) {
@@ -78,32 +100,90 @@ function calcularEstadisticasCeldas(filas) {
   };
 }
 
-function agruparFilasPorSemanas(filas) {
+/**
+ * Construye bloques exactos de 7 días desde el inicio del tratamiento:
+ * - Semanas pasadas (< semana activa): marcadas como COMPLETADAS (se ubican a la izquierda).
+ * - Semana activa actual: completa sus 7 días (rellenando los días futuros de esa semana en gris).
+ * - Extrae el resumen de notas de contexto de cada semana.
+ */
+function construirSemanasTratamiento(matriz) {
+  const { filas, horas, vigencia } = matriz;
   if (!filas || filas.length === 0) return [];
-  const mapa = new Map();
 
-  filas.forEach((fila) => {
-    const semanaNum = Math.floor((fila.diaNumero - 1) / 7) + 1;
-    if (!mapa.has(semanaNum)) {
-      mapa.set(semanaNum, {
-        semanaNumero: semanaNum,
-        dias: []
-      });
+  const maxDiaRegistrado = filas[filas.length - 1].diaNumero || 1;
+  const semanaActivaNum = Math.floor((maxDiaRegistrado - 1) / 7) + 1;
+  const mapaFilasPorDia = new Map(filas.map((f) => [f.diaNumero, f]));
+  const inicioBaseISO = vigencia?.inicioISO || filas[0].fechaISO;
+
+  const semanas = [];
+
+  for (let w = 1; w <= semanaActivaNum; w += 1) {
+    const diaInicio = (w - 1) * 7 + 1;
+    const diaFinTeorico = w * 7;
+    const diaFin = vigencia?.diasTotales
+      ? Math.min(diaFinTeorico, vigencia.diasTotales)
+      : diaFinTeorico;
+
+    const diasSemana = [];
+    const notasContextoSemana = [];
+
+    for (let d = diaInicio; d <= diaFin; d += 1) {
+      const existente = mapaFilasPorDia.get(d);
+      if (existente) {
+        diasSemana.push({
+          ...existente,
+          etiquetaDiaFecha: formatearFechaConDia(existente.fechaISO, existente.fechaCorta),
+          esFuturoGris: false
+        });
+
+        existente.celdas.forEach((c) => {
+          if (c.estado === 'amarillo' && c.notaContexto?.trim()) {
+            notasContextoSemana.push({
+              dia: d,
+              fechaLabel: formatearFechaConDia(existente.fechaISO, existente.fechaCorta),
+              hora: c.hora,
+              texto: c.notaContexto.trim()
+            });
+          }
+        });
+      } else {
+        // Días restantes de la semana activa (ej. Día 9 al Día 14) en estado gris pendiente
+        const fechaFutISO = sumarDiasISO(inicioBaseISO, d - 1);
+        diasSemana.push({
+          diaNumero: d,
+          fechaISO: fechaFutISO,
+          fechaCorta: formatearFechaConDia(fechaFutISO, `Día ${d}`),
+          etiquetaDiaFecha: formatearFechaConDia(fechaFutISO, `Día ${d}`),
+          esHoy: false,
+          esFuturoGris: true,
+          celdas: (horas || []).map((h) => ({
+            hora: h,
+            estado: 'pendiente',
+            etiqueta: '—',
+            notaContexto: ''
+          }))
+        });
+      }
     }
-    mapa.get(semanaNum).dias.push(fila);
-  });
 
-  return Array.from(mapa.values()).map((sem) => {
-    const stats = calcularEstadisticasCeldas(sem.dias);
-    const primerDia = sem.dias[0];
-    const ultimoDia = sem.dias[sem.dias.length - 1];
-    return {
-      ...sem,
+    const primerDia = diasSemana[0];
+    const ultimoDia = diasSemana[diasSemana.length - 1];
+    const stats = calcularEstadisticasCeldas(diasSemana);
+    const esCompletada = w < semanaActivaNum || Boolean(vigencia?.finalizado);
+
+    semanas.push({
+      semanaNumero: w,
+      esCompletada,
+      esActiva: w === semanaActivaNum && !vigencia?.finalizado,
+      dias: diasSemana,
       stats,
-      rangoDias: `D${primerDia.diaNumero}–D${ultimoDia.diaNumero}`,
-      rangoFechas: `${primerDia.fechaCorta} al ${ultimoDia.fechaCorta}`
-    };
-  });
+      notasContexto: notasContextoSemana,
+      rangoDias: `Día ${primerDia.diaNumero} – Día ${ultimoDia.diaNumero}`,
+      rangoFechas: `Desde ${primerDia.etiquetaDiaFecha} hasta ${ultimoDia.etiquetaDiaFecha}`
+    });
+  }
+
+  return semanas;
 }
 
 function GraficoCumplimientoFicha({
@@ -213,7 +293,7 @@ function GraficoCumplimientoFicha({
 
           <div className="space-y-0.5">
             <div className="flex justify-between text-[9px] font-bold">
-              <span className="text-amber-600 dark:text-amber-400">Fuera de hora</span>
+              <span className="text-amber-600 dark:text-amber-400">Retraso</span>
               <span className="text-stone-600 dark:text-stone-300">
                 {stats.pctAmarillo}% ({stats.amarillas})
               </span>
@@ -305,6 +385,7 @@ export default function Tratamientos() {
     setResumenFinalItem(null);
     const next = new URLSearchParams(searchParams);
     next.set('tab', nuevoSub);
+    next.delete('resumenFinal');
     setSearchParams(next, { replace: true });
   };
 
@@ -355,7 +436,9 @@ export default function Tratamientos() {
     return tratamientosFiltrados.map((t, index) => {
       const matriz = AdherenciaService.generarMatrizTratamiento(t);
       const stats = calcularEstadisticasCeldas(matriz.filas);
-      const semanas = agruparFilasPorSemanas(matriz.filas);
+      const semanas = construirSemanasTratamiento(matriz);
+      const totalNotasContexto = semanas.reduce((acc, s) => acc + s.notasContexto.length, 0);
+
       return {
         numero: index + 1,
         tratamiento: t,
@@ -363,10 +446,27 @@ export default function Tratamientos() {
         horas: matriz.horas,
         filas: matriz.filas,
         stats,
-        semanas
+        semanas,
+        totalNotasContexto
       };
     });
   }, [tratamientosFiltrados, tickMatrices]);
+
+  // Abrir Resumen Final directamente si viene desde la notificación del Dashboard principal
+  useEffect(() => {
+    const idFinalParam = searchParams.get('resumenFinal');
+    if (idFinalParam && fichasResumenDashboard.length > 0) {
+      const encontrada = fichasResumenDashboard.find((f) => f.tratamiento.id === idFinalParam);
+      if (encontrada) {
+        setResumenFinalItem({
+          tratamiento: encontrada.tratamiento,
+          vigencia: encontrada.vigencia,
+          stats: encontrada.stats,
+          totalSemanas: encontrada.semanas.length
+        });
+      }
+    }
+  }, [searchParams, fichasResumenDashboard]);
 
   const fichaSeleccionada = useMemo(
     () =>
@@ -388,7 +488,9 @@ export default function Tratamientos() {
         tipo: 'INICIO',
         titulo: `Inicio: ${t.medicamento}`,
         detalle: `${t.dosis || 'Dosis indicada'} • ${
-          vig.diasTotales ? `Duración: ${vig.diasTotales} días (hasta ${vig.finISO})` : 'Tratamiento continuo'
+          vig.diasTotales
+            ? `Duración: ${vig.diasTotales} días (hasta ${vig.finISO})`
+            : 'Tratamiento continuo'
         }`,
         medico: t.medico,
         especialidad: t.especialidad
@@ -401,7 +503,9 @@ export default function Tratamientos() {
           fechaOrden: `${vig.finISO}T23:59:00`,
           fechaEtiqueta: `${diaSemFin ? `${diaSemFin} ` : ''}${vig.finISO}`,
           tipo: vig.finalizado ? 'COMPLETADO' : 'META',
-          titulo: vig.finalizado ? `Finalizado: ${t.medicamento}` : `Cierre programado: ${t.medicamento}`,
+          titulo: vig.finalizado
+            ? `Finalizado: ${t.medicamento}`
+            : `Cierre programado: ${t.medicamento}`,
           detalle: `Día ${vig.diaActual} de ${vig.diasTotales} (${vig.porcentajeTiempo}% del calendario)`,
           medico: t.medico,
           especialidad: t.especialidad
@@ -439,7 +543,8 @@ export default function Tratamientos() {
             })
           : '',
         tipo: 'OBSERVACION',
-        titulo: nota.titulo || (nota.medicamento ? `Nota: ${nota.medicamento}` : 'Observación clínica'),
+        titulo:
+          nota.titulo || (nota.medicamento ? `Nota: ${nota.medicamento}` : 'Observación clínica'),
         detalle: nota.descripcion || nota.texto || '',
         medico: nota.medico,
         especialidad: nota.especialidad
@@ -498,7 +603,7 @@ export default function Tratamientos() {
   const handleCompletarTratamiento = (tratamiento) => {
     const matriz = AdherenciaService.generarMatrizTratamiento(tratamiento);
     const statsFinal = calcularEstadisticasCeldas(matriz.filas);
-    const semanasFinal = agruparFilasPorSemanas(matriz.filas);
+    const semanasFinal = construirSemanasTratamiento(matriz);
 
     StorageService.archivarTratamiento(tratamiento.id, 'Completado');
     setAlertaAlarma(`"${tratamiento.medicamento}" finalizado. Mostrando Resumen Final.`);
@@ -648,13 +753,14 @@ export default function Tratamientos() {
   const getEstiloCeldaExcel = (estado) => {
     switch (estado) {
       case 'verde':
-        return 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300';
+        return 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300';
       case 'amarillo':
-        return 'bg-amber-500/15 border-amber-400/55 text-amber-300 cursor-pointer hover:bg-amber-500/30 active:scale-95';
+        return 'bg-amber-400/25 border-amber-500/60 text-amber-800 dark:text-amber-300 cursor-pointer hover:bg-amber-400/40 active:scale-95';
       case 'rojo':
-        return 'bg-red-500/15 border-red-500/45 text-red-300';
+        return 'bg-red-500/20 border-red-500/50 text-red-700 dark:text-red-300';
       default:
-        return 'bg-stone-800/80 border-stone-700 text-stone-400';
+        // Días futuros grises dentro de la semana activa (ej. Día 9..14)
+        return 'bg-stone-200/70 dark:bg-stone-800/70 border-stone-300/70 dark:border-stone-700 text-stone-400 dark:text-stone-500';
     }
   };
 
@@ -763,7 +869,7 @@ export default function Tratamientos() {
       )}
 
       {/* =====================================================================
-          SUBMÓDULO 1: FICHAS RESUMEN -> SEMANAS -> RESUMEN FINAL (ESTILO MONOPOLY)
+          SUBMÓDULO 1: FICHAS RESUMEN -> SEMANAS (COMPLETADAS IZQ + ACTIVA) -> TOTAL ABAJO
       ====================================================================== */}
       {submodulo === 'dashboard' && (
         <div className="space-y-4">
@@ -811,7 +917,12 @@ export default function Tratamientos() {
 
                 <button
                   type="button"
-                  onClick={() => setResumenFinalItem(null)}
+                  onClick={() => {
+                    setResumenFinalItem(null);
+                    const next = new URLSearchParams(searchParams);
+                    next.delete('resumenFinal');
+                    setSearchParams(next, { replace: true });
+                  }}
                   className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black uppercase tracking-wide flex items-center justify-center gap-2 transition"
                 >
                   <ArrowLeft size={15} />
@@ -827,7 +938,7 @@ export default function Tratamientos() {
             </div>
           ) : (
             <>
-              {/* CARRUSEL DE FICHAS RESUMEN VERTICALES ESTILO MONOPOLY */}
+              {/* NIVEL 1: CARRUSEL DE FICHAS RESUMEN VERTICALES ESTILO MONOPOLY */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between px-0.5">
                   <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400">
@@ -852,24 +963,29 @@ export default function Tratamientos() {
                           );
                           setSemanaDetalleAbierta(null);
                         }}
-                        className={`snap-start shrink-0 w-72 min-h-[380px] rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
+                        className={`snap-start shrink-0 w-72 min-h-[370px] rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
                           estaSeleccionada
                             ? 'border-amber-500 shadow-xl ring-2 ring-amber-400/35'
                             : 'border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/60'
                         }`}
                       >
                         <div>
-                          {/* Banda Superior Estilo Monopoly */}
-                          <div className="bg-amber-500 border-b-2 border-amber-600 text-stone-950 px-4 py-3 text-center">
+                          <div
+                            className={`px-4 py-3 text-center border-b-2 ${
+                              vigencia.finalizado
+                                ? 'bg-emerald-600 border-emerald-700 text-white'
+                                : 'bg-amber-500 border-amber-600 text-stone-950'
+                            }`}
+                          >
                             <span className="text-[10px] font-black uppercase tracking-widest block opacity-85">
-                              TRATAMIENTO Nº {numero} • FICHA RESUMEN
+                              TRATAMIENTO Nº {numero} •{' '}
+                              {vigencia.finalizado ? 'COMPLETADO' : 'FICHA RESUMEN'}
                             </span>
                             <h3 className="text-lg font-black leading-tight truncate mt-0.5">
                               {t.medicamento}
                             </h3>
                           </div>
 
-                          {/* Filas Limpias Estilo Tabla de Rentas Monopoly */}
                           <div className="p-4 space-y-3">
                             <div className="divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
                               <div className="pb-2 flex items-center justify-between gap-2">
@@ -894,7 +1010,7 @@ export default function Tratamientos() {
                               </div>
 
                               <div className="pt-2 flex items-center justify-between gap-2">
-                                <span className="text-stone-500 dark:text-stone-400">Vigencia</span>
+                                <span className="text-stone-500 dark:text-stone-400">Progreso</span>
                                 <span className="font-extrabold text-amber-600 dark:text-amber-400">
                                   {vigencia.diasTotales
                                     ? `Día ${vigencia.diaActual} de ${vigencia.diasTotales}`
@@ -910,7 +1026,6 @@ export default function Tratamientos() {
                           </div>
                         </div>
 
-                        {/* Pie de Ficha */}
                         <div className="px-4 py-3 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between text-[11px] font-black uppercase tracking-wider">
                           <span className="text-amber-600 dark:text-amber-400">
                             {estaSeleccionada ? 'Ocultar semanas ▲' : 'Desplegar semanas ▼'}
@@ -940,13 +1055,13 @@ export default function Tratamientos() {
                 </div>
               </div>
 
-              {/* DESPLIEGUE HORIZONTAL DE SEMANAS (TARJETAS VERTICALES ESTILO MONOPOLY) */}
+              {/* NIVEL 2: SEMANAS (COMPLETADAS A LA IZQUIERDA + ACTIVA) + RESUMEN TOTAL ABAJO */}
               {fichaSeleccionada && (
-                <div className="space-y-3 pt-1">
+                <div className="space-y-4 pt-1">
                   <div className="flex items-center justify-between px-1">
                     <div>
                       <span className="text-[10px] font-black uppercase tracking-widest text-amber-500 block">
-                        REGISTRO SEMANAL • TRATAMIENTO Nº {fichaSeleccionada.numero}
+                        BLOQUES DE 7 DÍAS DESDE INICIO • TRATAMIENTO Nº {fichaSeleccionada.numero}
                       </span>
                       <h4 className="text-sm font-extrabold text-stone-800 dark:text-stone-100">
                         {fichaSeleccionada.tratamiento.medicamento} (
@@ -967,7 +1082,8 @@ export default function Tratamientos() {
                     </button>
                   </div>
 
-                  <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar md:justify-center">
+                  {/* Carrusel Horizontal: Semanas Completadas a la izquierda -> Semana Activa a la derecha */}
+                  <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
                     {fichaSeleccionada.semanas.map((sem) => {
                       const claveSem = `${fichaSeleccionada.tratamiento.id}_sem_${sem.semanaNumero}`;
                       const detalleAbierto = semanaDetalleAbierta === claveSem;
@@ -980,16 +1096,31 @@ export default function Tratamientos() {
                               prev === claveSem ? null : claveSem
                             )
                           }
-                          className={`snap-center shrink-0 w-64 min-h-[330px] rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
+                          className={`snap-start shrink-0 w-72 min-h-[360px] rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
                             detalleAbierto
                               ? 'border-amber-500 ring-2 ring-amber-400/35 shadow-xl'
-                              : 'border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/60'
+                              : sem.esActiva
+                                ? 'border-amber-500/70 shadow-lg'
+                                : 'border-stone-300 dark:border-stone-700/90 shadow-md opacity-95'
                           }`}
                         >
                           <div>
-                            <div className="bg-stone-800 border-b-2 border-stone-700 text-amber-400 px-4 py-3 text-center">
-                              <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 block">
-                                {sem.rangoDias}
+                            {/* Cabecera Estilo Monopoly: Verde/Ámbar para Completada vs Oscuro/Ámbar para Activa */}
+                            <div
+                              className={`px-4 py-3 text-center border-b-2 ${
+                                sem.esCompletada
+                                  ? 'bg-amber-400 border-amber-500 text-stone-950'
+                                  : 'bg-stone-800 border-stone-700 text-amber-400'
+                              }`}
+                            >
+                              <span
+                                className={`text-[9px] font-black uppercase tracking-widest block ${
+                                  sem.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
+                                }`}
+                              >
+                                {sem.esCompletada
+                                  ? `COMPLETADA • ${sem.rangoDias}`
+                                  : `ACTIVA EN CURSO • ${sem.rangoDias}`}
                               </span>
                               <h5 className="text-base font-black tracking-wide mt-0.5">
                                 SEMANA Nº {sem.semanaNumero}
@@ -997,34 +1128,49 @@ export default function Tratamientos() {
                             </div>
 
                             <div className="p-4 space-y-3 text-xs">
-                              <div className="divide-y divide-stone-200/80 dark:divide-stone-800">
-                                <div className="pb-2 flex justify-between">
-                                  <span className="text-stone-500 dark:text-stone-400">Período</span>
-                                  <span className="font-bold text-stone-800 dark:text-stone-100">
-                                    {sem.rangoFechas}
-                                  </span>
-                                </div>
-                                <div className="pt-2 flex justify-between">
-                                  <span className="text-stone-500 dark:text-stone-400">
-                                    Tomas evaluadas
-                                  </span>
-                                  <span className="font-bold text-stone-800 dark:text-stone-100">
-                                    {sem.stats.evaluadas}
-                                  </span>
-                                </div>
+                              <div className="p-2 rounded-xl bg-stone-50 dark:bg-stone-950/70 border border-stone-200/80 dark:border-stone-800 text-center">
+                                <span className="text-[11px] font-bold text-stone-700 dark:text-stone-200">
+                                  {sem.rangoFechas}
+                                </span>
                               </div>
 
                               <GraficoCumplimientoFicha
                                 stats={sem.stats}
-                                titulo="Balance Semanal"
+                                titulo="Cumplimiento de la Semana"
                                 compacto
                               />
+
+                              {/* Resumen Encapsulado de Notas de Contexto (Sección Amarilla del Excel) */}
+                              <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/60 dark:border-amber-700/50 space-y-1">
+                                <span className="text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+                                  Resumen Notas de Contexto ({sem.notasContexto.length})
+                                </span>
+                                {sem.notasContexto.length === 0 ? (
+                                  <p className="text-[10px] text-stone-500 dark:text-stone-400 italic">
+                                    Sin novedades registradas en esta semana.
+                                  </p>
+                                ) : (
+                                  <ul className="space-y-1 max-h-20 overflow-y-auto no-scrollbar">
+                                    {sem.notasContexto.map((nc, idx) => (
+                                      <li
+                                        key={idx}
+                                        className="text-[10px] text-stone-700 dark:text-stone-200 leading-snug"
+                                      >
+                                        <strong className="text-amber-700 dark:text-amber-400">
+                                          {nc.fechaLabel} ({nc.hora}):
+                                        </strong>{' '}
+                                        {nc.texto}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
                             </div>
                           </div>
 
                           <div className="px-4 py-2.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 text-center">
                             <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                              {detalleAbierto ? 'Ocultar desglose ▲' : 'Ver desglose de días ▼'}
+                              {detalleAbierto ? 'Ocultar cuadrícula ▲' : 'Ver días de esta semana ▼'}
                             </span>
                           </div>
                         </div>
@@ -1032,7 +1178,7 @@ export default function Tratamientos() {
                     })}
                   </div>
 
-                  {/* FICHA DE DESGLOSE DE LA SEMANA SELECCIONADA */}
+                  {/* TABLA TRANSPUESTA DE LA SEMANA SELECCIONADA (HORAS VERTICALES / DÍAS HORIZONTALES) */}
                   {semanaDetalleAbierta &&
                     (() => {
                       const semActiva = fichaSeleccionada.semanas.find(
@@ -1044,11 +1190,11 @@ export default function Tratamientos() {
 
                       return (
                         <div className="rounded-2xl border-2 border-amber-500/70 bg-white dark:bg-stone-900 overflow-hidden shadow-xl">
-                          <div className="px-4 py-2.5 bg-amber-500 text-stone-950 flex items-center justify-between text-xs font-black">
+                          <div className="px-4 py-2.5 bg-amber-500 text-stone-950 flex items-center justify-between gap-2 text-xs font-black">
                             <span>
-                              DESGLOSE SEMANA Nº {semActiva.semanaNumero} ({semActiva.rangoFechas})
+                              SEMANA Nº {semActiva.semanaNumero} ({semActiva.rangoFechas})
                             </span>
-                            <span className="text-[10px] font-bold">
+                            <span className="text-[10px] font-bold shrink-0">
                               Toca celda amarilla para nota
                             </span>
                           </div>
@@ -1057,69 +1203,139 @@ export default function Tratamientos() {
                             <table className="w-full text-left border-collapse text-xs">
                               <thead>
                                 <tr className="bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 text-[9px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
-                                  <th className="py-1.5 px-2.5 sticky left-0 bg-stone-100 dark:bg-stone-950 z-20">
-                                    Día / Fecha
+                                  {/* Columna fija izquierda: Horas verticales */}
+                                  <th className="py-2 px-2.5 sticky left-0 bg-stone-100 dark:bg-stone-950 z-20 border-r border-stone-200 dark:border-stone-800 whitespace-nowrap">
+                                    Hora / Toma
                                   </th>
-                                  {fichaSeleccionada.horas.map((h) => (
+                                  {/* Encabezados horizontales: Día 1 a Día 7 de esa semana */}
+                                  {semActiva.dias.map((dia) => (
                                     <th
-                                      key={h}
-                                      className="py-1.5 px-1.5 text-center whitespace-nowrap"
+                                      key={dia.diaNumero}
+                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[82px] ${
+                                        dia.esHoy
+                                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                          : ''
+                                      }`}
                                     >
-                                      {h}
+                                      <span className="block font-black">
+                                        Día {dia.diaNumero} {dia.esHoy ? '(Hoy)' : ''}
+                                      </span>
+                                      <span className="block text-[9px] font-semibold opacity-85">
+                                        {dia.etiquetaDiaFecha}
+                                      </span>
                                     </th>
                                   ))}
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-stone-200 dark:divide-stone-800">
-                                {[...semActiva.dias].reverse().map((fila) => {
-                                  const diaSem = obtenerDiaSemanaCorto(fila.fechaISO);
-                                  return (
-                                    <tr key={fila.fechaISO}>
-                                      <td className="py-1.5 px-2.5 font-bold text-stone-800 dark:text-stone-200 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-900 z-10 border-r border-stone-200 dark:border-stone-800 leading-tight">
-                                        <span className="text-[9px] font-extrabold text-amber-600 dark:text-amber-400 block">
-                                          D{fila.diaNumero} • {diaSem} {fila.esHoy ? '(Hoy)' : ''}
-                                        </span>
-                                        <span className="text-[10px]">{fila.fechaCorta}</span>
-                                      </td>
 
-                                      {fila.celdas.map((celda) => (
-                                        <td key={celda.hora} className="py-1 px-1 text-center">
+                              <tbody className="divide-y divide-stone-200 dark:divide-stone-800">
+                                {fichaSeleccionada.horas.map((hora, horaIdx) => (
+                                  <tr key={hora}>
+                                    {/* Celda fija izquierda con la hora vertical */}
+                                    <td className="py-2 px-2.5 font-extrabold text-stone-800 dark:text-stone-100 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-900 z-10 border-r border-stone-200 dark:border-stone-800 leading-tight">
+                                      <span className="text-[9px] text-amber-600 dark:text-amber-400 block uppercase">
+                                        Toma #{horaIdx + 1}
+                                      </span>
+                                      <span className="text-xs">{hora}</span>
+                                    </td>
+
+                                    {/* Celdas horizontales por cada día de la semana */}
+                                    {semActiva.dias.map((dia) => {
+                                      const celda = dia.celdas[horaIdx] || {
+                                        hora,
+                                        estado: 'pendiente',
+                                        etiqueta: '—'
+                                      };
+                                      const esAmarilla = celda.estado === 'amarillo';
+
+                                      return (
+                                        <td
+                                          key={`${dia.diaNumero}_${hora}`}
+                                          className="py-1.5 px-1.5 text-center"
+                                        >
                                           <button
                                             type="button"
-                                            disabled={celda.estado !== 'amarillo'}
+                                            disabled={!esAmarilla}
                                             onClick={() => {
-                                              if (celda.estado === 'amarillo') {
+                                              if (esAmarilla) {
                                                 setContextoEditando({
                                                   tratamientoId: fichaSeleccionada.tratamiento.id,
                                                   medicamento:
                                                     fichaSeleccionada.tratamiento.medicamento,
                                                   medico: fichaSeleccionada.tratamiento.medico,
-                                                  fechaISO: fila.fechaISO,
+                                                  fechaISO: dia.fechaISO,
                                                   hora: celda.hora,
                                                   texto: celda.notaContexto || ''
                                                 });
                                               }
                                             }}
-                                            className={`w-full min-w-[60px] px-1.5 py-1 rounded-md border text-[9px] leading-tight font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
+                                            className={`w-full px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
                                               celda.estado
                                             )}`}
                                           >
                                             <span>{celda.etiqueta}</span>
-                                            {celda.estado === 'amarillo' && (
-                                              <MessageSquarePlus size={9} className="shrink-0" />
+                                            {esAmarilla && (
+                                              <MessageSquarePlus size={10} className="shrink-0" />
                                             )}
                                           </button>
                                         </td>
-                                      ))}
-                                    </tr>
-                                  );
-                                })}
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
                               </tbody>
                             </table>
                           </div>
                         </div>
                       );
                     })()}
+
+                  {/* RESUMEN CUMPLIMIENTO TOTAL DEL TRATAMIENTO (VISIBLE EN LA PARTE INFERIOR) */}
+                  <div className="bg-white dark:bg-stone-900 rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md overflow-hidden">
+                    <div className="px-4 py-2.5 bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700 flex items-center justify-between">
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 block">
+                          BALANCE CONSOLIDADO
+                        </span>
+                        <h5 className="text-xs font-extrabold text-stone-800 dark:text-stone-100">
+                          Resumen Cumplimiento Tratamiento en Total
+                        </h5>
+                      </div>
+                      <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400">
+                        {fichaSeleccionada.totalNotasContexto} nota(s)
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 space-y-3">
+                      <GraficoCumplimientoFicha
+                        stats={fichaSeleccionada.stats}
+                        titulo="Porcentaje Total Acumulado"
+                      />
+
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+                        <span>
+                          Inicio: <strong className="text-stone-700 dark:text-stone-200">{fichaSeleccionada.vigencia.inicioISO}</strong>
+                          {fichaSeleccionada.vigencia.finISO
+                            ? ` • Fin: ${fichaSeleccionada.vigencia.finISO}`
+                            : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResumenFinalItem({
+                              tratamiento: fichaSeleccionada.tratamiento,
+                              vigencia: fichaSeleccionada.vigencia,
+                              stats: fichaSeleccionada.stats,
+                              totalSemanas: fichaSeleccionada.semanas.length
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-stone-950 text-[10px] font-extrabold transition"
+                        >
+                          Ficha Final
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </>
