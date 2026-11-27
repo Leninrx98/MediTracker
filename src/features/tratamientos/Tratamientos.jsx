@@ -25,7 +25,9 @@ import {
   MessageSquarePlus,
   CalendarRange,
   ArrowLeft,
-  Award
+  Award,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService } from '../../core/currency/currencyService';
@@ -171,7 +173,7 @@ function construirSemanasTratamiento(matriz) {
       stats,
       notasContexto: notasContextoSemana,
       rangoDias: `Día ${primerDia.diaNumero} – Día ${ultimoDia.diaNumero}`,
-      rangoFechas: `Desde ${primerDia.etiquetaDiaFecha} hasta ${ultimoDia.etiquetaDiaFecha}`
+      rangoFechas: `${primerDia.etiquetaDiaFecha} al ${ultimoDia.etiquetaDiaFecha}`
     });
   }
 
@@ -329,12 +331,10 @@ export default function Tratamientos() {
   const [submodulo, setSubmodulo] = useState(() => searchParams.get('tab') || 'dashboard');
   const [filtroMedico, setFiltroMedico] = useState(() => searchParams.get('medico') || 'TODOS');
 
-  // Ficha enfocada en Registro (null = vista general; id = ficha centrada con despliegue hacia abajo)
   const [tratamientoDashboardActivoId, setTratamientoDashboardActivoId] = useState(null);
   const [semanaDetalleAbierta, setSemanaDetalleAbierta] = useState(null);
   const [resumenFinalItem, setResumenFinalItem] = useState(null);
 
-  // Acordeón único en submódulo Fichas (solo un doctor abierto a la vez)
   const [grupoActivoKey, setGrupoActivoKey] = useState(null);
 
   const [alertaAlarma, setAlertaAlarma] = useState(null);
@@ -370,7 +370,6 @@ export default function Tratamientos() {
     cargarDatos();
   }, []);
 
-  // Auto-contracción total cada vez que el usuario entra o regresa al módulo Tratamientos
   useEffect(() => {
     setTratamientoDashboardActivoId(null);
     setSemanaDetalleAbierta(null);
@@ -386,7 +385,6 @@ export default function Tratamientos() {
     if (medParam) setFiltroMedico(medParam);
   }, [searchParams]);
 
-  // Al cambiar de submódulo (Registro / Línea / Fichas / Archivo), contraer todo lo abierto
   const cambiarSubmodulo = (nuevoSub) => {
     setSubmodulo(nuevoSub);
     setTratamientoDashboardActivoId(null);
@@ -402,7 +400,6 @@ export default function Tratamientos() {
     setSearchParams(next, { replace: true });
   };
 
-  // Al cambiar de doctor en el filtro, contraer la ficha o acordeón del doctor anterior
   const cambiarFiltroMedico = (medKey) => {
     setFiltroMedico(medKey);
     setTratamientoDashboardActivoId(null);
@@ -491,6 +488,17 @@ export default function Tratamientos() {
       null,
     [fichasResumenDashboard, tratamientoDashboardActivoId]
   );
+
+  // Semana seleccionada para ampliación (si el tratamiento solo tiene 1 semana, ampliarla directamente)
+  const semanaAmpliada = useMemo(() => {
+    if (!fichaSeleccionada) return null;
+    if (fichaSeleccionada.semanas.length === 1) return fichaSeleccionada.semanas[0];
+    return (
+      fichaSeleccionada.semanas.find(
+        (s) => `${fichaSeleccionada.tratamiento.id}_sem_${s.semanaNumero}` === semanaDetalleAbierta
+      ) || null
+    );
+  }, [fichaSeleccionada, semanaDetalleAbierta]);
 
   const eventosTimeline = useMemo(() => {
     const eventos = [];
@@ -665,7 +673,6 @@ export default function Tratamientos() {
     }
   };
 
-  // Solo un grupo de doctor abierto a la vez; al abrir otro, el anterior se contrae
   const toggleGrupo = (grupoKey) => {
     setStockEditandoId(null);
     setNotasAbiertasId(null);
@@ -785,7 +792,6 @@ export default function Tratamientos() {
 
   return (
     <div className="space-y-4">
-      {/* Cabecera y navegación general (ocultas durante modo enfoque aislado para cero ruido visual) */}
       {!enModoEnfoqueRegistro && (
         <>
           <div className="flex justify-between items-center">
@@ -893,7 +899,7 @@ export default function Tratamientos() {
       )}
 
       {/* =====================================================================
-          SUBMÓDULO 1: REGISTRO (VISTA INICIAL -> FICHA CENTRADA -> SEMANAS EMERGENTES)
+          SUBMÓDULO 1: REGISTRO (MAPA CONCEPTUAL AJUSTADO A PANTALLA + AMPLIACIÓN)
       ====================================================================== */}
       {submodulo === 'dashboard' && (
         <div className="space-y-4">
@@ -1071,8 +1077,8 @@ export default function Tratamientos() {
               </div>
             </div>
           ) : (
-            /* MODO ENFOQUE AISLADO: FICHA CENTRADA + SEMANAS EMERGIENDO HACIA ABAJO */
-            <div className="space-y-4">
+            /* MODO ENFOQUE AISLADO: FICHA CENTRADA + SEMANAS AJUSTADAS A PANTALLA */
+            <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -1098,254 +1104,315 @@ export default function Tratamientos() {
                     setTratamientoDashboardActivoId(null);
                     setSemanaDetalleAbierta(null);
                   }}
-                  className="animate-enfocar-carta w-72 rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-xl cursor-pointer overflow-hidden bg-white dark:bg-stone-900"
+                  className="animate-enfocar-carta w-full max-w-[270px] rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg cursor-pointer overflow-hidden bg-white dark:bg-stone-900"
                 >
                   <div
-                    className={`px-4 py-3 text-center border-b-2 ${
+                    className={`px-3.5 py-2.5 text-center border-b-2 ${
                       fichaSeleccionada.vigencia.finalizado
                         ? 'bg-emerald-600 border-emerald-700 text-white'
                         : 'bg-amber-500 border-amber-600 text-stone-950'
                     }`}
                   >
-                    <span className="text-[10px] font-black uppercase tracking-widest block opacity-85">
-                      TRATAMIENTO Nº {fichaSeleccionada.numero} • {fichaSeleccionada.tratamiento.medico || 'General'}
+                    <span className="text-[9px] font-black uppercase tracking-widest block opacity-85">
+                      TRATAMIENTO Nº {fichaSeleccionada.numero} •{' '}
+                      {fichaSeleccionada.tratamiento.medico || 'General'}
                     </span>
-                    <h3 className="text-lg font-black leading-tight truncate mt-0.5">
+                    <h3 className="text-base font-black leading-tight truncate mt-0.5">
                       {fichaSeleccionada.tratamiento.medicamento}
                     </h3>
                   </div>
 
-                  <div className="px-4 py-3 divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
-                    <div className="pb-2 flex justify-between">
-                      <span className="text-stone-500 dark:text-stone-400">Dosis / Pauta</span>
-                      <span className="font-bold text-stone-800 dark:text-stone-100">
-                        {fichaSeleccionada.tratamiento.dosis || 'Indicada'} •{' '}
-                        {fichaSeleccionada.horas.length > 0
-                          ? `${fichaSeleccionada.horas.length}/día`
-                          : 'Pauta'}
-                      </span>
-                    </div>
-                    <div className="pt-2 flex justify-between">
-                      <span className="text-stone-500 dark:text-stone-400">Progreso</span>
-                      <span className="font-extrabold text-amber-600 dark:text-amber-400">
-                        {fichaSeleccionada.vigencia.diasTotales
-                          ? `Día ${fichaSeleccionada.vigencia.diaActual} de ${fichaSeleccionada.vigencia.diasTotales}`
-                          : `Día ${fichaSeleccionada.vigencia.diaActual}`}
-                      </span>
-                    </div>
+                  <div className="px-3.5 py-2 flex items-center justify-between text-[11px]">
+                    <span className="text-stone-500 dark:text-stone-400">Progreso:</span>
+                    <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                      {fichaSeleccionada.vigencia.diasTotales
+                        ? `Día ${fichaSeleccionada.vigencia.diaActual} de ${fichaSeleccionada.vigencia.diasTotales}`
+                        : `Día ${fichaSeleccionada.vigencia.diaActual}`}
+                    </span>
                   </div>
                 </div>
 
-                {/* Conector visual hacia las semanas */}
-                <div className="w-0.5 h-5 bg-amber-500/70" />
-                <div className="w-36 h-0.5 bg-amber-500/50 rounded-full" />
+                {/* Conector de mapa conceptual */}
+                <div className="w-0.5 h-3.5 bg-amber-500/75" />
+                <div className="w-40 h-0.5 bg-amber-500/55 rounded-full" />
               </div>
 
-              {/* Semanas emergiendo hacia abajo (Completadas a la izquierda + Activa) */}
-              <div
-                key={fichaSeleccionada.tratamiento.id}
-                className="animate-emerger-carta flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar justify-start sm:justify-center"
-              >
-                {fichaSeleccionada.semanas.map((sem) => {
-                  const claveSem = `${fichaSeleccionada.tratamiento.id}_sem_${sem.semanaNumero}`;
-                  const detalleAbierto = semanaDetalleAbierta === claveSem;
+              {/* Nodos Hijos Semanales: Cuadrícula compacta 100% ajustada a pantalla cuando no hay semana ampliada */}
+              {!semanaAmpliada ? (
+                <div
+                  key={`${fichaSeleccionada.tratamiento.id}_semanas_grid`}
+                  className={`animate-emerger-carta grid gap-2.5 ${
+                    fichaSeleccionada.semanas.length > 1
+                      ? 'grid-cols-2'
+                      : 'grid-cols-1 max-w-xs mx-auto'
+                  }`}
+                >
+                  {fichaSeleccionada.semanas.map((sem) => {
+                    const claveSem = `${fichaSeleccionada.tratamiento.id}_sem_${sem.semanaNumero}`;
 
-                  return (
+                    return (
+                      <button
+                        key={claveSem}
+                        type="button"
+                        onClick={() => setSemanaDetalleAbierta(claveSem)}
+                        className={`w-full min-w-0 min-h-[215px] rounded-2xl border-2 text-left transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
+                          sem.esActiva
+                            ? 'border-amber-500/80 shadow-md'
+                            : 'border-stone-300 dark:border-stone-700 shadow-sm opacity-95'
+                        }`}
+                      >
+                        <div className="w-full min-w-0">
+                          <div
+                            className={`px-2.5 py-2 text-center border-b-2 ${
+                              sem.esCompletada
+                                ? 'bg-amber-400 border-amber-500 text-stone-950'
+                                : 'bg-stone-800 border-stone-700 text-amber-400'
+                            }`}
+                          >
+                            <span
+                              className={`text-[8px] font-black uppercase tracking-wider block truncate ${
+                                sem.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
+                              }`}
+                            >
+                              {sem.esCompletada ? 'COMPLETADA' : 'ACTIVA'} • {sem.rangoDias}
+                            </span>
+                            <h5 className="text-xs font-black tracking-wide mt-0.5 truncate">
+                              SEMANA Nº {sem.semanaNumero}
+                            </h5>
+                          </div>
+
+                          <div className="p-2.5 divide-y divide-stone-200/80 dark:divide-stone-800 text-[11px]">
+                            <div className="pb-1.5 flex items-center justify-between gap-1">
+                              <span className="text-stone-500 dark:text-stone-400">Cumplido:</span>
+                              <span className="font-black text-emerald-600 dark:text-emerald-400">
+                                {sem.stats.evaluadas > 0
+                                  ? `${sem.stats.porcentajeCumplimiento}%`
+                                  : '—'}
+                              </span>
+                            </div>
+
+                            <div className="py-1.5">
+                              <span className="text-[10px] font-bold text-stone-700 dark:text-stone-200 block truncate">
+                                {sem.rangoFechas}
+                              </span>
+                            </div>
+
+                            <div className="pt-1.5 flex items-center justify-between gap-1">
+                              <span className="text-stone-500 dark:text-stone-400">Notas:</span>
+                              <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                                {sem.notasContexto.length}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="w-full px-2 py-2 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-center gap-1 text-[10px] font-black uppercase text-amber-600 dark:text-amber-400">
+                          <Maximize2 size={11} />
+                          <span>Ampliar semana</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Vista Ampliada de la Semana Seleccionada (100% legible) */
+                <div className="animate-enfocar-carta space-y-3">
+                  {fichaSeleccionada.semanas.length > 1 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSemanaDetalleAbierta(null)}
+                        className="shrink-0 px-2.5 py-1.5 rounded-xl bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-[11px] font-extrabold inline-flex items-center gap-1"
+                      >
+                        <Minimize2 size={12} />
+                        <span>Todas ({fichaSeleccionada.semanas.length})</span>
+                      </button>
+
+                      {fichaSeleccionada.semanas.map((s) => {
+                        const keyS = `${fichaSeleccionada.tratamiento.id}_sem_${s.semanaNumero}`;
+                        const esEsta = s.semanaNumero === semanaAmpliada.semanaNumero;
+                        return (
+                          <button
+                            key={keyS}
+                            type="button"
+                            onClick={() => setSemanaDetalleAbierta(keyS)}
+                            className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${
+                              esEsta
+                                ? 'bg-amber-500 text-stone-950 shadow-xs'
+                                : 'bg-white dark:bg-stone-800/90 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                            }`}
+                          >
+                            Semana Nº {s.semanaNumero} ({s.stats.porcentajeCumplimiento}%)
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Ficha Ampliada de la Semana */}
+                  <div className="rounded-2xl border-2 border-amber-500/80 bg-white dark:bg-stone-900 overflow-hidden shadow-xl">
                     <div
-                      key={claveSem}
-                      onClick={() =>
-                        setSemanaDetalleAbierta((prev) => (prev === claveSem ? null : claveSem))
-                      }
-                      className={`snap-center shrink-0 w-72 min-h-[350px] rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
-                        detalleAbierto
-                          ? 'border-amber-500 ring-2 ring-amber-400/35 shadow-xl'
-                          : sem.esActiva
-                            ? 'border-amber-500/70 shadow-lg'
-                            : 'border-stone-300 dark:border-stone-700/90 shadow-md opacity-95'
+                      className={`px-4 py-3 flex items-center justify-between gap-2 border-b-2 ${
+                        semanaAmpliada.esCompletada
+                          ? 'bg-amber-400 border-amber-500 text-stone-950'
+                          : 'bg-stone-800 border-stone-700 text-amber-400'
                       }`}
                     >
                       <div>
-                        <div
-                          className={`px-4 py-3 text-center border-b-2 ${
-                            sem.esCompletada
-                              ? 'bg-amber-400 border-amber-500 text-stone-950'
-                              : 'bg-stone-800 border-stone-700 text-amber-400'
+                        <span
+                          className={`text-[9px] font-black uppercase tracking-widest block ${
+                            semanaAmpliada.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
                           }`}
                         >
-                          <span
-                            className={`text-[9px] font-black uppercase tracking-widest block ${
-                              sem.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
-                            }`}
-                          >
-                            {sem.esCompletada
-                              ? `COMPLETADA • ${sem.rangoDias}`
-                              : `ACTIVA EN CURSO • ${sem.rangoDias}`}
-                          </span>
-                          <h5 className="text-base font-black tracking-wide mt-0.5">
-                            SEMANA Nº {sem.semanaNumero}
-                          </h5>
-                        </div>
-
-                        <div className="p-4 space-y-3 text-xs">
-                          <div className="p-2 rounded-xl bg-stone-50 dark:bg-stone-950/70 border border-stone-200/80 dark:border-stone-800 text-center">
-                            <span className="text-[11px] font-bold text-stone-700 dark:text-stone-200">
-                              {sem.rangoFechas}
-                            </span>
-                          </div>
-
-                          <GraficoCumplimientoFicha
-                            stats={sem.stats}
-                            titulo="Cumplimiento de la Semana"
-                            compacto
-                          />
-
-                          <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/60 dark:border-amber-700/50 space-y-1">
-                            <span className="text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
-                              Resumen Notas de Contexto ({sem.notasContexto.length})
-                            </span>
-                            {sem.notasContexto.length === 0 ? (
-                              <p className="text-[10px] text-stone-500 dark:text-stone-400 italic">
-                                Sin novedades registradas en esta semana.
-                              </p>
-                            ) : (
-                              <ul className="space-y-1 max-h-20 overflow-y-auto no-scrollbar">
-                                {sem.notasContexto.map((nc, idx) => (
-                                  <li
-                                    key={idx}
-                                    className="text-[10px] text-stone-700 dark:text-stone-200 leading-snug"
-                                  >
-                                    <strong className="text-amber-700 dark:text-amber-400">
-                                      {nc.fechaLabel} ({nc.hora}):
-                                    </strong>{' '}
-                                    {nc.texto}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="px-4 py-2.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 text-center">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                          {detalleAbierto ? 'Ocultar cuadrícula ▲' : 'Ver días de esta semana ▼'}
+                          {semanaAmpliada.esCompletada ? 'COMPLETADA' : 'ACTIVA EN CURSO'} •{' '}
+                          {semanaAmpliada.rangoFechas}
                         </span>
+                        <h5 className="text-base font-black">
+                          SEMANA Nº {semanaAmpliada.semanaNumero}
+                        </h5>
                       </div>
+
+                      {fichaSeleccionada.semanas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setSemanaDetalleAbierta(null)}
+                          className="p-1.5 rounded-lg bg-black/20 hover:bg-black/30 transition"
+                          title="Reducir semana"
+                        >
+                          <Minimize2 size={14} />
+                        </button>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
 
-              {/* Cuadrícula transpuesta de la semana seleccionada (Horas verticales / Días horizontales) */}
-              {semanaDetalleAbierta &&
-                (() => {
-                  const semActiva = fichaSeleccionada.semanas.find(
-                    (s) =>
-                      `${fichaSeleccionada.tratamiento.id}_sem_${s.semanaNumero}` ===
-                      semanaDetalleAbierta
-                  );
-                  if (!semActiva || fichaSeleccionada.horas.length === 0) return null;
+                    <div className="p-3.5 space-y-3">
+                      <GraficoCumplimientoFicha
+                        stats={semanaAmpliada.stats}
+                        titulo="Cumplimiento de la Semana"
+                      />
 
-                  return (
-                    <div
-                      key={semanaDetalleAbierta}
-                      className="animate-emerger-carta rounded-2xl border-2 border-amber-500/70 bg-white dark:bg-stone-900 overflow-hidden shadow-xl"
-                    >
-                      <div className="px-4 py-2.5 bg-amber-500 text-stone-950 flex items-center justify-between gap-2 text-xs font-black">
-                        <span>
-                          SEMANA Nº {semActiva.semanaNumero} ({semActiva.rangoFechas})
+                      <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/60 dark:border-amber-700/50 space-y-1">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+                          Resumen Notas de Contexto ({semanaAmpliada.notasContexto.length})
                         </span>
-                        <span className="text-[10px] font-bold shrink-0">
-                          Toca celda amarilla para nota
-                        </span>
-                      </div>
-
-                      <div className="overflow-x-auto no-scrollbar">
-                        <table className="w-full text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 text-[9px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
-                              <th className="py-2 px-2.5 sticky left-0 bg-stone-100 dark:bg-stone-950 z-20 border-r border-stone-200 dark:border-stone-800 whitespace-nowrap">
-                                Hora / Toma
-                              </th>
-                              {semActiva.dias.map((dia) => (
-                                <th
-                                  key={dia.diaNumero}
-                                  className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[82px] ${
-                                    dia.esHoy
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : ''
-                                  }`}
-                                >
-                                  <span className="block font-black">
-                                    Día {dia.diaNumero} {dia.esHoy ? '(Hoy)' : ''}
-                                  </span>
-                                  <span className="block text-[9px] font-semibold opacity-85">
-                                    {dia.etiquetaDiaFecha}
-                                  </span>
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-
-                          <tbody className="divide-y divide-stone-200 dark:divide-stone-800">
-                            {fichaSeleccionada.horas.map((hora, horaIdx) => (
-                              <tr key={hora}>
-                                <td className="py-2 px-2.5 font-extrabold text-stone-800 dark:text-stone-100 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-900 z-10 border-r border-stone-200 dark:border-stone-800 leading-tight">
-                                  <span className="text-[9px] text-amber-600 dark:text-amber-400 block uppercase">
-                                    Toma #{horaIdx + 1}
-                                  </span>
-                                  <span className="text-xs">{hora}</span>
-                                </td>
-
-                                {semActiva.dias.map((dia) => {
-                                  const celda = dia.celdas[horaIdx] || {
-                                    hora,
-                                    estado: 'pendiente',
-                                    etiqueta: '—'
-                                  };
-                                  const esAmarilla = celda.estado === 'amarillo';
-
-                                  return (
-                                    <td
-                                      key={`${dia.diaNumero}_${hora}`}
-                                      className="py-1.5 px-1.5 text-center"
-                                    >
-                                      <button
-                                        type="button"
-                                        disabled={!esAmarilla}
-                                        onClick={() => {
-                                          if (esAmarilla) {
-                                            setContextoEditando({
-                                              tratamientoId: fichaSeleccionada.tratamiento.id,
-                                              medicamento:
-                                                fichaSeleccionada.tratamiento.medicamento,
-                                              medico: fichaSeleccionada.tratamiento.medico,
-                                              fechaISO: dia.fechaISO,
-                                              hora: celda.hora,
-                                              texto: celda.notaContexto || ''
-                                            });
-                                          }
-                                        }}
-                                        className={`w-full px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
-                                          celda.estado
-                                        )}`}
-                                      >
-                                        <span>{celda.etiqueta}</span>
-                                        {esAmarilla && (
-                                          <MessageSquarePlus size={10} className="shrink-0" />
-                                        )}
-                                      </button>
-                                    </td>
-                                  );
-                                })}
-                              </tr>
+                        {semanaAmpliada.notasContexto.length === 0 ? (
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400 italic">
+                            Sin novedades registradas en esta semana.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {semanaAmpliada.notasContexto.map((nc, idx) => (
+                              <li
+                                key={idx}
+                                className="text-[11px] text-stone-700 dark:text-stone-200 leading-snug"
+                              >
+                                <strong className="text-amber-700 dark:text-amber-400">
+                                  {nc.fechaLabel} ({nc.hora}):
+                                </strong>{' '}
+                                {nc.texto}
+                              </li>
                             ))}
-                          </tbody>
-                        </table>
+                          </ul>
+                        )}
                       </div>
+
+                      {/* Cuadrícula transpuesta (Horas verticales / Días horizontales) */}
+                      {fichaSeleccionada.horas.length > 0 && (
+                        <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden">
+                          <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between text-[10px] font-bold text-stone-500 dark:text-stone-400">
+                            <span>Cuadrícula Diaria</span>
+                            <span>Toca celda amarilla para nota</span>
+                          </div>
+
+                          <div className="overflow-x-auto no-scrollbar">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-stone-50 dark:bg-stone-950/70 border-b border-stone-200 dark:border-stone-800 text-[9px] font-extrabold uppercase text-stone-500 dark:text-stone-400">
+                                  <th className="py-2 px-2.5 sticky left-0 bg-stone-50 dark:bg-stone-950 z-20 border-r border-stone-200 dark:border-stone-800 whitespace-nowrap">
+                                    Hora / Toma
+                                  </th>
+                                  {semanaAmpliada.dias.map((dia) => (
+                                    <th
+                                      key={dia.diaNumero}
+                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[78px] ${
+                                        dia.esHoy
+                                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                          : ''
+                                      }`}
+                                    >
+                                      <span className="block font-black">
+                                        Día {dia.diaNumero} {dia.esHoy ? '(Hoy)' : ''}
+                                      </span>
+                                      <span className="block text-[9px] font-semibold opacity-85">
+                                        {dia.etiquetaDiaFecha}
+                                      </span>
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+
+                              <tbody className="divide-y divide-stone-200 dark:divide-stone-800">
+                                {fichaSeleccionada.horas.map((hora, horaIdx) => (
+                                  <tr key={hora}>
+                                    <td className="py-2 px-2.5 font-extrabold text-stone-800 dark:text-stone-100 whitespace-nowrap sticky left-0 bg-white dark:bg-stone-900 z-10 border-r border-stone-200 dark:border-stone-800 leading-tight">
+                                      <span className="text-[9px] text-amber-600 dark:text-amber-400 block uppercase">
+                                        Toma #{horaIdx + 1}
+                                      </span>
+                                      <span className="text-xs">{hora}</span>
+                                    </td>
+
+                                    {semanaAmpliada.dias.map((dia) => {
+                                      const celda = dia.celdas[horaIdx] || {
+                                        hora,
+                                        estado: 'pendiente',
+                                        etiqueta: '—'
+                                      };
+                                      const esAmarilla = celda.estado === 'amarillo';
+
+                                      return (
+                                        <td
+                                          key={`${dia.diaNumero}_${hora}`}
+                                          className="py-1.5 px-1.5 text-center"
+                                        >
+                                          <button
+                                            type="button"
+                                            disabled={!esAmarilla}
+                                            onClick={() => {
+                                              if (esAmarilla) {
+                                                setContextoEditando({
+                                                  tratamientoId:
+                                                    fichaSeleccionada.tratamiento.id,
+                                                  medicamento:
+                                                    fichaSeleccionada.tratamiento.medicamento,
+                                                  medico: fichaSeleccionada.tratamiento.medico,
+                                                  fechaISO: dia.fechaISO,
+                                                  hora: celda.hora,
+                                                  texto: celda.notaContexto || ''
+                                                });
+                                              }
+                                            }}
+                                            className={`w-full px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
+                                              celda.estado
+                                            )}`}
+                                          >
+                                            <span>{celda.etiqueta}</span>
+                                            {esAmarilla && (
+                                              <MessageSquarePlus size={10} className="shrink-0" />
+                                            )}
+                                          </button>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  );
-                })()}
+                  </div>
+                </div>
+              )}
 
               {/* Resumen Cumplimiento Total en la parte inferior */}
               <div className="bg-white dark:bg-stone-900 rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md overflow-hidden">
