@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import { AuthService } from '../../core/auth/auth';
 import { ThemeService } from '../../core/theme/themeService';
+import { useNavigate } from 'react-router-dom';
 
 export default function Login({ onLogin }) {
+  const navigate = useNavigate();
   const [modoRegistro, setModoRegistro] = useState(false);
   const [nombreCompleto, setNombreCompleto] = useState('');
   const [username, setUsername] = useState('');
@@ -68,6 +70,7 @@ export default function Login({ onLogin }) {
         nombreCompleto.trim() || username.trim()
       );
       if (res.success) {
+        navigate('/', { replace: true });
         onLogin(AuthService.getCurrentUser());
       } else {
         setError(res.message);
@@ -75,6 +78,7 @@ export default function Login({ onLogin }) {
     } else {
       const res = AuthService.login(userClean, passClean);
       if (res.success) {
+        navigate('/', { replace: true });
         onLogin(AuthService.getCurrentUser());
       } else {
         setError(res.message);
