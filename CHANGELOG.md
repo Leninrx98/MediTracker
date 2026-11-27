@@ -1,13 +1,20 @@
-## [2026-11-25] - Fichas Resumen de Tratamientos, Gráficos de Cumplimiento y Respaldo Lateral
+# Changelog — MediTracker
 
-### Añadido
-- **Carrusel de Fichas Resumen (`Tratamientos.jsx`):** Vista horizontal estilo tarjetas (`Tratamiento Nº 1`, `Nº 2`...) con información clínica esencial y bloque visual de **Gráficos y Porcentaje de Cumplimiento** (gráfico circular SVG de torta/dona + 3 barras horizontales en verde, amarillo y rojo).
-- **Despliegue Semanal Centrado:** Al seleccionar una Ficha Resumen, se despliegan debajo en horizontal las tarjetas por bloque semanal (`Semana Nº 1`, `Semana Nº 2`, `Semana Nº 3`) con su balance porcentual semanal y acceso rápido al desglose de 7 días para notas de contexto en tomas fuera de hora.
-- **Vista de Resumen Final:** Pantalla consolidada de cierre al completar o consultar el balance final de un tratamiento, con métricas totales y retorno directo al carrusel principal.
-- **Mini-Gráficos en Inicio (`Dashboard.jsx`):** Indicador visual circular y barra segmentada de cumplimiento integrado dentro de las tarjetas de control diario y especialistas.
+Todos los cambios notables de este proyecto se documentan en este archivo.
 
-### Cambiado
-- **Menú Lateral (`MainLayout.jsx`):** Reubicación del módulo de **Respaldo y Reporte Clínico** (Exportar JSON, Restaurar JSON y Generar Ficha Clínica PDF) dentro del cajón lateral izquierdo (`≡`), manteniendo la pantalla de Inicio despejada.
+## [2026-11-26] — Interfaz Estilo Monopoly, Bloques Semanales de 7 Días y Tema Unificado
 
-### Verificado
-- Compilación de producción (`npm run build`) ejecutada sin errores con generación de Service Worker y PWA listos para empaquetado Android.
+### Agregado
+- **Selector de Tema (`ThemeService`):** Soporte reactivo para modo **Teléfono (Automático)**, **Claro** y **Oscuro** tanto desde la pantalla de inicio de sesión (`Login.jsx`) como desde el menú lateral (`MainLayout.jsx`), sincronizando las barras nativas de Android.
+- **Notificación de Cierre de Tratamiento (`Dashboard.jsx`):** Alerta automática en el resumen principal cuando un medicamento alcanza el final de su vigencia programada, con acceso directo a su **Resumen Final**.
+- **Bloques Semanales de 7 Días (`Tratamientos.jsx`):** Agrupación exacta en semanas de 7 días contados desde la fecha de inicio del tratamiento, mostrando a la izquierda las semanas completadas (con su porcentaje y resumen de notas de contexto) y a la derecha la semana activa en curso.
+- **Resumen Total Inferior (`Tratamientos.jsx`):** Ficha consolidada de cumplimiento acumulado ubicada al pie del desglose semanal para mantener limpia la vista superior.
+
+### Modificado
+- **Tarjetas Verticales Estilo Monopoly (`Dashboard.jsx` y `Tratamientos.jsx`):** Rediseño de las fichas de especialistas, medicamentos y semanas con proporciones verticales más amplias, franja superior de color y filas limpias separadas por divisores.
+- **Dashboard Enfocado en el Día Actual (`Dashboard.jsx`):** La vista principal muestra únicamente el cumplimiento de **Hoy** por especialista y medicamento, dejando la estadística acumulada como un panel opcional colapsado.
+- **Tabla Transpuesta Semanal (`Tratamientos.jsx`):** Reorientación de la cuadrícula de tomas colocando las **horas en columna vertical fija a la izquierda** y los **días de la semana en fila horizontal arriba**.
+- **Paleta Visual Unificada (`stone` + `amber`):** Eliminación de tonos azules/grises fríos en `Login.jsx`, `MainLayout.jsx`, `BottomNav.jsx` e `index.html`.
+
+### Corregido
+- **Desborde Horizontal de `BottomNav`:** Ajuste al ancho exacto del contenedor principal (`max-w-md`) y adaptación de altura con `h-dvh` y `safe-area-inset-bottom` para dispositivos Android.
