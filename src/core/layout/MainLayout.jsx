@@ -172,7 +172,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
 
   return (
     <div className="bg-stone-200/70 dark:bg-stone-950 h-dvh flex justify-center overflow-hidden transition-colors duration-300">
-      <div className="w-full max-w-md bg-stone-50 dark:bg-stone-900 h-full flex flex-col relative shadow-xl overflow-hidden border-x border-stone-200/80 dark:border-stone-800/80 transition-colors duration-300">
+      <div className="w-full max-w-md landscape:max-w-5xl bg-stone-50 dark:bg-stone-900 h-full flex flex-col relative shadow-xl overflow-hidden border-x border-stone-200/80 dark:border-stone-800/80 transition-colors duration-300">
         
         {/* Fondo oscuro al abrir el menú lateral */}
         {drawerAbierto && (
@@ -520,20 +520,20 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           </div>
         </aside>
 
-        {/* Header Principal Unificado */}
-        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 px-4 py-3 shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
+        {/* Header Principal Unificado (Compactado en orientación horizontal) */}
+        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 px-4 py-2.5 landscape:py-1.5 shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerAbierto(true)}
               title="Abrir menú lateral"
               aria-label="Abrir menú lateral"
-              className="p-2 bg-stone-100 hover:bg-stone-200 dark:bg-stone-700/80 dark:hover:bg-stone-700 rounded-xl text-amber-600 dark:text-amber-400 transition active:scale-95 shrink-0"
+              className="p-2 landscape:p-1.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-700/80 dark:hover:bg-stone-700 rounded-xl text-amber-600 dark:text-amber-400 transition active:scale-95 shrink-0"
             >
               <Menu size={18} />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-lg font-extrabold leading-tight text-stone-800 dark:text-stone-100 truncate">
+            <div className="min-w-0 flex items-baseline gap-2">
+              <h1 className="text-lg landscape:text-base font-extrabold leading-tight text-stone-800 dark:text-stone-100 truncate">
                 MediTracker
               </h1>
               <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">
@@ -550,7 +550,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                 setSelectorPerfilAbierto(true);
               }}
               title="Cambiar perfil activo"
-              className="w-8 h-8 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full flex items-center justify-center text-xs font-extrabold shadow-xs transition"
+              className="w-8 h-8 landscape:w-7 landscape:h-7 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full flex items-center justify-center text-xs font-extrabold shadow-xs transition"
             >
               {initials}
             </button>
@@ -566,7 +566,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
         </header>
 
         {/* Escenario Fijo 100dvh: Área útil exacta entre Header y BottomNav */}
-        <main className="flex-1 min-h-0 overflow-hidden flex flex-col px-3.5 py-2.5 text-stone-800 dark:text-stone-100">
+        <main className="flex-1 min-h-0 overflow-hidden flex flex-col px-3.5 py-2 landscape:px-4 landscape:py-1.5 text-stone-800 dark:text-stone-100">
           <Outlet /> 
         </main>
 

@@ -28,10 +28,12 @@
 .dark input[type="time"]::-webkit-calendar-picker-indicator {
   filter: invert(0.8);
 }
+
+/* Animaciones de Enfoque y Despliegue Tipo Mapa Conceptual */
 @keyframes emergerDesdeFicha {
   0% {
     opacity: 0;
-    transform: translateY(-18px) scale(0.96);
+    transform: translateY(-22px) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -41,8 +43,30 @@
 
 @keyframes enfocarCartaCentro {
   0% {
-    opacity: 0.75;
-    transform: scale(0.97);
+    opacity: 0.65;
+    transform: translateY(10px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes trazarConectorT {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.2) scaleX(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes voltearPanelFicha {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
   }
   100% {
     opacity: 1;
@@ -51,9 +75,18 @@
 }
 
 .animate-emerger-carta {
-  animation: emergerDesdeFicha 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: emergerDesdeFicha 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-enfocar-carta {
-  animation: enfocarCartaCentro 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: enfocarCartaCentro 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-conector-t {
+  transform-origin: top center;
+  animation: trazarConectorT 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-voltear-ficha {
+  animation: voltearPanelFicha 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

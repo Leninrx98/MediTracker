@@ -12,7 +12,7 @@ export default function BottomNav() {
 
   return (
     <nav className="w-full bg-white/95 dark:bg-stone-900/95 backdrop-blur-xs border-t border-stone-200 dark:border-stone-800 pb-[env(safe-area-inset-bottom)] transition-colors">
-      <div className="flex justify-around items-center h-16">
+      <div className="flex justify-around items-center h-15 landscape:h-10">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -21,15 +21,15 @@ export default function BottomNav() {
               to={item.to}
               state={{ resetTs: Date.now() }}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center w-full h-full text-[11px] font-medium transition-colors ${
+                `flex flex-col landscape:flex-row items-center justify-center landscape:gap-1.5 w-full h-full text-[11px] font-medium transition-colors ${
                   isActive
                     ? 'text-amber-600 dark:text-amber-400 font-extrabold'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
                 }`
               }
             >
-              <Icon size={20} className="mb-0.5" />
-              <span>{item.label}</span>
+              <Icon size={19} className="mb-0.5 landscape:mb-0 landscape:w-4 landscape:h-4" />
+              <span className="truncate">{item.label}</span>
             </NavLink>
           );
         })}
