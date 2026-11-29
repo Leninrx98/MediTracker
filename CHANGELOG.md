@@ -1,10 +1,10 @@
-## [2026-11-27] — Modo Enfoque Aislado, Mapa Conceptual Responsivo y Auto-Contracción
+## [1.1.0] - 2026-11-28 — Bloque 1: Cimientos, Multi-Perfil, Escenario Fijo 100dvh y Tasas Valor BCV
+
+### Corregido
+- **Enrutamiento y Cold Start (`src/App.jsx`):** Eliminado bucle de redirección a `/` provocado por la dependencia `[navigate]`; el aterrizaje forzado en Inicio ahora se ejecuta únicamente en el arranque inicial de la aplicación.
+- **Acceso Directo a Especialistas (`src/features/dashboard/Dashboard.jsx`):** Preservado el estado de navegación al limpiar el parámetro `?doctor=`, evitando el auto-cierre instantáneo de la ficha del médico seleccionado desde el menú lateral.
+- **Ajuste Vertical 100dvh (`src/features/tratamientos/Tratamientos.jsx`):** Reestructurada la vista *Registro* con distribución flexible `h-full min-h-0` para encajar las tarjetas resumen completas dentro del viewport móvil sin recortes superiores ni inferiores.
+- **Tasas Valor BCV a Futuro (`src/features/shared/SelectorCostoBcv.jsx`):** Eliminada la restricción `maxDate={hoyISO}` en el selector de fecha de referencia para permitir registrar presupuestos y citas futuras con tasas valor ya publicadas (ej. tasa del lunes publicada el viernes por la tarde).
 
 ### Agregado
-- **Modo Enfoque Aislado (`Dashboard.jsx` y `Tratamientos.jsx`):** Al tocar la ficha de un especialista (en Inicio) o de un tratamiento (en Registro), se oculta temporalmente toda la información ajena (cabecera, barra BCV y demás fichas), centrando la tarjeta seleccionada en pantalla con conectores visuales hacia sus fichas hijas.
-- **Ampliación Interactiva de Fichas Hijas (`Dashboard.jsx` y `Tratamientos.jsx`):** Cuadrícula compacta de 2 columnas ajustada al 100% del ancho móvil para comparar tratamientos o semanas sin recortes laterales, con expansión a ancho completo (`w-full`) al tocar una ficha específica y selector rápido para alternar o volver a la vista comparativa.
-- **Animaciones Nativas CSS (`src/index.css`):** Keyframes ligeros (`animate-enfocar-carta` y `animate-emerger-carta`) para transiciones suaves al centrar cartas y desplegar niveles inferiores sin sobrecargar el rendimiento en Android.
-
-### Modificado
-- **Aterrizaje Siempre en Inicio (`Login.jsx`):** Redirección forzada hacia `/` (`navigate('/', { replace: true })`) al autenticar o registrar un perfil, evitando que React Router restaure rutas previas de sesiones anteriores.
-- **Auto-Contracción Entre Módulos y Filtros (`Dashboard.jsx` y `Tratamientos.jsx`):** Reinicio automático del estado colapsado (fichas enfocadas, acordeones de doctores, semanas abiertas y panel BCV) cada vez que el usuario cambia de pestaña en `BottomNav`, cambia de submódulo o filtra por otro especialista.
+- **Programación de Exámenes a Futuro (`src/features/examenes/ModalNuevoExamen.jsx`):** Incorporados los selectores táctiles de fecha (`SelectorFechaTactil`) y hora (`SelectorHoraTactil`) sin restricción de fecha máxima, sincronizados automáticamente con la fecha de referencia de tasa BCV.

@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { APP_MODULES } from './modules.config';
 import { AuthService } from './core/auth/auth';
 import { ThemeService } from './core/theme/themeService';
@@ -20,19 +20,24 @@ export default function App() {
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const coldStartEjecutadoRef = useRef(false);
 
   useEffect(() => {
+    if (coldStartEjecutadoRef.current) return;
+    coldStartEjecutadoRef.current = true;
+
     const usuarioGuardado = AuthService.getCurrentUser();
     if (usuarioGuardado) {
       setUsuario(usuarioGuardado);
     }
     setCargando(false);
 
-    // Regla estricta: en cada arranque en frío (cold start) aterrizar siempre en Inicio (/)
+    // Regla estricta: únicamente en el arranque en frío (cold start) aterrizar en Inicio (/)
     if (window.location.pathname !== '/') {
       navigate('/', { replace: true });
     }
-  }, [navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Inicialización y escucha reactiva del tema (Automático del teléfono / Claro / Oscuro)
   useEffect(() => {

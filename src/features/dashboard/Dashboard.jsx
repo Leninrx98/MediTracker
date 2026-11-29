@@ -107,8 +107,7 @@ export default function Dashboard({ usuario }) {
     }
   }, [usuario?.username]);
 
-  // Pre-enfoque directo cuando se selecciona un especialista desde el menú lateral (?doctor=...)
-  // o auto-contracción total al tocar la pestaña Inicio en BottomNav
+  // Pre-enfoque directo desde menú lateral (?doctor=...) o auto-contracción al tocar Inicio
   useEffect(() => {
     const doctorQuery = searchParams.get('doctor');
     if (doctorQuery) {
@@ -120,7 +119,14 @@ export default function Dashboard({ usuario }) {
 
       const limpio = new URLSearchParams(searchParams);
       limpio.delete('doctor');
-      setSearchParams(limpio, { replace: true });
+      setSearchParams(limpio, {
+        replace: true,
+        state: { ...location.state, doctorEnfocado: doctorQuery }
+      });
+      return;
+    }
+
+    if (location.state?.doctorEnfocado) {
       return;
     }
 
@@ -129,7 +135,7 @@ export default function Dashboard({ usuario }) {
     setEstadisticaAbiertaId(null);
     setBcvExpandido(false);
     setEditando(null);
-  }, [location.pathname, location.state?.resetTs, location.state?.focusTs, usuario?.username]);
+  }, [location.pathname, location.state?.resetTs, location.state?.focusTs, searchParams, setSearchParams, usuario?.username]);
 
   useEffect(() => {
     const timer = setInterval(() => setTickAdherencia((n) => n + 1), 30000);
@@ -368,7 +374,7 @@ export default function Dashboard({ usuario }) {
     });
 
     return Array.from(mapa.values())
-      .filter((doc) => doc.itemsHoy.length > 0 || doc.citas.length > 0)
+      .filter((doc) => doc.itemsHoy.length > 0 || doc.citas.length > 0 || doc.examenesCount > 0)
       .map((doc) => {
         const citasFuturas = doc.citas
           .filter((c) => c.fecha && c.fecha >= hoyISO)
@@ -981,17 +987,39 @@ export default function Dashboard({ usuario }) {
               <div className="w-40 h-0.5 bg-amber-500/55 rounded-full" />
             </div>
 
-            {/* Si el especialista solo tiene citas sin recetas activas */}
+            {/* Si el especialista solo tiene citas o exámenes sin recetas activas */}
             {doctorSeleccionado.itemsHoy.length === 0 ? (
-              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-1.5 max-w-xs mx-auto">
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-2 max-w-xs mx-auto">
                 <p className="text-xs font-bold text-stone-700 dark:text-stone-200">
                   Sin tratamientos activos con este especialista
                 </p>
                 <p className="text-[11px] text-stone-400">
                   {doctorSeleccionado.citaProxima
                     ? `Próxima cita: ${doctorSeleccionado.citaProxima.fecha}`
-                    : 'No tiene citas futuras agendadas.'}
+                    : doctorSeleccionado.examenesCount > 0
+                      ? `${doctorSeleccionado.examenesCount} orden(es) de examen asociadas`
+                      : 'No tiene citas futuras agendadas.'}
                 </p>
+                <div className="flex justify-center gap-2 pt-1">
+                  {doctorSeleccionado.citas.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/consultas')}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold"
+                    >
+                      Ver Consultas
+                    </button>
+                  )}
+                  {doctorSeleccionado.examenesCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/examenes')}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold"
+                    >
+                      Ver Exámenes
+                    </button>
+                  )}
+                </div>
               </div>
             ) : !itemAmpliado ? (
               <div
