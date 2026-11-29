@@ -29,7 +29,7 @@ import { CatalogoService } from '../../core/db/catalogoService';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adherenciaService';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
 
 function calcularEstadisticaAcumulada(tratamiento) {
@@ -68,6 +68,7 @@ function calcularEstadisticaAcumulada(tratamiento) {
 export default function Dashboard({ usuario }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [tratamientos, setTratamientos] = useState([]);
   const [consultas, setConsultas] = useState([]);
@@ -78,7 +79,7 @@ export default function Dashboard({ usuario }) {
 
   // Doctor enfocado (Nivel 1 -> Nivel 2)
   const [doctorActivoKey, setDoctorActivoKey] = useState(null);
-  // Tratamiento ampliado dentro del doctor enfocado (null = vista compacta ajustada a pantalla)
+  // Tratamiento ampliado dentro del doctor enfocado
   const [tratamientoEnfocadoId, setTratamientoEnfocadoId] = useState(null);
   // Estadística acumulada opcional
   const [estadisticaAbiertaId, setEstadisticaAbiertaId] = useState(null);
@@ -91,15 +92,7 @@ export default function Dashboard({ usuario }) {
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
 
-  // Auto-contracción total al cambiar o regresar al módulo Inicio
-  useEffect(() => {
-    setDoctorActivoKey(null);
-    setTratamientoEnfocadoId(null);
-    setEstadisticaAbiertaId(null);
-    setBcvExpandido(false);
-    setEditando(null);
-  }, [location.pathname, location.key]);
-
+  // Cargar datos aislados del perfil activo
   useEffect(() => {
     setTratamientos(StorageService.getTratamientos());
     setConsultas(ConsultasStorageService.getConsultas());
@@ -112,7 +105,31 @@ export default function Dashboard({ usuario }) {
         }
       });
     }
-  }, []);
+  }, [usuario?.username]);
+
+  // Pre-enfoque directo cuando se selecciona un especialista desde el menú lateral (?doctor=...)
+  // o auto-contracción total al tocar la pestaña Inicio en BottomNav
+  useEffect(() => {
+    const doctorQuery = searchParams.get('doctor');
+    if (doctorQuery) {
+      setDoctorActivoKey(doctorQuery);
+      setTratamientoEnfocadoId(null);
+      setEstadisticaAbiertaId(null);
+      setBcvExpandido(false);
+      setEditando(null);
+
+      const limpio = new URLSearchParams(searchParams);
+      limpio.delete('doctor');
+      setSearchParams(limpio, { replace: true });
+      return;
+    }
+
+    setDoctorActivoKey(null);
+    setTratamientoEnfocadoId(null);
+    setEstadisticaAbiertaId(null);
+    setBcvExpandido(false);
+    setEditando(null);
+  }, [location.pathname, location.state?.resetTs, location.state?.focusTs, usuario?.username]);
 
   useEffect(() => {
     const timer = setInterval(() => setTickAdherencia((n) => n + 1), 30000);
@@ -218,7 +235,7 @@ export default function Dashboard({ usuario }) {
     return (
       <div
         key={clave}
-        className="flex items-center justify-between py-2 border-b border-stone-200 dark:border-stone-700/70 last:border-0 gap-2"
+        className="flex items-center justify-between py-1.5 border-b border-stone-200 dark:border-stone-700/70 last:border-0 gap-2"
       >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -379,7 +396,6 @@ export default function Dashboard({ usuario }) {
     [fichasDoctores, doctorActivoKey]
   );
 
-  // Si el doctor solo tiene 1 tratamiento activo, abrirlo directamente ampliado; si tiene varios, mostrar mapa compacto hasta que toque uno
   const itemAmpliado = useMemo(() => {
     if (!doctorSeleccionado) return null;
     if (doctorSeleccionado.itemsHoy.length === 1) return doctorSeleccionado.itemsHoy[0];
@@ -454,7 +470,7 @@ export default function Dashboard({ usuario }) {
       >
         <div>
           <div
-            className={`px-4 py-3 border-b-2 flex items-center justify-between gap-2 ${
+            className={`px-3.5 py-2.5 border-b-2 flex items-center justify-between gap-2 ${
               item.completadoHoy
                 ? 'bg-emerald-600 border-emerald-700 text-white'
                 : 'bg-stone-800 border-stone-700 text-stone-100'
@@ -466,7 +482,7 @@ export default function Dashboard({ usuario }) {
                   ? `DÍA ${item.vigencia.diaActual} DE ${item.vigencia.diasTotales}`
                   : 'TRATAMIENTO ACTIVO'}
               </span>
-              <h5 className="text-base font-black truncate">{t.medicamento}</h5>
+              <h5 className="text-sm font-black truncate">{t.medicamento}</h5>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -492,15 +508,15 @@ export default function Dashboard({ usuario }) {
             </div>
           </div>
 
-          <div className="p-4 space-y-3 text-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-200/80 dark:border-stone-800 gap-2">
+          <div className="p-3.5 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between pb-1.5 border-b border-stone-200/80 dark:border-stone-800 gap-2">
               <span className="text-stone-500 dark:text-stone-400">Dosis / Pauta</span>
               <span className="font-bold text-stone-800 dark:text-stone-100 text-right">
                 {t.dosis || t.frecuencia || 'Según indicación'}
               </span>
             </div>
 
-            <div className="flex items-center justify-between pb-2 border-b border-stone-200/80 dark:border-stone-800 gap-2">
+            <div className="flex items-center justify-between pb-1.5 border-b border-stone-200/80 dark:border-stone-800 gap-2">
               <span className="text-stone-500 dark:text-stone-400">Cumplido Hoy</span>
               <span
                 className={`font-black ${
@@ -537,7 +553,7 @@ export default function Dashboard({ usuario }) {
                           onClick={() =>
                             handleToggleToma(t.id, celda.hora, celda.bloqueada)
                           }
-                          className={`w-full p-2.5 rounded-xl border text-left transition ${
+                          className={`w-full p-2 rounded-xl border text-left transition ${
                             celda.bloqueada ? '' : 'active:scale-95'
                           } ${estilo.contenedor}`}
                         >
@@ -570,7 +586,7 @@ export default function Dashboard({ usuario }) {
             </div>
 
             {statsAbierta && acumulada && (
-              <div className="animate-emerger-carta p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700 space-y-1.5 text-[11px]">
+              <div className="animate-emerger-carta p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="text-stone-500 dark:text-stone-400">Llevas cumplido:</span>
                   <span className="font-black text-emerald-600 dark:text-emerald-400">
@@ -602,7 +618,7 @@ export default function Dashboard({ usuario }) {
           </div>
         </div>
 
-        <div className="px-4 py-2.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800">
+        <div className="px-3.5 py-2 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800">
           <button
             type="button"
             onClick={() => toggleEstadisticaOpcional(t.id)}
@@ -619,25 +635,25 @@ export default function Dashboard({ usuario }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="h-full min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
       {/* =====================================================================
-          VISTA GENERAL INICIAL (Solo visible cuando NO hay un doctor enfocado)
+          VISTA GENERAL INICIAL (1 Bloque = 1 Pantalla centrada)
       ====================================================================== */}
       {!doctorSeleccionado && (
         <>
-          <div className="space-y-2.5">
+          <div className="shrink-0 space-y-2">
             <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-xl font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors">
                   Resumen de Hoy
                 </h2>
-                <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
                   {nombreMostrar} • {evaluacionHoy.totalCumplidas} de{' '}
-                  {evaluacionHoy.totalProgramadas} dosis cumplidas hoy ({evaluacionHoy.porcentaje}%)
+                  {evaluacionHoy.totalProgramadas} dosis cumplidas ({evaluacionHoy.porcentaje}%)
                 </p>
               </div>
-              <div className="bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 px-2.5 py-1 rounded-xl flex items-center gap-1 text-[11px] font-bold">
-                <ShieldCheck size={14} /> Offline-First
+              <div className="bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 px-2 py-1 rounded-xl flex items-center gap-1 text-[10px] font-bold shrink-0">
+                <ShieldCheck size={13} /> Offline
               </div>
             </div>
 
@@ -645,7 +661,7 @@ export default function Dashboard({ usuario }) {
             <div className="bg-white dark:bg-stone-800/90 rounded-xl border border-stone-200 dark:border-stone-700/70 shadow-xs overflow-hidden transition-colors">
               <div
                 onClick={() => setBcvExpandido((prev) => !prev)}
-                className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800 transition"
+                className="px-3 py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800 transition"
               >
                 <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto no-scrollbar">
                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/50 text-[10px] font-extrabold tracking-wide shrink-0">
@@ -672,7 +688,7 @@ export default function Dashboard({ usuario }) {
                     type="button"
                     onClick={handleSincronizarTodas}
                     disabled={sincronizandoTasa}
-                    title="Sincronizar tasas BCV (Requiere internet)"
+                    title="Sincronizar tasas BCV"
                     className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition disabled:opacity-50"
                   >
                     <RefreshCw size={13} className={sincronizandoTasa ? 'animate-spin' : ''} />
@@ -696,7 +712,7 @@ export default function Dashboard({ usuario }) {
 
               {mensajeTasa && (
                 <div
-                  className={`px-3 py-1.5 text-[11px] font-medium text-center border-t border-stone-200 dark:border-stone-700/70 ${
+                  className={`px-3 py-1 text-[11px] font-medium text-center border-t border-stone-200 dark:border-stone-700/70 ${
                     mensajeTasa.tipo === 'exito'
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                       : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
@@ -707,7 +723,7 @@ export default function Dashboard({ usuario }) {
               )}
 
               {bcvExpandido && (
-                <div className="px-3 pb-2.5 pt-1 border-t border-stone-200 dark:border-stone-700/70 bg-stone-50/70 dark:bg-stone-900/60 space-y-2">
+                <div className="px-3 pb-2 pt-1 border-t border-stone-200 dark:border-stone-700/70 bg-stone-50/70 dark:bg-stone-900/60 space-y-1.5">
                   {Object.entries(tasas).map(([clave, config]) =>
                     renderFilaTasaDetalle(clave, config)
                   )}
@@ -725,53 +741,43 @@ export default function Dashboard({ usuario }) {
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Notificación de Tratamiento Completado */}
-          {tratamientosCompletados.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-500/70 shadow-sm space-y-2">
-              <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                <Award size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider block">
-                    ¡Tratamiento Completado!
-                  </span>
-                  <p className="text-xs font-bold">
-                    Has culminado el período de{' '}
-                    {tratamientosCompletados.map((c) => c.tratamiento.medicamento).join(', ')}.
+            {/* Banner compacto si hay tratamiento completado */}
+            {tratamientosCompletados.length > 0 && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-500/70 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0 text-emerald-800 dark:text-emerald-300">
+                  <Award size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <p className="text-[11px] font-bold truncate">
+                    Completado: {tratamientosCompletados.map((c) => c.tratamiento.medicamento).join(', ')}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/tratamientos?tab=dashboard&resumenFinal=${encodeURIComponent(
+                        tratamientosCompletados[0].tratamiento.id
+                      )}`
+                    )
+                  }
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold inline-flex items-center gap-1 transition"
+                >
+                  <span>Balance</span>
+                  <ArrowRight size={11} />
+                </button>
               </div>
+            )}
+          </div>
 
-              <div className="flex flex-wrap gap-2">
-                {tratamientosCompletados.map(({ tratamiento: tc }) => (
-                  <button
-                    key={tc.id}
-                    type="button"
-                    onClick={() =>
-                      navigate(
-                        `/tratamientos?tab=dashboard&resumenFinal=${encodeURIComponent(tc.id)}`
-                      )
-                    }
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 transition"
-                  >
-                    <span>Ver Resumen Final ({tc.medicamento})</span>
-                    <ArrowRight size={13} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Carrusel Inicial de Fichas por Especialista */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between px-0.5">
+          {/* Carrusel de Fichas por Especialista centrado verticalmente */}
+          <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
+            <div className="shrink-0 flex items-center justify-between px-0.5">
               <div>
                 <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100">
                   Fichas por Especialista
                 </h3>
                 <p className="text-[11px] text-stone-400">
-                  Toca una ficha para enfocarla y desplegar sus tratamientos de hoy
+                  Toca una ficha para enfocarla y gestionar sus tomas
                 </p>
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-stone-200/80 dark:bg-stone-800 text-[11px] font-extrabold text-stone-700 dark:text-stone-300">
@@ -780,10 +786,10 @@ export default function Dashboard({ usuario }) {
             </div>
 
             {fichasDoctores.length === 0 ? (
-              <div className="bg-white dark:bg-stone-800/90 p-6 rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 text-center space-y-2">
-                <Stethoscope size={24} className="mx-auto text-amber-500" />
+              <div className="bg-white dark:bg-stone-800/90 p-6 rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 text-center space-y-2 my-auto">
+                <Stethoscope size={26} className="mx-auto text-amber-500" />
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Aún no tienes especialistas con tratamientos o citas activas.
+                  Aún no tienes especialistas con tratamientos o citas activas en este perfil.
                 </p>
                 <Link
                   to="/tratamientos"
@@ -794,32 +800,32 @@ export default function Dashboard({ usuario }) {
                 </Link>
               </div>
             ) : (
-              <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
+              <div className="flex-1 min-h-0 max-h-[345px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch">
                 {fichasDoctores.map((doc) => (
                   <button
                     key={doc.key}
                     type="button"
                     onClick={() => handleSeleccionarDoctor(doc.key)}
-                    className="snap-start shrink-0 w-64 min-h-[330px] rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 text-left transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900"
+                    className="snap-start shrink-0 w-64 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 text-left transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900"
                   >
-                    <div className="w-full">
+                    <div className="w-full min-h-0 flex-1 flex flex-col">
                       <div
-                        className={`px-4 py-3.5 text-center border-b-2 ${
+                        className={`shrink-0 px-3.5 py-2.5 text-center border-b-2 ${
                           doc.completadoHoy
                             ? 'bg-emerald-600 border-emerald-700 text-white'
                             : 'bg-amber-500 border-amber-600 text-stone-950'
                         }`}
                       >
-                        <span className="block text-[10px] font-black uppercase tracking-widest opacity-85">
+                        <span className="block text-[9px] font-black uppercase tracking-widest opacity-85">
                           {doc.especialidad}
                         </span>
-                        <h4 className="text-lg font-black leading-tight truncate mt-0.5">
+                        <h4 className="text-base font-black leading-tight truncate mt-0.5">
                           {doc.medico}
                         </h4>
                       </div>
 
-                      <div className="p-4 divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
-                        <div className="pb-2.5 flex items-center justify-between gap-2">
+                      <div className="p-3.5 flex-1 flex flex-col justify-between divide-y divide-stone-200/80 dark:divide-stone-800 text-xs overflow-hidden">
+                        <div className="pb-2 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400 font-medium">
                             Cumplimiento Hoy
                           </span>
@@ -836,7 +842,7 @@ export default function Dashboard({ usuario }) {
                           </span>
                         </div>
 
-                        <div className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="py-2 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400 font-medium">
                             Estado Actual
                           </span>
@@ -863,18 +869,18 @@ export default function Dashboard({ usuario }) {
                           )}
                         </div>
 
-                        <div className="py-2.5 space-y-1">
+                        <div className="py-2 space-y-1 min-h-0 overflow-hidden">
                           <span className="text-[11px] text-stone-500 dark:text-stone-400 font-medium block">
                             Tratamientos Activos ({doc.itemsHoy.length})
                           </span>
                           {doc.itemsHoy.length === 0 ? (
                             <p className="text-stone-400 italic text-[11px]">Sin recetas activas</p>
                           ) : (
-                            <ul className="space-y-1">
-                              {doc.itemsHoy.map((i) => (
+                            <ul className="space-y-0.5">
+                              {doc.itemsHoy.slice(0, 3).map((i) => (
                                 <li
                                   key={i.tratamiento.id}
-                                  className="flex items-center justify-between text-stone-800 dark:text-stone-200 font-bold"
+                                  className="flex items-center justify-between text-stone-800 dark:text-stone-200 font-bold text-[11px]"
                                 >
                                   <span className="truncate">• {i.tratamiento.medicamento}</span>
                                   <span className="text-[10px] font-extrabold text-stone-400 shrink-0 ml-1">
@@ -886,7 +892,7 @@ export default function Dashboard({ usuario }) {
                           )}
                         </div>
 
-                        <div className="pt-2.5 flex items-center justify-between gap-2">
+                        <div className="pt-2 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400 font-medium">
                             Próxima Cita
                           </span>
@@ -898,7 +904,7 @@ export default function Dashboard({ usuario }) {
                       </div>
                     </div>
 
-                    <div className="w-full px-4 py-3 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 text-center">
+                    <div className="shrink-0 w-full px-3.5 py-2.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 text-center">
                       <span className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
                         Tocar para enfocar
                       </span>
@@ -912,13 +918,11 @@ export default function Dashboard({ usuario }) {
       )}
 
       {/* =====================================================================
-          MODO ENFOQUE AISLADO: MAPA CONCEPTUAL ADAPTADO AL ANCHO DE PANTALLA
-          + AMPLIACIÓN LEGIBLE AL TOCAR UN TRATAMIENTO ESPECÍFICO
+          MODO ENFOQUE AISLADO: DOCTOR CENTRADO + TRATAMIENTOS DE HOY
       ====================================================================== */}
       {doctorSeleccionado && (
-        <section className="space-y-3">
-          {/* Barra superior para regresar */}
-          <div className="flex items-center justify-between">
+        <section className="h-full min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
+          <div className="shrink-0 flex items-center justify-between">
             <button
               type="button"
               onClick={() => handleSeleccionarDoctor(doctorSeleccionado.key)}
@@ -934,183 +938,186 @@ export default function Dashboard({ usuario }) {
           </div>
 
           {avisoTomaBloqueada && (
-            <div className="px-3 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 border border-amber-400/50 flex items-center gap-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+            <div className="shrink-0 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800 border border-amber-400/50 flex items-center gap-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
               <Lock size={13} className="shrink-0 text-amber-500" />
               <span>{avisoTomaBloqueada}</span>
             </div>
           )}
 
-          {/* 1. Nodo Raíz: Carta del Doctor centrada y ajustada al ancho móvil */}
-          <div className="flex flex-col items-center">
-            <button
-              type="button"
-              onClick={() => handleSeleccionarDoctor(doctorSeleccionado.key)}
-              className="animate-enfocar-carta w-full max-w-[270px] rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg text-left overflow-hidden bg-white dark:bg-stone-900 transition-transform active:scale-[0.99]"
-            >
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col justify-center gap-2.5 py-1">
+            {/* Nodo Raíz: Carta del Doctor centrada */}
+            <div className="shrink-0 flex flex-col items-center">
+              <button
+                type="button"
+                onClick={() => handleSeleccionarDoctor(doctorSeleccionado.key)}
+                className="animate-enfocar-carta w-full max-w-[270px] rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg text-left overflow-hidden bg-white dark:bg-stone-900 transition-transform active:scale-[0.99]"
+              >
+                <div
+                  className={`px-3.5 py-2 text-center border-b-2 ${
+                    doctorSeleccionado.completadoHoy
+                      ? 'bg-emerald-600 border-emerald-700 text-white'
+                      : 'bg-amber-500 border-amber-600 text-stone-950'
+                  }`}
+                >
+                  <span className="block text-[9px] font-black uppercase tracking-widest opacity-85">
+                    {doctorSeleccionado.especialidad}
+                  </span>
+                  <h3 className="text-base font-black leading-tight truncate mt-0.5">
+                    {doctorSeleccionado.medico}
+                  </h3>
+                </div>
+
+                <div className="px-3.5 py-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-stone-500 dark:text-stone-400 font-medium">
+                    Cumplimiento Hoy:
+                  </span>
+                  <span className="font-black text-amber-600 dark:text-amber-400">
+                    {doctorSeleccionado.cumplidasHoy} / {doctorSeleccionado.totalHoy} tomas
+                  </span>
+                </div>
+              </button>
+
+              <div className="w-0.5 h-3 bg-amber-500/75" />
+              <div className="w-40 h-0.5 bg-amber-500/55 rounded-full" />
+            </div>
+
+            {/* Si el especialista solo tiene citas sin recetas activas */}
+            {doctorSeleccionado.itemsHoy.length === 0 ? (
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-1.5 max-w-xs mx-auto">
+                <p className="text-xs font-bold text-stone-700 dark:text-stone-200">
+                  Sin tratamientos activos con este especialista
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  {doctorSeleccionado.citaProxima
+                    ? `Próxima cita: ${doctorSeleccionado.citaProxima.fecha}`
+                    : 'No tiene citas futuras agendadas.'}
+                </p>
+              </div>
+            ) : !itemAmpliado ? (
               <div
-                className={`px-3.5 py-2.5 text-center border-b-2 ${
-                  doctorSeleccionado.completadoHoy
-                    ? 'bg-emerald-600 border-emerald-700 text-white'
-                    : 'bg-amber-500 border-amber-600 text-stone-950'
+                key={`${doctorSeleccionado.key}_grid`}
+                className={`animate-emerger-carta grid gap-2.5 ${
+                  doctorSeleccionado.itemsHoy.length > 1
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1 max-w-xs mx-auto'
                 }`}
               >
-                <span className="block text-[9px] font-black uppercase tracking-widest opacity-85">
-                  {doctorSeleccionado.especialidad}
-                </span>
-                <h3 className="text-base font-black leading-tight truncate mt-0.5">
-                  {doctorSeleccionado.medico}
-                </h3>
-              </div>
+                {doctorSeleccionado.itemsHoy.map((item) => {
+                  const t = item.tratamiento;
 
-              <div className="px-3.5 py-2 flex items-center justify-between text-[11px]">
-                <span className="text-stone-500 dark:text-stone-400 font-medium">
-                  Cumplimiento Hoy:
-                </span>
-                <span className="font-black text-amber-600 dark:text-amber-400">
-                  {doctorSeleccionado.cumplidasHoy} / {doctorSeleccionado.totalHoy} tomas
-                </span>
-              </div>
-            </button>
-
-            {/* Conector de mapa conceptual */}
-            <div className="w-0.5 h-3.5 bg-amber-500/75" />
-            <div className="w-40 h-0.5 bg-amber-500/55 rounded-full" />
-          </div>
-
-          {/* 2. Nodos Hijos: Si NO hay uno ampliado, se muestran todos en cuadrícula compacta 100% ajustada a pantalla */}
-          {!itemAmpliado ? (
-            <div
-              key={`${doctorSeleccionado.key}_grid`}
-              className={`animate-emerger-carta grid gap-2.5 ${
-                doctorSeleccionado.itemsHoy.length > 1
-                  ? 'grid-cols-2'
-                  : 'grid-cols-1 max-w-xs mx-auto'
-              }`}
-            >
-              {doctorSeleccionado.itemsHoy.map((item) => {
-                const t = item.tratamiento;
-
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleSeleccionarTratamiento(t.id)}
-                    className="w-full min-w-0 min-h-[210px] rounded-2xl border-2 border-stone-300 dark:border-stone-700 hover:border-amber-500 bg-white dark:bg-stone-900 shadow-md text-left transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden"
-                  >
-                    <div className="w-full min-w-0">
-                      {/* Banda Superior Estilo Monopoly Compacta */}
-                      <div
-                        className={`px-2.5 py-2 text-center border-b-2 ${
-                          item.completadoHoy
-                            ? 'bg-emerald-600 border-emerald-700 text-white'
-                            : 'bg-stone-800 border-stone-700 text-stone-100'
-                        }`}
-                      >
-                        <span className="block text-[8px] font-black uppercase tracking-wider opacity-80 truncate">
-                          {item.vigencia?.diasTotales
-                            ? `DÍA ${item.vigencia.diaActual}/${item.vigencia.diasTotales}`
-                            : 'ACTIVO'}
-                        </span>
-                        <h5 className="text-xs font-black truncate mt-0.5">{t.medicamento}</h5>
-                      </div>
-
-                      {/* Datos resumidos que caben sin recortarse */}
-                      <div className="p-2.5 divide-y divide-stone-200/80 dark:divide-stone-800 text-[11px]">
-                        <div className="pb-1.5 flex items-center justify-between gap-1">
-                          <span className="text-stone-500 dark:text-stone-400">Hoy:</span>
-                          <span
-                            className={`font-black ${
-                              item.completadoHoy
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-amber-600 dark:text-amber-400'
-                            }`}
-                          >
-                            {item.cumplidas}/{item.total} tomas
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleSeleccionarTratamiento(t.id)}
+                      className="w-full min-w-0 min-h-[195px] rounded-2xl border-2 border-stone-300 dark:border-stone-700 hover:border-amber-500 bg-white dark:bg-stone-900 shadow-md text-left transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden"
+                    >
+                      <div className="w-full min-w-0">
+                        <div
+                          className={`px-2.5 py-2 text-center border-b-2 ${
+                            item.completadoHoy
+                              ? 'bg-emerald-600 border-emerald-700 text-white'
+                              : 'bg-stone-800 border-stone-700 text-stone-100'
+                          }`}
+                        >
+                          <span className="block text-[8px] font-black uppercase tracking-wider opacity-80 truncate">
+                            {item.vigencia?.diasTotales
+                              ? `DÍA ${item.vigencia.diaActual}/${item.vigencia.diasTotales}`
+                              : 'ACTIVO'}
                           </span>
+                          <h5 className="text-xs font-black truncate mt-0.5">{t.medicamento}</h5>
                         </div>
 
-                        <div className="py-1.5 space-y-0.5">
-                          <span className="text-[9px] text-stone-400 uppercase font-bold block">
-                            Próxima / Estado
-                          </span>
-                          {item.tomaAccionable ? (
+                        <div className="p-2.5 divide-y divide-stone-200/80 dark:divide-stone-800 text-[11px]">
+                          <div className="pb-1.5 flex items-center justify-between gap-1">
+                            <span className="text-stone-500 dark:text-stone-400">Hoy:</span>
                             <span
-                              className={`font-extrabold block truncate ${
-                                item.tomaAccionable.estado === 'atrasada'
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
+                              className={`font-black ${
+                                item.completadoHoy
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
                               }`}
                             >
-                              {item.tomaAccionable.hora} (
-                              {item.tomaAccionable.estado === 'atrasada' ? 'Atrasada' : 'Ahora'})
+                              {item.cumplidas}/{item.total} tomas
                             </span>
-                          ) : item.completadoHoy ? (
-                            <span className="font-extrabold text-emerald-600 dark:text-emerald-400 block truncate">
-                              ✓ Completado
-                            </span>
-                          ) : (
-                            <span className="text-stone-500 dark:text-stone-400 font-semibold block truncate">
-                              En espera
-                            </span>
-                          )}
-                        </div>
+                          </div>
 
-                        <div className="pt-1.5">
-                          <span className="text-[10px] text-stone-500 dark:text-stone-400 line-clamp-1">
-                            {t.dosis || t.frecuencia || 'Según pauta'}
-                          </span>
+                          <div className="py-1.5 space-y-0.5">
+                            <span className="text-[9px] text-stone-400 uppercase font-bold block">
+                              Próxima / Estado
+                            </span>
+                            {item.tomaAccionable ? (
+                              <span
+                                className={`font-extrabold block truncate ${
+                                  item.tomaAccionable.estado === 'atrasada'
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                {item.tomaAccionable.hora} (
+                                {item.tomaAccionable.estado === 'atrasada' ? 'Atrasada' : 'Ahora'})
+                              </span>
+                            ) : item.completadoHoy ? (
+                              <span className="font-extrabold text-emerald-600 dark:text-emerald-400 block truncate">
+                                ✓ Completado
+                              </span>
+                            ) : (
+                              <span className="text-stone-500 dark:text-stone-400 font-semibold block truncate">
+                                En espera
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="w-full px-2 py-2 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-center gap-1 text-[10px] font-black uppercase text-amber-600 dark:text-amber-400">
-                      <Maximize2 size={11} />
-                      <span>Ampliar ficha</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            /* 3. Vista Ampliada y Legible de la Ficha Tocada (100% ancho legible) */
-            <div className="space-y-2.5">
-              {doctorSeleccionado.itemsHoy.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setTratamientoEnfocadoId(null)}
-                    className="shrink-0 px-2.5 py-1.5 rounded-xl bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-[11px] font-extrabold inline-flex items-center gap-1"
-                  >
-                    <Minimize2 size={12} />
-                    <span>Ver todos ({doctorSeleccionado.itemsHoy.length})</span>
-                  </button>
+                      <div className="w-full px-2 py-2 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-center gap-1 text-[10px] font-black uppercase text-amber-600 dark:text-amber-400">
+                        <Maximize2 size={11} />
+                        <span>Gestionar tomas</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-w-sm mx-auto w-full">
+                {doctorSeleccionado.itemsHoy.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setTratamientoEnfocadoId(null)}
+                      className="shrink-0 px-2.5 py-1.5 rounded-xl bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-200 text-[11px] font-extrabold inline-flex items-center gap-1"
+                    >
+                      <Minimize2 size={12} />
+                      <span>Todos ({doctorSeleccionado.itemsHoy.length})</span>
+                    </button>
 
-                  {doctorSeleccionado.itemsHoy.map((i) => {
-                    const activo = i.tratamiento.id === itemAmpliado.tratamiento.id;
-                    return (
-                      <button
-                        key={i.tratamiento.id}
-                        type="button"
-                        onClick={() => setTratamientoEnfocadoId(i.tratamiento.id)}
-                        className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${
-                          activo
-                            ? 'bg-amber-500 text-stone-950 shadow-xs'
-                            : 'bg-white dark:bg-stone-800/90 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
-                        }`}
-                      >
-                        {i.tratamiento.medicamento} ({i.cumplidas}/{i.total})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                    {doctorSeleccionado.itemsHoy.map((it) => {
+                      const activo = it.tratamiento.id === itemAmpliado.tratamiento.id;
+                      return (
+                        <button
+                          key={it.tratamiento.id}
+                          type="button"
+                          onClick={() => setTratamientoEnfocadoId(it.tratamiento.id)}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${
+                            activo
+                              ? 'bg-amber-500 text-stone-950 shadow-xs'
+                              : 'bg-white dark:bg-stone-800/90 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                          }`}
+                        >
+                          {it.tratamiento.medicamento} ({it.cumplidas}/{it.total})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-              {renderTarjetaTratamientoAmpliada(
-                itemAmpliado,
-                doctorSeleccionado.itemsHoy.length > 1
-              )}
-            </div>
-          )}
+                {renderTarjetaTratamientoAmpliada(
+                  itemAmpliado,
+                  doctorSeleccionado.itemsHoy.length > 1
+                )}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

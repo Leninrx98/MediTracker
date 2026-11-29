@@ -25,19 +25,7 @@ export default function Login({ onLogin }) {
   const [temaPreferido, setTemaPreferido] = useState(() => ThemeService.getPreferencia());
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('meditracker_users');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setPerfilesLocales(parsed);
-        } else if (typeof parsed === 'object' && parsed !== null) {
-          setPerfilesLocales(Object.values(parsed));
-        }
-      }
-    } catch {
-      setPerfilesLocales([]);
-    }
+    setPerfilesLocales(AuthService.getAllUsers());
   }, []);
 
   const rotarTema = () => {
@@ -108,7 +96,7 @@ export default function Login({ onLogin }) {
   const IconoTema = infoTema.Icono;
 
   return (
-    <div className="min-h-dvh bg-stone-100 dark:bg-stone-950 flex items-center justify-center p-4 transition-colors duration-300">
+    <div className="h-dvh overflow-hidden bg-stone-100 dark:bg-stone-950 flex items-center justify-center p-4 transition-colors duration-300">
       <div className="bg-white dark:bg-stone-900 w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-stone-200 dark:border-stone-800 space-y-5 relative transition-colors duration-300">
         {/* Botón rápido de tema en esquina superior */}
         <button
@@ -139,7 +127,7 @@ export default function Login({ onLogin }) {
             <p className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 flex items-center gap-1.5">
               <Users size={13} className="text-amber-600 dark:text-amber-400" /> Perfiles en este dispositivo
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
               {perfilesLocales.map((p, idx) => {
                 const activo = username.toLowerCase() === (p.username || '').toLowerCase();
                 return (
@@ -190,7 +178,7 @@ export default function Login({ onLogin }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           {modoRegistro && (
             <div>
               <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
@@ -253,7 +241,7 @@ export default function Login({ onLogin }) {
 
           <button
             type="submit"
-            className="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-stone-950 font-extrabold rounded-xl shadow-lg shadow-amber-500/25 transition-all text-sm mt-2"
+            className="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-stone-950 font-extrabold rounded-xl shadow-lg shadow-amber-500/25 transition-all text-sm mt-1"
           >
             {modoRegistro ? 'Registrar y Entrar' : 'Iniciar Sesión'}
           </button>

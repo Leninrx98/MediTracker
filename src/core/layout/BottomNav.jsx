@@ -19,6 +19,7 @@ export default function BottomNav() {
             <NavLink
               key={item.to}
               to={item.to}
+              state={{ resetTs: Date.now() }}
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center w-full h-full text-[11px] font-medium transition-colors ${
                   isActive

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { APP_MODULES } from './modules.config';
 import { AuthService } from './core/auth/auth';
@@ -17,6 +17,7 @@ import Examenes from './features/examenes/Examenes';
 import BannerAlarmaViva from './features/shared/BannerAlarmaViva';
 
 export default function App() {
+  const navigate = useNavigate();
   const [usuario, setUsuario] = useState(null);
   const [cargando, setCargando] = useState(true);
 
@@ -26,7 +27,12 @@ export default function App() {
       setUsuario(usuarioGuardado);
     }
     setCargando(false);
-  }, []);
+
+    // Regla estricta: en cada arranque en frío (cold start) aterrizar siempre en Inicio (/)
+    if (window.location.pathname !== '/') {
+      navigate('/', { replace: true });
+    }
+  }, [navigate]);
 
   // Inicialización y escucha reactiva del tema (Automático del teléfono / Claro / Oscuro)
   useEffect(() => {
@@ -36,11 +42,19 @@ export default function App() {
 
   const handleLogin = (userObj) => {
     setUsuario(userObj);
+    navigate('/', { replace: true, state: { resetTs: Date.now() } });
+  };
+
+  const handleSwitchUser = (userObj) => {
+    if (!userObj) return;
+    setUsuario(userObj);
+    navigate('/', { replace: true, state: { resetTs: Date.now() } });
   };
 
   const handleLogout = () => {
     AuthService.logout();
     setUsuario(null);
+    navigate('/', { replace: true });
   };
 
   if (cargando) return null;
@@ -53,21 +67,29 @@ export default function App() {
     <>
       <BannerAlarmaViva usuario={usuario} />
       <Routes key={usuario.username}>
-        <Route element={<MainLayout user={usuario} onLogout={handleLogout} />}>
+        <Route
+          element={
+            <MainLayout
+              user={usuario}
+              onLogout={handleLogout}
+              onSwitchUser={handleSwitchUser}
+            />
+          }
+        >
           {APP_MODULES.dashboard.enabled && (
             <Route path={APP_MODULES.dashboard.path} element={<Dashboard usuario={usuario} />} />
           )}
           {APP_MODULES.tratamientos.enabled && (
-            <Route path={APP_MODULES.tratamientos.path} element={<Tratamientos />} />
+            <Route path={APP_MODULES.tratamientos.path} element={<Tratamientos usuario={usuario} />} />
           )}
           {APP_MODULES.consultas.enabled && (
-            <Route path={APP_MODULES.consultas.path} element={<Consultas />} />
+            <Route path={APP_MODULES.consultas.path} element={<Consultas usuario={usuario} />} />
           )}
           {APP_MODULES.casos.enabled && (
-            <Route path={APP_MODULES.casos.path} element={<Casos />} />
+            <Route path={APP_MODULES.casos.path} element={<Casos usuario={usuario} />} />
           )}
           {APP_MODULES.examenes.enabled && (
-            <Route path={APP_MODULES.examenes.path} element={<Examenes />} />
+            <Route path={APP_MODULES.examenes.path} element={<Examenes usuario={usuario} />} />
           )}
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
