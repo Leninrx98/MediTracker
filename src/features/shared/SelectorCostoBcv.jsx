@@ -30,6 +30,8 @@ export default function SelectorCostoBcv({
   const hoyISO = getHoyISO();
   const fechaEfectiva = fechaReferencia || hoyISO;
   const esFechaHoy = fechaEfectiva === hoyISO;
+  const esFechaFutura = fechaEfectiva > hoyISO;
+  const esFechaPasada = fechaEfectiva < hoyISO;
   const monedaConsulta = tipoMoneda === 'EUR_BCV' ? 'EUR_BCV' : 'USD_BCV';
 
   useEffect(() => {
@@ -44,11 +46,12 @@ export default function SelectorCostoBcv({
     setSincronizando(false);
 
     if (res.ok) {
-      const nuevaTasa = res.tasas[monedaConsulta]?.valor || 0;
+      const infoFecha = CurrencyService.getTasaParaFecha(monedaConsulta, fechaEfectiva);
+      const nuevaTasa =
+        infoFecha.valor > 0 ? infoFecha.valor : res.tasas[monedaConsulta]?.valor || 0;
       if (nuevaTasa > 0) {
         onTasaBcvChange(nuevaTasa.toString());
-        const info = CurrencyService.getTasaParaFecha(monedaConsulta, hoyISO);
-        setInfoTasaActual(info);
+        setInfoTasaActual(infoFecha);
       }
     } else {
       setErrorSync(res.error);
@@ -73,32 +76,31 @@ export default function SelectorCostoBcv({
   const simboloMoneda = tipoMoneda === 'EUR_BCV' ? '€' : '$';
 
   return (
-    <div className="border-t border-gray-100 dark:border-gray-700 pt-2.5 space-y-2">
+    <div className="border-t border-stone-200 dark:border-stone-700 pt-2.5 space-y-2">
       <div className="flex justify-between items-center gap-2">
-        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+        <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
           Costo y Tasa BCV (Opcional)
         </p>
         <select
           value={tipoMoneda}
           onChange={(e) => onTipoMonedaChange(e.target.value)}
-          className="px-2 py-0.5 border border-gray-300 dark:border-gray-600 rounded text-[11px] font-bold bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 focus:outline-none"
+          className="px-2 py-0.5 border border-stone-300 dark:border-stone-600 rounded text-[11px] font-bold bg-stone-50 dark:bg-stone-700 text-stone-700 dark:text-stone-200 focus:outline-none"
         >
           <option value="USD_BCV">USD (BCV)</option>
           <option value="EUR_BCV">EUR (BCV)</option>
         </select>
       </div>
 
-      {/* Selector Táctil de Fecha del Gasto / Tasa */}
+      {/* Selector Táctil de Fecha del Gasto / Tasa (Sin límite máximo para tasas valor BCV futuras) */}
       {!ocultarSelectorFecha && (
-        <div className="flex items-center justify-between gap-2 bg-gray-50 dark:bg-gray-700/40 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600 dark:text-gray-300">
-            <Calendar size={13} className="text-blue-500" />
+        <div className="flex items-center justify-between gap-2 bg-stone-50 dark:bg-stone-700/40 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-600">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+            <Calendar size={13} className="text-amber-500" />
             <span>Fecha de referencia:</span>
           </span>
           <SelectorFechaTactil
             value={fechaEfectiva}
             onChange={handleCambioFecha}
-            maxDate={hoyISO}
             permitirLimpiar={false}
             compacto={true}
           />
@@ -128,9 +130,35 @@ export default function SelectorCostoBcv({
         </div>
       )}
 
+      {/* Aviso informativo cuando se elige una fecha futura (ej. tasa valor del lunes publicada el viernes) */}
+      {esFechaFutura && (
+        <div className="p-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-700/50 flex items-center justify-between gap-2 text-[10px] text-amber-800 dark:text-amber-300">
+          <span>
+            {infoTasaActual?.encontradaEnHistorial ? (
+              <>
+                Tasa valor del <strong>{formatearFechaCorta(fechaEfectiva)}</strong> aplicada automáticamente. Puedes editarla si es necesario.
+              </>
+            ) : (
+              <>
+                Fecha futura (<strong>{formatearFechaCorta(fechaEfectiva)}</strong>): usando tasa vigente publicada. Puedes sincronizar BCV o editarla manualmente.
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={handleSincronizarHoy}
+            disabled={sincronizando}
+            className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-stone-950 font-extrabold text-[10px] shrink-0 flex items-center gap-1 transition"
+          >
+            <RefreshCw size={11} className={sincronizando ? 'animate-spin' : ''} />
+            <span>{sincronizando ? '...' : 'Sync BCV'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Aviso informativo cuando se elige una fecha pasada (ej. ayer) */}
-      {!esFechaHoy && (
-        <div className="px-2.5 py-1.5 rounded-lg bg-blue-50/70 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50 text-[10px] text-blue-700 dark:text-blue-300">
+      {esFechaPasada && (
+        <div className="px-2.5 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 text-[10px] text-stone-600 dark:text-stone-300">
           {infoTasaActual?.encontradaEnHistorial ? (
             <span>
               Tasa guardada del <strong>{formatearFechaCorta(fechaEfectiva)}</strong> aplicada automáticamente. Puedes editarla si es necesario.
@@ -148,7 +176,7 @@ export default function SelectorCostoBcv({
       {/* Inputs Bidireccionales: Monto Bs | Tasa BCV (4 dec) | Monto Divisa */}
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Monto (Bs)</label>
+          <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">Monto (Bs)</label>
           <input
             type="number"
             step="0.01"
@@ -156,11 +184,11 @@ export default function SelectorCostoBcv({
             placeholder="0.00"
             value={montoBs}
             onChange={(e) => onMontoBsChange(e.target.value)}
-            className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-2 py-1.5 border border-stone-300 dark:border-stone-600 rounded-lg text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
         <div>
-          <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Tasa BCV</label>
+          <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">Tasa BCV</label>
           <input
             type="number"
             step="any"
@@ -168,11 +196,11 @@ export default function SelectorCostoBcv({
             placeholder="Ej. 916.6477"
             value={tasaBcv}
             onChange={(e) => onTasaBcvChange(e.target.value)}
-            className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-2 py-1.5 border border-stone-300 dark:border-stone-600 rounded-lg text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
         <div>
-          <label className="block text-[10px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+          <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
             Monto ({simboloMoneda})
           </label>
           <input
@@ -182,7 +210,7 @@ export default function SelectorCostoBcv({
             placeholder="0.00"
             value={montoDivisa}
             onChange={(e) => onMontoDivisaChange(e.target.value)}
-            className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-xs bg-transparent text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-2 py-1.5 border border-stone-300 dark:border-stone-600 rounded-lg text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
       </div>

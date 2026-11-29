@@ -6,9 +6,13 @@ import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 import SelectorCostoBcv from '../shared/SelectorCostoBcv';
+import SelectorFechaTactil from '../shared/SelectorFechaTactil';
+import SelectorHoraTactil from '../shared/SelectorHoraTactil';
 
 export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, examenAEditar = null }) {
   const [estudio, setEstudio] = useState('');
+  const [fecha, setFecha] = useState(getHoyISO());
+  const [hora, setHora] = useState('');
   const [esControlPropio, setEsControlPropio] = useState(false);
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
@@ -50,6 +54,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
         const infoTasa = CurrencyService.getTasaParaFecha(monedaGuardada, fechaGuardada);
 
         setEstudio(examenAEditar.estudio || '');
+        setFecha(examenAEditar.fecha || getHoyISO());
+        setHora(examenAEditar.hora || '');
         setEsControlPropio(esPropio);
         setMedico(esPropio ? '' : CatalogoService.normalizarTexto(examenAEditar.medico) || '');
         setEspecialidad(esPropio ? '' : CatalogoService.normalizarTexto(examenAEditar.especialidad) || '');
@@ -72,6 +78,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
         const infoTasa = CurrencyService.getTasaParaFecha('USD_BCV', hoy);
 
         setEstudio('');
+        setFecha(hoy);
+        setHora('');
         setEsControlPropio(false);
         setMedico('');
         setEspecialidad('');
@@ -194,6 +202,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
     const datosExamen = {
       estudio: estudio.trim(),
+      fecha: fecha || getHoyISO(),
+      hora: hora || '',
       esControlPropio: medicoFinal === 'Control Propio',
       medico: medicoFinal,
       especialidad: especialidadFinal,
@@ -245,6 +255,32 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                 onChange={(e) => setEstudio(e.target.value)}
                 className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 required
+              />
+            </div>
+
+            {/* Fecha y Hora Programada (Sincroniza también la fecha de referencia BCV) */}
+            <div className="grid grid-cols-2 gap-2">
+              <SelectorFechaTactil
+                label="Fecha de Cita / Estudio"
+                value={fecha}
+                onChange={(nuevaFecha) => {
+                  const val = nuevaFecha || getHoyISO();
+                  setFecha(val);
+                  setFechaTasa(val);
+                  const info = CurrencyService.getTasaParaFecha(tipoMoneda, val);
+                  if (info.valor > 0) {
+                    setTasaBcv(info.valor.toString());
+                  }
+                }}
+                permitirLimpiar={false}
+                required
+              />
+              <SelectorHoraTactil
+                label="Hora (Opcional)"
+                value={hora}
+                onChange={setHora}
+                placeholder="Sin hora"
+                permitirLimpiar={true}
               />
             </div>
 
