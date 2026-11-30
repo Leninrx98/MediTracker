@@ -1,5 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, FileText, User, Stethoscope, Building2, MapPin, Camera, Trash2, ExternalLink } from 'lucide-react';
+import {
+  X,
+  FileText,
+  User,
+  Stethoscope,
+  Building2,
+  MapPin,
+  Trash2,
+  ExternalLink,
+  BrainCircuit,
+  FileUp,
+  Sparkles
+} from 'lucide-react';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { CatalogoService } from '../../core/db/catalogoService';
@@ -26,8 +38,9 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
   const [tasaBcv, setTasaBcv] = useState('');
   const [montoUsd, setMontoUsd] = useState('');
 
-  // Referencia ligera al PDF de la orden médica o resultado escaneado
+  // Referencia ligera al PDF de la orden médica o resultado escaneado + Exámenes extra IA
   const [documentoRef, setDocumentoRef] = useState(null);
+  const [examenesExtraIA, setExamenesExtraIA] = useState([]);
   const [isEscanerOpen, setIsEscanerOpen] = useState(false);
 
   const [perfilesMedicos, setPerfilesMedicos] = useState([]);
@@ -42,6 +55,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     if (isOpen) {
       setPerfilesMedicos(CatalogoService.getPerfilesMedicos());
       setSugerenciasEspecialidades(CatalogoService.getEspecialidades());
+      setExamenesExtraIA([]);
 
       if (examenAEditar) {
         const esPropio =
@@ -104,6 +118,40 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const handleDocumentoGenerado = (ref) => {
+    setDocumentoRef(ref);
+    const est = ref?.datosEstructurados;
+    if (!est) return;
+
+    const medicoDoc = est.medico;
+    if (medicoDoc?.nombre) {
+      setEsControlPropio(false);
+      setMedico(CatalogoService.normalizarTexto(medicoDoc.nombre));
+    }
+    if (medicoDoc?.especialidad) {
+      setEspecialidad(CatalogoService.normalizarTexto(medicoDoc.especialidad));
+    }
+    if (est.fecha_documento?.valor_iso) {
+      setFecha(est.fecha_documento.valor_iso);
+      setFechaTasa(est.fecha_documento.valor_iso);
+    }
+
+    const listaEx = est.examenes_detectados || [];
+    if (listaEx.length > 0) {
+      const primero = listaEx[0];
+      const nombreCompleto = primero.indicaciones
+        ? `${primero.nombre_estudio} (${primero.indicaciones})`
+        : primero.nombre_estudio;
+      setEstudio(nombreCompleto || '');
+      if (primero.centro_sugerido && !centro.trim()) {
+        setCentro(primero.centro_sugerido);
+      }
+      if (listaEx.length > 1) {
+        setExamenesExtraIA(listaEx.slice(1));
+      }
+    }
+  };
+
   const handleCambioMedico = (valor) => {
     setMedico(valor);
     setMostrarMedicos(true);
@@ -165,6 +213,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
       await DocumentScannerService.eliminarPdfPorReferencia(documentoRef.docId);
     }
     setDocumentoRef(null);
+    setExamenesExtraIA([]);
   };
 
   if (!isOpen) return null;
@@ -221,6 +270,30 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
       ExamenesStorageService.actualizarExamen(examenAEditar.id, datosExamen);
     } else {
       ExamenesStorageService.saveExamen(datosExamen);
+
+      if (examenesExtraIA.length > 0) {
+        examenesExtraIA.forEach((ex) => {
+          const nombreEx = ex.indicaciones
+            ? `${ex.nombre_estudio} (${ex.indicaciones})`
+            : ex.nombre_estudio;
+          ExamenesStorageService.saveExamen({
+            estudio: nombreEx,
+            fecha: fecha || getHoyISO(),
+            hora: hora || '',
+            esControlPropio: medicoFinal === 'Control Propio',
+            medico: medicoFinal,
+            especialidad: especialidadFinal,
+            centro: ex.centro_sugerido || centro.trim() || 'Laboratorio / Centro Médico',
+            direccion: direccion.trim(),
+            documentoRef: documentoRef || null,
+            tipoMoneda,
+            fechaTasa: fechaTasa || getHoyISO(),
+            montoBs: 0,
+            tasaBcv: numTasa,
+            montoUsd: 0
+          });
+        });
+      }
     }
 
     onExamenAgregado();
@@ -231,7 +304,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
     <>
       <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
         <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
-          <div className="flex justify-between items-center mb-4">
+          <div className="flex justify-between items-center mb-3">
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <FileText size={20} />
               <h3 className="text-lg font-bold text-stone-800 dark:text-stone-100">
@@ -244,6 +317,72 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
+            {/* 1. ACCESO PRIORITARIO ARRIBA: ESCANEAR / SUBIR ORDEN MÉDICA */}
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
+              {documentoRef ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
+                      className="flex items-center gap-2 text-left min-w-0 flex-1 group"
+                    >
+                      <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-500 shrink-0">
+                        <FileText size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate group-hover:underline flex items-center gap-1">
+                          {documentoRef.nombreArchivo} <ExternalLink size={11} />
+                        </p>
+                        <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                          PDF anexado ({documentoRef.paginas} pág.)
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleQuitarDocumento}
+                      className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
+                      title="Quitar documento adjunto"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  {examenesExtraIA.length > 0 && (
+                    <div className="p-2 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-[11px] text-emerald-300 space-y-1">
+                      <p className="font-extrabold flex items-center gap-1">
+                        <Sparkles size={12} /> +{examenesExtraIA.length} examen(es) adicionales
+                        detectados:
+                      </p>
+                      <p className="text-[10px] opacity-90 truncate">
+                        {examenesExtraIA.map((x) => x.nombre_estudio).join(', ')}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEscanerOpen(true)}
+                  className="w-full flex items-center gap-3 text-left group"
+                >
+                  <div className="p-2.5 rounded-xl bg-amber-500 text-stone-950 shadow-sm shrink-0 group-hover:scale-105 transition-transform">
+                    <BrainCircuit size={20} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 block leading-tight">
+                      Subir Orden PDF o Foto (Autocompletar)
+                    </span>
+                    <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 leading-snug">
+                      Extrae los estudios solicitados y guarda el respaldo en PDF.
+                    </span>
+                  </div>
+                  <FileUp size={16} className="text-amber-500 shrink-0" />
+                </button>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Nombre del Estudio / Examen *
@@ -258,7 +397,6 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               />
             </div>
 
-            {/* Fecha y Hora Programada (Sincroniza también la fecha de referencia BCV) */}
             <div className="grid grid-cols-2 gap-2">
               <SelectorFechaTactil
                 label="Fecha de Cita / Estudio"
@@ -284,7 +422,6 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               />
             </div>
 
-            {/* Selector de Origen Clínico: Orden Médica vs Control Propio */}
             <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 space-y-2">
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -385,48 +522,6 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               )}
             </div>
 
-            {/* Orden Médica o Resultado Escaneado (Referencia PDF Ligera) */}
-            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700">
-              {documentoRef ? (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
-                    className="flex items-center gap-2 text-left min-w-0 flex-1 group"
-                  >
-                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 shrink-0">
-                      <FileText size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-amber-600 dark:text-amber-400 truncate group-hover:underline flex items-center gap-1">
-                        {documentoRef.nombreArchivo} <ExternalLink size={11} />
-                      </p>
-                      <p className="text-[10px] text-stone-400">
-                        {documentoRef.paginas} pág. • Guardado en Descargas
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuitarDocumento}
-                    className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
-                    title="Quitar documento adjunto"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEscanerOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-500 transition"
-                >
-                  <Camera size={15} />
-                  <span>Escanear Orden / Resultado (PDF)</span>
-                </button>
-              )}
-            </div>
-
             <div className="space-y-2 pt-1">
               <div>
                 <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
@@ -461,7 +556,6 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               </div>
             </div>
 
-            {/* Bloque Unificado de Costo, Fecha y Tasa BCV */}
             <SelectorCostoBcv
               tipoMoneda={tipoMoneda}
               onTipoMonedaChange={handleTipoMonedaChange}
@@ -487,7 +581,11 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
                 type="submit"
                 className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
               >
-                {examenAEditar ? 'Actualizar' : 'Guardar'}
+                {examenAEditar
+                  ? 'Actualizar'
+                  : examenesExtraIA.length > 0
+                    ? `Guardar (${1 + examenesExtraIA.length})`
+                    : 'Guardar'}
               </button>
             </div>
           </form>
@@ -498,8 +596,8 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
         isOpen={isEscanerOpen}
         onClose={() => setIsEscanerOpen(false)}
         tituloSugerido={estudio || 'Orden_Estudio'}
-        etiquetaContexto={`Documento para: ${estudio || 'Examen / Estudio'}`}
-        onPdfGenerado={(ref) => setDocumentoRef(ref)}
+        etiquetaContexto="Orden médica para autocompletar examen(es)"
+        onPdfGenerado={handleDocumentoGenerado}
       />
     </>
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
   Pill,
@@ -7,14 +7,19 @@ import {
   Bell,
   AlertTriangle,
   FileText,
-  Camera,
+  FileUp,
   Trash2,
   ExternalLink,
   Banknote,
   ChevronDown,
   ChevronUp,
   Package,
-  CalendarRange
+  CalendarRange,
+  BrainCircuit,
+  CheckCircle2,
+  XCircle,
+  History,
+  Sparkles
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
@@ -22,6 +27,7 @@ import { AlarmService } from '../../core/alarms/alarmService';
 import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import {
+  AdherenciaService,
   resolverInicioTratamientoISO,
   sumarDiasISO,
   diferenciaDiasISO
@@ -40,12 +46,21 @@ const PRESETS_DURACION = [
   { dias: null, label: 'Continuo' }
 ];
 
+const MODOS_TEMPORALES = [
+  { key: 'nuevo', label: 'Nuevo', desc: 'Inicia hoy o a futuro' },
+  { key: 'en_curso', label: 'En curso', desc: 'Inició días atrás' },
+  { key: 'historial', label: 'Historial', desc: 'Ya finalizado (Expediente)' }
+];
+
 export default function ModalNuevoTratamiento({
   isOpen,
   onClose,
   onTratamientoAgregado,
   tratamientoAEditar = null
 }) {
+  // Modo temporal: 'nuevo' | 'en_curso' | 'historial'
+  const [modoTemporal, setModoTemporal] = useState('nuevo');
+
   const [medicamento, setMedicamento] = useState('');
   const [dosis, setDosis] = useState('');
   const [frecuencia, setFrecuencia] = useState('');
@@ -70,8 +85,9 @@ export default function ModalNuevoTratamiento({
   const [tasaBcv, setTasaBcv] = useState('');
   const [montoDivisa, setMontoDivisa] = useState('');
 
-  // Referencia ligera al Récipe PDF anexado
+  // Referencia ligera al Récipe PDF anexado + Tratamientos extra detectados por IA
   const [documentoRef, setDocumentoRef] = useState(null);
+  const [tratamientosExtraIA, setTratamientosExtraIA] = useState([]);
   const [isEscanerOpen, setIsEscanerOpen] = useState(false);
 
   // Estados de Horario y Alarmas
@@ -80,6 +96,9 @@ export default function ModalNuevoTratamiento({
   const [intervaloSelect, setIntervaloSelect] = useState('8');
   const [intervaloPersonalizado, setIntervaloPersonalizado] = useState('3');
   const [diasSemana, setDiasSemana] = useState(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
+
+  // Mapa de llenado retroactivo inicial (solo para modoTemporal === 'en_curso' y creación)
+  const [celdasRetroactivas, setCeldasRetroactivas] = useState({});
 
   // Directorio Vinculado Médico + Especialidad desde CatalogoService
   const [perfilesMedicos, setPerfilesMedicos] = useState([]);
@@ -94,6 +113,8 @@ export default function ModalNuevoTratamiento({
     if (isOpen) {
       setPerfilesMedicos(CatalogoService.getPerfilesMedicos());
       setSugerenciasEspecialidades(CatalogoService.getEspecialidades());
+      setTratamientosExtraIA([]);
+      setCeldasRetroactivas({});
 
       if (tratamientoAEditar) {
         const monedaGuardada = tratamientoAEditar.moneda === 'EUR_BCV' ? 'EUR_BCV' : 'USD_BCV';
@@ -111,6 +132,7 @@ export default function ModalNuevoTratamiento({
 
         const inicioPrevio = resolverInicioTratamientoISO(tratamientoAEditar);
 
+        setModoTemporal(tratamientoAEditar.modoTemporal || 'nuevo');
         setMedicamento(tratamientoAEditar.medicamento || '');
         setDosis(tratamientoAEditar.dosis || '');
         setFrecuencia(tratamientoAEditar.frecuencia || '');
@@ -178,6 +200,7 @@ export default function ModalNuevoTratamiento({
         const hoy = getHoyISO();
         const infoTasa = CurrencyService.getTasaParaFecha('USD_BCV', hoy);
 
+        setModoTemporal('nuevo');
         setMedicamento('');
         setDosis('');
         setFrecuencia('');
@@ -215,7 +238,107 @@ export default function ModalNuevoTratamiento({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const intervaloEfectivo =
+    intervaloSelect === 'CUSTOM'
+      ? Math.min(24, Math.max(0.5, parseFloat(intervaloPersonalizado) || 1))
+      : Number(intervaloSelect);
+
+  const horasCalculadas = useMemo(() => {
+    if (!programarHorario || modoTemporal === 'historial') return [];
+    return AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo);
+  }, [programarHorario, modoTemporal, horaInicio, intervaloEfectivo]);
+
+  const diasRetroactivosPrevios = useMemo(() => {
+    if (tratamientoAEditar || modoTemporal !== 'en_curso') return [];
+    return AdherenciaService.generarDiasRetroactivosPrevios(fechaInicioISO, diasSemana);
+  }, [tratamientoAEditar, modoTemporal, fechaInicioISO, diasSemana]);
+
   if (!isOpen) return null;
+
+  const aplicarDatosTratamientoIA = (item, fechaDocISO = null, medicoDoc = null) => {
+    const hoy = getHoyISO();
+    const inicioBase = fechaDocISO || fechaInicioISO || hoy;
+
+    setMedicamento(item.medicamento || '');
+    setDosis(item.dosis || '');
+    setFrecuencia(
+      [item.frecuencia, item.indicaciones].filter(Boolean).join(' • ') || ''
+    );
+
+    if (medicoDoc?.nombre) {
+      setMedico(CatalogoService.normalizarTexto(medicoDoc.nombre));
+    }
+    if (medicoDoc?.especialidad) {
+      setEspecialidad(CatalogoService.normalizarTexto(medicoDoc.especialidad));
+    }
+
+    if (fechaDocISO) {
+      setFechaInicioISO(fechaDocISO);
+      if (fechaDocISO < hoy && !tratamientoAEditar) {
+        setModoTemporal('en_curso');
+      }
+    }
+
+    if (item.duracion_dias && Number(item.duracion_dias) > 0) {
+      setFechaFinISO(sumarDiasISO(inicioBase, Number(item.duracion_dias)));
+    }
+
+    if (item.intervalo_horas && Number(item.intervalo_horas) > 0) {
+      setProgramarHorario(true);
+      const intervStr = String(item.intervalo_horas);
+      if (INTERVALOS_PREDEFINIDOS.includes(intervStr)) {
+        setIntervaloSelect(intervStr);
+      } else {
+        setIntervaloSelect('CUSTOM');
+        setIntervaloPersonalizado(intervStr);
+      }
+    }
+  };
+
+  const handleDocumentoGenerado = (ref) => {
+    setDocumentoRef(ref);
+    const est = ref?.datosEstructurados;
+    if (!est) return;
+
+    const fechaDoc = est.fecha_documento?.valor_iso || null;
+    const medicoDoc = est.medico || null;
+
+    if (medicoDoc?.nombre && !medico.trim()) {
+      setMedico(CatalogoService.normalizarTexto(medicoDoc.nombre));
+    }
+    if (medicoDoc?.especialidad && !especialidad.trim()) {
+      setEspecialidad(CatalogoService.normalizarTexto(medicoDoc.especialidad));
+    }
+
+    const listaMed = est.tratamientos_detectados || [];
+    if (listaMed.length > 0) {
+      aplicarDatosTratamientoIA(listaMed[0], fechaDoc, medicoDoc);
+      if (listaMed.length > 1) {
+        setTratamientosExtraIA(
+          listaMed.slice(1).map((m) => ({
+            ...m,
+            fechaDocISO: fechaDoc,
+            medicoDoc
+          }))
+        );
+      }
+    }
+  };
+
+  const handleCambiarModoTemporal = (nuevoModo) => {
+    setModoTemporal(nuevoModo);
+    const hoy = getHoyISO();
+    if (nuevoModo === 'en_curso' && fechaInicioISO >= hoy) {
+      setFechaInicioISO(sumarDiasISO(hoy, -1));
+    } else if (nuevoModo === 'nuevo' && fechaInicioISO < hoy) {
+      setFechaInicioISO(hoy);
+    } else if (nuevoModo === 'historial') {
+      setProgramarHorario(false);
+      if (!fechaFinISO) {
+        setFechaFinISO(hoy);
+      }
+    }
+  };
 
   const handleAplicarPresetDuracion = (dias) => {
     if (!dias) {
@@ -236,6 +359,29 @@ export default function ModalNuevoTratamiento({
 
   const duracionCalculada =
     fechaInicioISO && fechaFinISO ? diferenciaDiasISO(fechaInicioISO, fechaFinISO) : null;
+
+  const toggleCeldaRetroactiva = (fechaISO, hora) => {
+    const key = `${fechaISO}_${hora}`;
+    setCeldasRetroactivas((prev) => {
+      const actual = prev[key];
+      const siguiente =
+        !actual ? 'cumplida' : actual === 'cumplida' ? 'no_cumplida' : undefined;
+      const copia = { ...prev };
+      if (!siguiente) delete copia[key];
+      else copia[key] = siguiente;
+      return copia;
+    });
+  };
+
+  const marcarTodoRetroactivoCumplido = () => {
+    const nuevoMapa = {};
+    diasRetroactivosPrevios.forEach((d) => {
+      horasCalculadas.forEach((h) => {
+        nuevoMapa[`${d.fechaISO}_${h}`] = 'cumplida';
+      });
+    });
+    setCeldasRetroactivas(nuevoMapa);
+  };
 
   const handleTipoMonedaChange = (nuevaMoneda) => {
     setMoneda(nuevaMoneda);
@@ -313,15 +459,6 @@ export default function ModalNuevoTratamiento({
     );
   };
 
-  const intervaloEfectivo =
-    intervaloSelect === 'CUSTOM'
-      ? Math.min(24, Math.max(0.5, parseFloat(intervaloPersonalizado) || 1))
-      : Number(intervaloSelect);
-
-  const horasCalculadas = programarHorario
-    ? AlarmService.calcularHorasToma(horaInicio, intervaloEfectivo)
-    : [];
-
   const formatearIntervaloLegible = (horas) => {
     if (horas === 0.5) return 'Cada 30 min';
     if (horas === 1) return 'Cada 1 hora';
@@ -333,6 +470,7 @@ export default function ModalNuevoTratamiento({
       await DocumentScannerService.eliminarPdfPorReferencia(documentoRef.docId);
     }
     setDocumentoRef(null);
+    setTratamientosExtraIA([]);
   };
 
   const handleSubmit = (e) => {
@@ -355,13 +493,16 @@ export default function ModalNuevoTratamiento({
           ? CurrencyService.convertFromVes(numBs, 'USD_BCV')
           : numDivisa;
 
+    const horarioActivo = programarHorario && modoTemporal !== 'historial';
+
     const frecuenciaFinal =
       frecuencia.trim() ||
-      (programarHorario
+      (horarioActivo
         ? `${formatearIntervaloLegible(intervaloEfectivo)} (${AlarmService.formatearDias(diasSemana)})`
         : '');
 
-    const tieneStockValido = stockActual !== '' && stockActual !== null && !isNaN(Number(stockActual));
+    const tieneStockValido =
+      stockActual !== '' && stockActual !== null && !isNaN(Number(stockActual));
 
     const inicioFinalISO = fechaInicioISO || getHoyISO();
     const finFinalISO = fechaFinISO && fechaFinISO >= inicioFinalISO ? fechaFinISO : null;
@@ -370,12 +511,18 @@ export default function ModalNuevoTratamiento({
     const [y, m, d] = inicioFinalISO.split('-');
     const fechaInicioLegible = `${d}/${m}/${y}`;
 
+    const medicoNorm = CatalogoService.normalizarTexto(medico) || 'General / Sin Médico';
+    const espNorm = CatalogoService.normalizarTexto(especialidad) || 'General';
+
     const datosTratamiento = {
+      modoTemporal,
+      esHistorialExpediente: modoTemporal === 'historial',
+      retroactivoCerrado: modoTemporal === 'en_curso',
       medicamento: medicamento.trim(),
       dosis: dosis.trim(),
       frecuencia: frecuenciaFinal,
-      medico: CatalogoService.normalizarTexto(medico) || 'General / Sin Médico',
-      especialidad: CatalogoService.normalizarTexto(especialidad) || 'General',
+      medico: medicoNorm,
+      especialidad: espNorm,
       documentoRef: documentoRef || null,
       stockActual: tieneStockValido ? Math.max(0, Number(stockActual)) : null,
       stockMinimo: tieneStockValido ? Math.max(0, Number(stockMinimo) || 0) : null,
@@ -386,10 +533,10 @@ export default function ModalNuevoTratamiento({
       montoVes: tieneCosto ? Number(numBs.toFixed(2)) : null,
       tasaAplicada: tieneCosto && numTasa > 0 ? numTasa : null,
       fechaTasa: fechaTasa || getHoyISO(),
-      horaInicio: programarHorario ? horaInicio : null,
-      intervaloHoras: programarHorario ? intervaloEfectivo : null,
-      diasSemana: programarHorario ? diasSemana : [],
-      horasCalculadas,
+      horaInicio: horarioActivo ? horaInicio : null,
+      intervaloHoras: horarioActivo ? intervaloEfectivo : null,
+      diasSemana: horarioActivo ? diasSemana : [],
+      horasCalculadas: horarioActivo ? horasCalculadas : [],
       fechaInicioISO: inicioFinalISO,
       fechaFinISO: finFinalISO,
       duracionDias: duracionFinal,
@@ -400,7 +547,54 @@ export default function ModalNuevoTratamiento({
     if (tratamientoAEditar) {
       StorageService.actualizarTratamiento(tratamientoAEditar.id, datosTratamiento);
     } else {
-      StorageService.saveTratamiento(datosTratamiento);
+      const resGuardado = StorageService.saveTratamiento(datosTratamiento);
+      if (
+        resGuardado?.registroGuardado &&
+        modoTemporal === 'en_curso' &&
+        Object.keys(celdasRetroactivas).length > 0
+      ) {
+        AdherenciaService.aplicarLlenadoRetroactivoInicial(
+          resGuardado.registroGuardado,
+          celdasRetroactivas
+        );
+      }
+
+      // Guardar también medicamentos adicionales detectados en el mismo récipe
+      if (tratamientosExtraIA.length > 0) {
+        tratamientosExtraIA.forEach((extra) => {
+          const intervEx = Number(extra.intervalo_horas) || null;
+          const horasEx =
+            intervEx && modoTemporal !== 'historial'
+              ? AlarmService.calcularHorasToma(horaInicio || '08:00', intervEx)
+              : [];
+          const finExISO =
+            extra.duracion_dias && Number(extra.duracion_dias) > 0
+              ? sumarDiasISO(inicioFinalISO, Number(extra.duracion_dias))
+              : finFinalISO;
+
+          StorageService.saveTratamiento({
+            modoTemporal,
+            esHistorialExpediente: modoTemporal === 'historial',
+            retroactivoCerrado: modoTemporal === 'en_curso',
+            medicamento: extra.medicamento,
+            dosis: extra.dosis || '',
+            frecuencia:
+              [extra.frecuencia, extra.indicaciones].filter(Boolean).join(' • ') || '',
+            medico: medicoNorm,
+            especialidad: espNorm,
+            documentoRef: documentoRef || null,
+            horaInicio: horasEx.length > 0 ? horaInicio || '08:00' : null,
+            intervaloHoras: horasEx.length > 0 ? intervEx : null,
+            diasSemana: horasEx.length > 0 ? diasSemana : [],
+            horasCalculadas: horasEx,
+            fechaInicioISO: inicioFinalISO,
+            fechaFinISO: finExISO,
+            duracionDias: finExISO ? diferenciaDiasISO(inicioFinalISO, finExISO) : null,
+            fechaRegistroISO: `${inicioFinalISO}T08:00:00.000Z`,
+            fechaInicio: fechaInicioLegible
+          });
+        });
+      }
     }
 
     onTratamientoAgregado();
@@ -415,7 +609,7 @@ export default function ModalNuevoTratamiento({
     <>
       <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
         <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
-          <div className="flex justify-between items-center mb-4">
+          <div className="flex justify-between items-center mb-3">
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <Pill size={20} />
               <h3 className="text-lg font-bold text-stone-800 dark:text-stone-100">
@@ -430,25 +624,125 @@ export default function ModalNuevoTratamiento({
             </button>
           </div>
 
-          {tratamientoAEditar && tratamientoAEditar.horasCalculadas?.length > 0 && (
-            <div className="mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
-              <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-              <p>
-                <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda{' '}
-                <strong>eliminar manualmente las alarmas antiguas</strong> en el calendario/reloj de tu teléfono.
-              </p>
-            </div>
-          )}
-
           <form onSubmit={handleSubmit} className="space-y-3">
-            {/* 1. Núcleo Clínico Prioritario */}
+            {/* 1. ACCESO PRIORITARIO ARRIBA: ESCANEAR / SUBIR RÉCIPE PARA AUTOCOMPLETAR Y GUARDAR PDF */}
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
+              {documentoRef ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
+                      className="flex items-center gap-2 text-left min-w-0 flex-1 group"
+                    >
+                      <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-500 shrink-0">
+                        <FileText size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate group-hover:underline flex items-center gap-1">
+                          {documentoRef.nombreArchivo} <ExternalLink size={11} />
+                        </p>
+                        <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                          PDF anexado ({documentoRef.paginas} pág.)
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleQuitarDocumento}
+                      className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
+                      title="Quitar récipe adjunto"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  {tratamientosExtraIA.length > 0 && (
+                    <div className="p-2 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-[11px] text-emerald-300 space-y-1">
+                      <p className="font-extrabold flex items-center gap-1">
+                        <Sparkles size={12} /> +{tratamientosExtraIA.length} medicamento(s) extra
+                        detectados en este récipe:
+                      </p>
+                      <p className="text-[10px] opacity-90 truncate">
+                        {tratamientosExtraIA.map((x) => x.medicamento).join(', ')} (se guardarán
+                        automáticamente al pulsar Guardar)
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEscanerOpen(true)}
+                  className="w-full flex items-center gap-3 text-left group"
+                >
+                  <div className="p-2.5 rounded-xl bg-amber-500 text-stone-950 shadow-sm shrink-0 group-hover:scale-105 transition-transform">
+                    <BrainCircuit size={20} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 block leading-tight">
+                      Subir Récipe PDF o Foto (Autocompletar)
+                    </span>
+                    <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 leading-snug">
+                      Extrae medicamentos y dosis con IA y guarda el respaldo en PDF.
+                    </span>
+                  </div>
+                  <FileUp size={16} className="text-amber-500 shrink-0" />
+                </button>
+              )}
+            </div>
+
+            {/* 2. SELECTOR DE MODO TEMPORAL (Nuevo | En curso | Historial) */}
+            {!tratamientoAEditar && (
+              <div className="p-2 rounded-xl bg-stone-100 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5">
+                <div className="grid grid-cols-3 gap-1">
+                  {MODOS_TEMPORALES.map((m) => {
+                    const activo = modoTemporal === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => handleCambiarModoTemporal(m.key)}
+                        className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold transition text-center ${
+                          activo
+                            ? 'bg-amber-500 text-stone-950 shadow-xs'
+                            : 'text-stone-600 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 text-center">
+                  {modoTemporal === 'nuevo' &&
+                    'Inicia hoy o en una fecha futura con seguimiento activo.'}
+                  {modoTemporal === 'en_curso' &&
+                    'Para récipes que ya empezaste: permite marcar tus tomas previas.'}
+                  {modoTemporal === 'historial' &&
+                    'Se archiva directo en tu Expediente sin activar alarmas ni alertas.'}
+                </p>
+              </div>
+            )}
+
+            {tratamientoAEditar && tratamientoAEditar.horasCalculadas?.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p>
+                  <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda{' '}
+                  <strong>eliminar manualmente las alarmas antiguas</strong> en tu teléfono.
+                </p>
+              </div>
+            )}
+
+            {/* 3. Núcleo Clínico Prioritario */}
             <div>
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Tratamiento / Medicamento / Terapia *
               </label>
               <input
                 type="text"
-                placeholder="Ej. Lágrimas artificiales, Tachipirín, Fisioterapia"
+                placeholder="Ej. Amoxicilina, Lágrimas artificiales, Fisioterapia"
                 value={medicamento}
                 onChange={(e) => setMedicamento(e.target.value)}
                 className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -463,7 +757,7 @@ export default function ModalNuevoTratamiento({
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej. 1 gota por ojo"
+                  placeholder="Ej. 500 mg / 1 tab"
                   value={dosis}
                   onChange={(e) => setDosis(e.target.value)}
                   className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -483,7 +777,7 @@ export default function ModalNuevoTratamiento({
               </div>
             </div>
 
-            {/* 2. Vigencia en Calendario (Desde -> Hasta) */}
+            {/* 4. Vigencia en Calendario (Desde -> Hasta) */}
             <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
@@ -520,7 +814,6 @@ export default function ModalNuevoTratamiento({
                 </div>
               </div>
 
-              {/* Atajos Rápidos de Duración */}
               <div className="flex flex-wrap gap-1.5">
                 {PRESETS_DURACION.map((preset) => {
                   const activo =
@@ -545,138 +838,207 @@ export default function ModalNuevoTratamiento({
               </div>
             </div>
 
-            {/* 3. Configurador de Horarios y Alarmas */}
-            <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-stone-900/70 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
-                  <Bell size={14} /> Programar Horario y Alarmas
-                </span>
-                <input
-                  type="checkbox"
-                  checked={programarHorario}
-                  onChange={(e) => setProgramarHorario(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500 rounded"
-                />
-              </label>
+            {/* 5. Configurador de Horarios y Alarmas (Oculto si es Historial finalizado) */}
+            {modoTemporal !== 'historial' ? (
+              <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-stone-900/70 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
+                    <Bell size={14} /> Programar Horario y Alarmas
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={programarHorario}
+                    onChange={(e) => setProgramarHorario(e.target.checked)}
+                    className="w-4 h-4 accent-amber-500 rounded"
+                  />
+                </label>
 
-              {programarHorario && (
-                <div className="space-y-2.5 pt-1 border-t border-amber-200/60 dark:border-stone-700">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                        1ra Toma / Sesión
-                      </label>
-                      <SelectorHoraTactil
-                        value={horaInicio}
-                        onChange={(nuevaHora) => setHoraInicio(nuevaHora)}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                        Repetir Cada
-                      </label>
-                      <select
-                        value={intervaloSelect}
-                        onChange={(e) => setIntervaloSelect(e.target.value)}
-                        className="w-full px-2 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100"
-                      >
-                        <option value="0.5">Cada 30 min</option>
-                        <option value="1">Cada 1 hora</option>
-                        <option value="2">Cada 2 horas</option>
-                        <option value="4">Cada 4 horas</option>
-                        <option value="6">Cada 6 horas</option>
-                        <option value="8">Cada 8 horas</option>
-                        <option value="12">Cada 12 horas</option>
-                        <option value="24">1 vez al día (24h)</option>
-                        <option value="CUSTOM">Personalizado...</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {intervaloSelect === 'CUSTOM' && (
-                    <div className="flex items-center justify-between gap-2 bg-white dark:bg-stone-800 p-2 rounded-lg border border-amber-300/60 dark:border-stone-600">
-                      <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">
-                        Intervalo en horas (0.5 a 24):
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0.5"
-                        max="24"
-                        value={intervaloPersonalizado}
-                        onChange={(e) => setIntervaloPersonalizado(e.target.value)}
-                        className="w-20 px-2 py-1 border border-stone-300 dark:border-stone-600 rounded text-xs font-bold text-center bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-100"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-300">
-                        Días de aplicación
-                      </span>
-                      <div className="flex gap-1.5 text-[10px] font-bold">
-                        <button
-                          type="button"
-                          onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI'])}
-                          className="text-amber-600 dark:text-amber-400 hover:underline"
+                {programarHorario && (
+                  <div className="space-y-2.5 pt-1 border-t border-amber-200/60 dark:border-stone-700">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
+                          1ra Toma / Sesión
+                        </label>
+                        <SelectorHoraTactil
+                          value={horaInicio}
+                          onChange={(nuevaHora) => setHoraInicio(nuevaHora)}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
+                          Repetir Cada
+                        </label>
+                        <select
+                          value={intervaloSelect}
+                          onChange={(e) => setIntervaloSelect(e.target.value)}
+                          className="w-full px-2 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100"
                         >
-                          Lun-Vie
-                        </button>
-                        <span className="text-stone-400">•</span>
-                        <button
-                          type="button"
-                          onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'])}
-                          className="text-amber-600 dark:text-amber-400 hover:underline"
-                        >
-                          Todos
-                        </button>
+                          <option value="0.5">Cada 30 min</option>
+                          <option value="1">Cada 1 hora</option>
+                          <option value="2">Cada 2 horas</option>
+                          <option value="4">Cada 4 horas</option>
+                          <option value="6">Cada 6 horas</option>
+                          <option value="8">Cada 8 horas</option>
+                          <option value="12">Cada 12 horas</option>
+                          <option value="24">1 vez al día (24h)</option>
+                          <option value="CUSTOM">Personalizado...</option>
+                        </select>
                       </div>
                     </div>
-                    <div className="grid grid-cols-7 gap-1">
-                      {AlarmService.DIAS_SEMANA.map((dia) => {
-                        const activo = diasSemana.includes(dia.key);
-                        return (
+
+                    {intervaloSelect === 'CUSTOM' && (
+                      <div className="flex items-center justify-between gap-2 bg-white dark:bg-stone-800 p-2 rounded-lg border border-amber-300/60 dark:border-stone-600">
+                        <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+                          Intervalo en horas (0.5 a 24):
+                        </label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0.5"
+                          max="24"
+                          value={intervaloPersonalizado}
+                          onChange={(e) => setIntervaloPersonalizado(e.target.value)}
+                          className="w-20 px-2 py-1 border border-stone-300 dark:border-stone-600 rounded text-xs font-bold text-center bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-100"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-300">
+                          Días de aplicación
+                        </span>
+                        <div className="flex gap-1.5 text-[10px] font-bold">
                           <button
-                            key={dia.key}
                             type="button"
-                            onClick={() => toggleDia(dia.key)}
-                            className={`py-1 rounded text-[10px] font-bold transition ${
-                              activo
-                                ? 'bg-amber-500 text-stone-950'
-                                : 'bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-600'
-                            }`}
+                            onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI'])}
+                            className="text-amber-600 dark:text-amber-400 hover:underline"
                           >
-                            {dia.label.slice(0, 2)}
+                            Lun-Vie
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {horasCalculadas.length > 0 && (
-                    <div className="bg-white dark:bg-stone-800 p-2 rounded-lg border border-stone-200 dark:border-stone-700">
-                      <span className="text-[10px] text-stone-400 block mb-1">
-                        Horas generadas ({horasCalculadas.length} toma
-                        {horasCalculadas.length > 1 ? 's' : ''}/día):
-                      </span>
-                      <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
-                        {horasCalculadas.map((h) => (
-                          <span
-                            key={h}
-                            className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold"
+                          <span className="text-stone-400">•</span>
+                          <button
+                            type="button"
+                            onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'])}
+                            className="text-amber-600 dark:text-amber-400 hover:underline"
                           >
-                            {h}
-                          </span>
-                        ))}
+                            Todos
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {AlarmService.DIAS_SEMANA.map((dia) => {
+                          const activo = diasSemana.includes(dia.key);
+                          return (
+                            <button
+                              key={dia.key}
+                              type="button"
+                              onClick={() => toggleDia(dia.key)}
+                              className={`py-1 rounded text-[10px] font-bold transition ${
+                                activo
+                                  ? 'bg-amber-500 text-stone-950'
+                                  : 'bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-600'
+                              }`}
+                            >
+                              {dia.label.slice(0, 2)}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
 
-            {/* 4. Médico Tratante */}
+                    {horasCalculadas.length > 0 && (
+                      <div className="bg-white dark:bg-stone-800 p-2 rounded-lg border border-stone-200 dark:border-stone-700">
+                        <span className="text-[10px] text-stone-400 block mb-1">
+                          Horas generadas ({horasCalculadas.length} toma
+                          {horasCalculadas.length > 1 ? 's' : ''}/día):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
+                          {horasCalculadas.map((h) => (
+                            <span
+                              key={h}
+                              className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold"
+                            >
+                              {h}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* EXCEPCIÓN CONTROLADA: LLENADO INICIAL RETROACTIVO PARA TRATAMIENTO EN CURSO */}
+                    {!tratamientoAEditar &&
+                      modoTemporal === 'en_curso' &&
+                      diasRetroactivosPrevios.length > 0 &&
+                      horasCalculadas.length > 0 && (
+                        <div className="p-2.5 rounded-xl bg-stone-900 border border-amber-500/50 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wide text-amber-400">
+                              Llenado Inicial Retroactivo ({diasRetroactivosPrevios.length} día(s))
+                            </span>
+                            <button
+                              type="button"
+                              onClick={marcarTodoRetroactivoCumplido}
+                              className="text-[10px] font-bold text-emerald-400 hover:underline shrink-0"
+                            >
+                              Marcar todo cumplido
+                            </button>
+                          </div>
+                          <p className="text-[10px] text-stone-400">
+                            Toca cada hora previa para indicar si la cumpliste (✓) u omitiste (✗).
+                            Luego quedará sellado como inmutable.
+                          </p>
+                          <div className="max-h-36 overflow-y-auto no-scrollbar space-y-1.5">
+                            {diasRetroactivosPrevios.map((dia) => (
+                              <div
+                                key={dia.fechaISO}
+                                className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-stone-800/80 text-[10px]"
+                              >
+                                <span className="font-bold text-stone-200 shrink-0 capitalize">
+                                  Día {dia.diaNumero} ({dia.fechaCorta})
+                                </span>
+                                <div className="flex flex-wrap justify-end gap-1">
+                                  {horasCalculadas.map((h) => {
+                                    const estado = celdasRetroactivas[`${dia.fechaISO}_${h}`];
+                                    return (
+                                      <button
+                                        key={h}
+                                        type="button"
+                                        onClick={() => toggleCeldaRetroactiva(dia.fechaISO, h)}
+                                        className={`px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-0.5 transition ${
+                                          estado === 'cumplida'
+                                            ? 'bg-emerald-600 text-white'
+                                            : estado === 'no_cumplida'
+                                              ? 'bg-red-600 text-white'
+                                              : 'bg-stone-700 text-stone-300'
+                                        }`}
+                                      >
+                                        <span>{h}</span>
+                                        {estado === 'cumplida' && <CheckCircle2 size={10} />}
+                                        {estado === 'no_cumplida' && <XCircle size={10} />}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-xl bg-stone-100 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 flex items-center gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+                <History size={15} className="text-amber-500 shrink-0" />
+                <span>
+                  Este tratamiento se guardará directamente en <strong>Tratamientos → Archivo</strong> como antecedente médico finalizado.
+                </span>
+              </div>
+            )}
+
+            {/* 6. Médico Tratante */}
             <div className="border-t border-stone-200 dark:border-stone-700 pt-2">
               <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">
                 Médico Tratante
@@ -749,122 +1111,82 @@ export default function ModalNuevoTratamiento({
               </div>
             </div>
 
-            {/* 5. Récipe / Orden Médica Escaneada */}
-            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700">
-              {documentoRef ? (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
-                    className="flex items-center gap-2 text-left min-w-0 flex-1 group"
-                  >
-                    <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 shrink-0">
-                      <FileText size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-amber-600 dark:text-amber-400 truncate group-hover:underline flex items-center gap-1">
-                        {documentoRef.nombreArchivo} <ExternalLink size={11} />
-                      </p>
-                      <p className="text-[10px] text-stone-400">
-                        {documentoRef.paginas} pág. • Guardado en Descargas
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuitarDocumento}
-                    className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
-                    title="Quitar récipe adjunto"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ) : (
+            {/* 7. Acordeón Opcional de Inventario / Stock */}
+            {modoTemporal !== 'historial' && (
+              <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/50 overflow-hidden">
                 <button
                   type="button"
-                  onClick={() => setIsEscanerOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-500 transition"
+                  onClick={() => setStockAbierto((prev) => !prev)}
+                  className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-stone-100 dark:hover:bg-stone-800/70 transition"
                 >
-                  <Camera size={15} />
-                  <span>Escanear / Anexar Récipe (PDF)</span>
+                  <span className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
+                    <Package size={15} className="text-amber-500" />
+                    <span>Control de Stock / Inventario (Opcional)</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {tieneStockPreview && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
+                        {stockActual} {unidadStock}
+                      </span>
+                    )}
+                    {stockAbierto ? (
+                      <ChevronUp size={15} className="text-stone-400" />
+                    ) : (
+                      <ChevronDown size={15} className="text-stone-400" />
+                    )}
+                  </div>
                 </button>
-              )}
-            </div>
 
-            {/* 6. Acordeón Opcional de Inventario / Stock */}
-            <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/50 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setStockAbierto((prev) => !prev)}
-                className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-stone-100 dark:hover:bg-stone-800/70 transition"
-              >
-                <span className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
-                  <Package size={15} className="text-amber-500" />
-                  <span>Control de Stock / Inventario (Opcional)</span>
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {tieneStockPreview && (
-                    <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
-                      {stockActual} {unidadStock}
-                    </span>
-                  )}
-                  {stockAbierto ? (
-                    <ChevronUp size={15} className="text-stone-400" />
-                  ) : (
-                    <ChevronDown size={15} className="text-stone-400" />
-                  )}
-                </div>
-              </button>
+                {stockAbierto && (
+                  <div className="px-3 pb-3 pt-1 border-t border-stone-200/70 dark:border-stone-700/70 grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                        Disponible
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="Ej. 30"
+                        value={stockActual}
+                        onChange={(e) => setStockActual(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                        Alerta en
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="3"
+                        value={stockMinimo}
+                        onChange={(e) => setStockMinimo(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                        Unidad
+                      </label>
+                      <select
+                        value={unidadStock}
+                        onChange={(e) => setUnidadStock(e.target.value)}
+                        className="w-full px-1.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-semibold text-stone-800 dark:text-stone-100"
+                      >
+                        <option value="tabletas">tabletas</option>
+                        <option value="cápsulas">cápsulas</option>
+                        <option value="ml">ml</option>
+                        <option value="gotas">gotas</option>
+                        <option value="unidades">unidades</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-              {stockAbierto && (
-                <div className="px-3 pb-3 pt-1 border-t border-stone-200/70 dark:border-stone-700/70 grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                      Disponible
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="Ej. 30"
-                      value={stockActual}
-                      onChange={(e) => setStockActual(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                      Alerta en
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="3"
-                      value={stockMinimo}
-                      onChange={(e) => setStockMinimo(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                      Unidad
-                    </label>
-                    <select
-                      value={unidadStock}
-                      onChange={(e) => setUnidadStock(e.target.value)}
-                      className="w-full px-1.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-semibold text-stone-800 dark:text-stone-100"
-                    >
-                      <option value="tabletas">tabletas</option>
-                      <option value="cápsulas">cápsulas</option>
-                      <option value="ml">ml</option>
-                      <option value="gotas">gotas</option>
-                      <option value="unidades">unidades</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 7. Acordeón Opcional de Costo y Tasa BCV */}
+            {/* 8. Acordeón Opcional de Costo y Tasa BCV */}
             <div className="rounded-xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-900/50 overflow-hidden">
               <button
                 type="button"
@@ -919,7 +1241,13 @@ export default function ModalNuevoTratamiento({
                 type="submit"
                 className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
               >
-                {tratamientoAEditar ? 'Actualizar' : 'Guardar'}
+                {tratamientoAEditar
+                  ? 'Actualizar'
+                  : tratamientosExtraIA.length > 0
+                    ? `Guardar (${1 + tratamientosExtraIA.length})`
+                    : modoTemporal === 'historial'
+                      ? 'Archivar en Expediente'
+                      : 'Guardar'}
               </button>
             </div>
           </form>
@@ -930,8 +1258,8 @@ export default function ModalNuevoTratamiento({
         isOpen={isEscanerOpen}
         onClose={() => setIsEscanerOpen(false)}
         tituloSugerido={medicamento || 'Recipe_Medico'}
-        etiquetaContexto={`Récipe para: ${medicamento || 'Tratamiento'}`}
-        onPdfGenerado={(ref) => setDocumentoRef(ref)}
+        etiquetaContexto="Récipe para autocompletar tratamiento(s)"
+        onPdfGenerado={handleDocumentoGenerado}
       />
     </>
   );

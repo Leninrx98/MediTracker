@@ -8,18 +8,26 @@ import {
   Trash2,
   Clock,
   Banknote,
-  ArrowLeft
+  ArrowLeft,
+  BrainCircuit,
+  CheckCircle2
 } from 'lucide-react';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
+import { StorageService } from '../../core/db/storage';
+import { ExamenesStorageService } from '../../core/db/examenesStorage';
+import { AlarmService } from '../../core/alarms/alarmService';
+import { sumarDiasISO } from '../../core/db/adherenciaService';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import ModalNuevaConsulta from './ModalNuevaConsulta';
+import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 
 export default function Consultas() {
   const location = useLocation();
   const [consultas, setConsultas] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isExpressOpen, setIsExpressOpen] = useState(false);
+  const [bannerExpress, setBannerExpress] = useState(null);
 
-  // Nivel 2: especialista enfocado en el mapa conceptual
   const [grupoActivoKey, setGrupoActivoKey] = useState(null);
   const [indiceCarrusel, setIndiceCarrusel] = useState(0);
   const carruselRef = useRef(null);
@@ -32,11 +40,130 @@ export default function Consultas() {
     cargarConsultas();
   }, []);
 
-  // Auto-contracción al volver a entrar a la vista
   useEffect(() => {
     setGrupoActivoKey(null);
     setIndiceCarrusel(0);
   }, [location.pathname, location.key]);
+
+  const normalizarTexto = (str) => {
+    if (!str) return '';
+    return str
+      .toLowerCase()
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  };
+
+  const hoyISO = getHoyISO();
+
+  const handleRegistroExpressCompletado = (ref) => {
+    const est = ref?.datosEstructurados;
+    if (!est) {
+      setBannerExpress(`PDF "${ref.nombreArchivo}" guardado.`);
+      setTimeout(() => setBannerExpress(null), 4000);
+      return;
+    }
+
+    const medicoNorm = normalizarTexto(est.medico?.nombre) || 'Médico Registrado';
+    const espNorm = normalizarTexto(est.medico?.especialidad) || 'General';
+    const fechaDoc = est.fecha_documento?.valor_iso || hoyISO;
+
+    const listaMed = est.tratamientos_detectados || [];
+    const listaEx = est.examenes_detectados || [];
+
+    // 1. Registrar la consulta / informe en Consultas
+    const resumenMotivo = [
+      listaMed.length > 0 ? `${listaMed.length} tratamiento(s)` : null,
+      listaEx.length > 0 ? `${listaEx.length} examen(es)` : null
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
+    ConsultasStorageService.saveConsulta({
+      medico: medicoNorm,
+      especialidad: espNorm,
+      telefono: '',
+      fecha: fechaDoc,
+      hora: '',
+      motivo: resumenMotivo
+        ? `Registro Express (${resumenMotivo}) • Ref: ${ref.nombreArchivo}`
+        : `Documento clínico • Ref: ${ref.nombreArchivo}`,
+      documentoRef: {
+        docId: ref.docId,
+        nombreArchivo: ref.nombreArchivo,
+        paginas: ref.paginas,
+        fecha: ref.fecha
+      },
+      fechaRegistroISO: new Date().toISOString()
+    });
+
+    // 2. Registrar tratamientos detectados
+    listaMed.forEach((t) => {
+      const interv = Number(t.intervalo_horas) || null;
+      const horas = interv ? AlarmService.calcularHorasToma('08:00', interv) : [];
+      const finISO =
+        t.duracion_dias && Number(t.duracion_dias) > 0
+          ? sumarDiasISO(fechaDoc, Number(t.duracion_dias))
+          : null;
+      const [y, m, d] = fechaDoc.split('-');
+
+      StorageService.saveTratamiento({
+        modoTemporal: fechaDoc < hoyISO ? 'en_curso' : 'nuevo',
+        medicamento: t.medicamento,
+        dosis: t.dosis || '',
+        frecuencia: [t.frecuencia, t.indicaciones].filter(Boolean).join(' • ') || '',
+        medico: medicoNorm,
+        especialidad: espNorm,
+        documentoRef: {
+          docId: ref.docId,
+          nombreArchivo: ref.nombreArchivo,
+          paginas: ref.paginas,
+          fecha: ref.fecha
+        },
+        horaInicio: horas.length > 0 ? '08:00' : null,
+        intervaloHoras: horas.length > 0 ? interv : null,
+        diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
+        horasCalculadas: horas,
+        fechaInicioISO: fechaDoc,
+        fechaFinISO: finISO,
+        duracionDias: t.duracion_dias ? Number(t.duracion_dias) : null,
+        fechaRegistroISO: `${fechaDoc}T08:00:00.000Z`,
+        fechaInicio: `${d}/${m}/${y}`
+      });
+    });
+
+    // 3. Registrar exámenes detectados
+    listaEx.forEach((ex) => {
+      ExamenesStorageService.saveExamen({
+        estudio: ex.indicaciones
+          ? `${ex.nombre_estudio} (${ex.indicaciones})`
+          : ex.nombre_estudio,
+        fecha: fechaDoc,
+        hora: '',
+        esControlPropio: false,
+        medico: medicoNorm,
+        especialidad: espNorm,
+        centro: ex.centro_sugerido || 'Laboratorio / Centro Médico',
+        direccion: '',
+        documentoRef: {
+          docId: ref.docId,
+          nombreArchivo: ref.nombreArchivo,
+          paginas: ref.paginas,
+          fecha: ref.fecha
+        }
+      });
+    });
+
+    cargarConsultas();
+    setBannerExpress(
+      `Registro Express listo: Consulta con ${medicoNorm}${
+        listaMed.length ? `, ${listaMed.length} trat.` : ''
+      }${listaEx.length ? `, ${listaEx.length} exam.` : ''}`
+    );
+    setTimeout(() => setBannerExpress(null), 5000);
+  };
 
   const handleEliminar = (id, totalEnGrupo) => {
     ConsultasStorageService.deleteConsulta(id);
@@ -61,19 +188,6 @@ export default function Consultas() {
     el.scrollTo({ left: idx * anchoPaso, behavior: 'smooth' });
     setIndiceCarrusel(idx);
   };
-
-  const normalizarTexto = (str) => {
-    if (!str) return '';
-    return str
-      .toLowerCase()
-      .trim()
-      .split(' ')
-      .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-  };
-
-  const hoyISO = getHoyISO();
 
   const listaGrupos = useMemo(() => {
     const mapa = consultas.reduce((acc, c) => {
@@ -153,38 +267,58 @@ export default function Consultas() {
     <div className="h-full min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
       {/* Cabecera Fija Compacta */}
       {!grupoSeleccionado && (
-        <div className="shrink-0 flex justify-between items-center gap-2">
-          <div className="min-w-0">
-            <h2 className="text-lg landscape:text-base font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors truncate">
-              Consultas y Médicos
-            </h2>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
-              Directorio de especialistas y próximas citas
-            </p>
+        <div className="shrink-0 space-y-2">
+          <div className="flex justify-between items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg landscape:text-base font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors truncate">
+                Consultas y Médicos
+              </h2>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                Directorio de especialistas y próximas citas
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsExpressOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
+                title="Subir informe o récipe PDF y registrar consulta, medicamentos y exámenes de una vez"
+              >
+                <BrainCircuit size={15} />
+                <span>Express</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(true)}
+                className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1"
+              >
+                <Plus size={16} /> Cita
+              </button>
+            </div>
           </div>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1 shrink-0"
-          >
-            <Plus size={16} /> Cita
-          </button>
+
+          {bannerExpress && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/60 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />
+              <span className="truncate">{bannerExpress}</span>
+            </div>
+          )}
         </div>
       )}
 
       {/* Escenario Central 100dvh */}
       <div className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
         {consultas.length === 0 ? (
-          <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70 transition-colors my-auto">
-            <Stethoscope className="mx-auto text-stone-400 mb-2" size={32} />
+          <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70 transition-colors my-auto space-y-2">
+            <Stethoscope className="mx-auto text-stone-400 mb-1" size={32} />
             <p className="text-stone-500 dark:text-stone-400 text-sm">
               No tienes citas o médicos registrados.
             </p>
-            <p className="text-xs text-stone-400 dark:text-stone-500 mt-1">
-              Presiona "+ Cita" para agendar tu primera consulta.
+            <p className="text-xs text-stone-400 dark:text-stone-500">
+              Usa <strong>Express</strong> para importar un informe PDF o <strong>+ Cita</strong> para agendar manualmente.
             </p>
           </div>
         ) : !grupoSeleccionado ? (
-          /* NIVEL 1: CARRUSEL CENTRADO DE ESPECIALISTAS */
           <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
             <div className="shrink-0 flex items-center justify-between px-0.5">
               <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 truncate">
@@ -295,7 +429,6 @@ export default function Consultas() {
             )}
           </section>
         ) : (
-          /* NIVEL 2: MODO ENFOQUE AISLADO (MAPA CONCEPTUAL EN PORTRAIT / 2 COLUMNAS EN LANDSCAPE) */
           <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
             <div className="shrink-0 flex items-center justify-between gap-2">
               <button
@@ -317,7 +450,6 @@ export default function Consultas() {
             </div>
 
             <div className="flex-1 min-h-0 overflow-hidden flex flex-col landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:items-stretch">
-              {/* NODO PADRE (ESPECIALISTA) */}
               <div className="shrink-0 landscape:col-span-5 flex flex-col items-center justify-center">
                 <div
                   onClick={() => setGrupoActivoKey(null)}
@@ -345,14 +477,12 @@ export default function Consultas() {
                   </div>
                 </div>
 
-                {/* Conector animado en T (Portrait) */}
                 <div className="animate-conector-t flex flex-col items-center landscape:hidden">
                   <div className="w-0.5 h-3.5 bg-amber-500/80" />
                   <div className="w-44 h-0.5 bg-amber-500/60 rounded-full" />
                 </div>
               </div>
 
-              {/* NODOS HIJOS (CITAS CRONOLÓGICAS) */}
               <div className="flex-1 min-h-0 landscape:col-span-7 overflow-y-auto no-scrollbar space-y-2.5 pt-2 landscape:pt-0 pb-1">
                 {grupoSeleccionado.citasOrdenadas.map((c) => {
                   const esFutura = c.fecha && c.fecha >= hoyISO;
@@ -419,6 +549,14 @@ export default function Consultas() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onConsultaAgregada={cargarConsultas}
+      />
+
+      <ModalEscanerPdf
+        isOpen={isExpressOpen}
+        onClose={() => setIsExpressOpen(false)}
+        tituloSugerido="Informe_Consulta"
+        etiquetaContexto="Registro Express: Consulta, Récipes y Órdenes"
+        onPdfGenerado={handleRegistroExpressCompletado}
       />
     </div>
   );

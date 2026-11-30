@@ -22,16 +22,23 @@ import {
   Table2,
   GitCommitHorizontal,
   Layers,
-  CalendarRange
+  CalendarRange,
+  BrainCircuit
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
-import { CurrencyService } from '../../core/currency/currencyService';
+import { ExamenesStorageService } from '../../core/db/examenesStorage';
+import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
-import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adherenciaService';
+import {
+  AdherenciaService,
+  obtenerProgresoVigencia,
+  sumarDiasISO
+} from '../../core/db/adherenciaService';
 import ModalNuevoTratamiento from './ModalNuevoTratamiento';
 import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
+import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 import RegistroTratamientosMap from './RegistroTratamientosMap';
 
 const DIAS_SEMANA_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -44,7 +51,7 @@ function obtenerDiaSemanaCorto(fechaISO) {
   return DIAS_SEMANA_CORTOS[fecha.getDay()] || '';
 }
 
-function sumarDiasISO(fechaISO, diasASumar) {
+function sumarDiasFechaISO(fechaISO, diasASumar) {
   if (!fechaISO) return '';
   const fecha = new Date(`${fechaISO}T12:00:00`);
   if (Number.isNaN(fecha.getTime())) return '';
@@ -138,7 +145,7 @@ function construirSemanasTratamiento(matriz) {
           }
         });
       } else {
-        const fechaFutISO = sumarDiasISO(inicioBaseISO, d - 1);
+        const fechaFutISO = sumarDiasFechaISO(inicioBaseISO, d - 1);
         diasSemana.push({
           diaNumero: d,
           fechaISO: fechaFutISO,
@@ -208,6 +215,7 @@ export default function Tratamientos() {
   const [textoNota, setTextoNota] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isExpressOpen, setIsExpressOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
 
@@ -226,7 +234,6 @@ export default function Tratamientos() {
     cargarDatos();
   }, []);
 
-  // Auto-contracción al entrar o cambiar de ruta en la barra inferior
   useEffect(() => {
     setTratamientoDashboardActivoId(null);
     setSemanaDetalleAbierta(null);
@@ -281,6 +288,86 @@ export default function Tratamientos() {
       .filter(Boolean)
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
+  };
+
+  const handleImportacionExpressRecipe = (ref) => {
+    const est = ref?.datosEstructurados;
+    if (!est) {
+      setAlertaAlarma(`PDF "${ref.nombreArchivo}" guardado.`);
+      setTimeout(() => setAlertaAlarma(null), 4000);
+      return;
+    }
+
+    const hoy = getHoyISO();
+    const medicoNorm = normalizarTexto(est.medico?.nombre) || 'General / Sin Médico';
+    const espNorm = normalizarTexto(est.medico?.especialidad) || 'General';
+    const fechaDoc = est.fecha_documento?.valor_iso || hoy;
+    const [y, m, d] = fechaDoc.split('-');
+
+    const listaMed = est.tratamientos_detectados || [];
+    const listaEx = est.examenes_detectados || [];
+
+    listaMed.forEach((t) => {
+      const interv = Number(t.intervalo_horas) || null;
+      const horas = interv ? AlarmService.calcularHorasToma('08:00', interv) : [];
+      const finISO =
+        t.duracion_dias && Number(t.duracion_dias) > 0
+          ? sumarDiasISO(fechaDoc, Number(t.duracion_dias))
+          : null;
+
+      StorageService.saveTratamiento({
+        modoTemporal: fechaDoc < hoy ? 'en_curso' : 'nuevo',
+        medicamento: t.medicamento,
+        dosis: t.dosis || '',
+        frecuencia: [t.frecuencia, t.indicaciones].filter(Boolean).join(' • ') || '',
+        medico: medicoNorm,
+        especialidad: espNorm,
+        documentoRef: {
+          docId: ref.docId,
+          nombreArchivo: ref.nombreArchivo,
+          paginas: ref.paginas,
+          fecha: ref.fecha
+        },
+        horaInicio: horas.length > 0 ? '08:00' : null,
+        intervaloHoras: horas.length > 0 ? interv : null,
+        diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
+        horasCalculadas: horas,
+        fechaInicioISO: fechaDoc,
+        fechaFinISO: finISO,
+        duracionDias: t.duracion_dias ? Number(t.duracion_dias) : null,
+        fechaRegistroISO: `${fechaDoc}T08:00:00.000Z`,
+        fechaInicio: `${d}/${m}/${y}`
+      });
+    });
+
+    listaEx.forEach((ex) => {
+      ExamenesStorageService.saveExamen({
+        estudio: ex.indicaciones
+          ? `${ex.nombre_estudio} (${ex.indicaciones})`
+          : ex.nombre_estudio,
+        fecha: fechaDoc,
+        hora: '',
+        esControlPropio: false,
+        medico: medicoNorm,
+        especialidad: espNorm,
+        centro: ex.centro_sugerido || 'Laboratorio / Centro Médico',
+        direccion: '',
+        documentoRef: {
+          docId: ref.docId,
+          nombreArchivo: ref.nombreArchivo,
+          paginas: ref.paginas,
+          fecha: ref.fecha
+        }
+      });
+    });
+
+    cargarDatos();
+    setAlertaAlarma(
+      `Importados ${listaMed.length} tratamiento(s)${
+        listaEx.length > 0 ? ` y ${listaEx.length} examen(es)` : ''
+      } desde el documento.`
+    );
+    setTimeout(() => setAlertaAlarma(null), 5000);
   };
 
   const doctoresDisponibles = useMemo(() => {
@@ -646,12 +733,24 @@ export default function Tratamientos() {
                 Fichas resumen, cumplimiento semanal y archivo
               </p>
             </div>
-            <button
-              onClick={abrirNuevoTratamiento}
-              className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1 shrink-0"
-            >
-              <Plus size={16} /> Añadir
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsExpressOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
+                title="Importar todos los medicamentos de un récipe PDF o foto"
+              >
+                <BrainCircuit size={15} />
+                <span>Récipe IA</span>
+              </button>
+              <button
+                type="button"
+                onClick={abrirNuevoTratamiento}
+                className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1"
+              >
+                <Plus size={16} /> Añadir
+              </button>
+            </div>
           </div>
 
           {alertaAlarma && (
@@ -743,9 +842,6 @@ export default function Tratamientos() {
 
       {/* Área útil ajustable al escenario fijo 100dvh */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* =====================================================================
-            SUBMÓDULO 1: REGISTRO (MAPA CONCEPTUAL + SEMANAS + LANDSCAPE 2 COLUMNAS)
-        ====================================================================== */}
         {submodulo === 'dashboard' && (
           <RegistroTratamientosMap
             fichasResumenDashboard={fichasResumenDashboard}
@@ -768,9 +864,6 @@ export default function Tratamientos() {
           />
         )}
 
-        {/* =====================================================================
-            SUBMÓDULO 2: LÍNEA DE TIEMPO DEL TRATAMIENTO POR DOCTOR
-        ====================================================================== */}
         {submodulo === 'timeline' && (
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             <div className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl border border-stone-200 dark:border-stone-700/70 space-y-4">
@@ -836,9 +929,6 @@ export default function Tratamientos() {
           </div>
         )}
 
-        {/* =====================================================================
-            SUBMÓDULO 3: FICHAS CLÍNICAS (ACORDEÓN ÚNICO AUTO-CONTRAÍBLE)
-        ====================================================================== */}
         {submodulo === 'fichas' && (
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
             {tratamientosFiltrados.length === 0 ? (
@@ -1194,9 +1284,6 @@ export default function Tratamientos() {
           </div>
         )}
 
-        {/* =====================================================================
-            SUBMÓDULO 4: HISTORIAL / ARCHIVO
-        ====================================================================== */}
         {submodulo === 'historial' && (
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
             {historial.length === 0 ? (
@@ -1223,7 +1310,7 @@ export default function Tratamientos() {
                     </div>
                     <span
                       className={`text-[10px] px-2 py-0.5 rounded-md font-bold uppercase shrink-0 ${
-                        h.estatus === 'Completado'
+                        h.estatus?.includes('Completado')
                           ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
                           : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300'
                       }`}
@@ -1243,7 +1330,6 @@ export default function Tratamientos() {
         )}
       </div>
 
-      {/* Modal de Contexto para Etiquetas Amarillas */}
       {contextoEditando && (
         <div
           onClick={() => setContextoEditando(null)}
@@ -1299,6 +1385,14 @@ export default function Tratamientos() {
         onClose={() => setIsModalOpen(false)}
         onTratamientoAgregado={cargarDatos}
         tratamientoAEditar={tratamientoAEditar}
+      />
+
+      <ModalEscanerPdf
+        isOpen={isExpressOpen}
+        onClose={() => setIsExpressOpen(false)}
+        tituloSugerido="Recipe_Importado"
+        etiquetaContexto="Importación rápida de récipe / orden médica"
+        onPdfGenerado={handleImportacionExpressRecipe}
       />
 
       <ModalConfirmarBorrado
