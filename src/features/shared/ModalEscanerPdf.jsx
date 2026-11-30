@@ -2,19 +2,19 @@ import { useState, useRef } from 'react';
 import {
   X,
   Camera,
-  ImagePlus,
+  FileUp,
   FileCheck2,
   Trash2,
   Sparkles,
   Loader2,
   ScanText,
   AlertCircle,
-  KeyRound,
-  WifiOff,
-  BrainCircuit,
-  CheckCircle2
+  ShieldCheck,
+  CheckCircle2,
+  FileText,
+  Info
 } from 'lucide-react';
-import { DocumentScannerService } from '../../core/documents/documentScannerService';
+import { DocumentScannerService, esArchivoPdf } from '../../core/documents/documentScannerService';
 import VistaVerificacionEscaneo from './VistaVerificacionEscaneo';
 
 export default function ModalEscanerPdf({
@@ -24,46 +24,57 @@ export default function ModalEscanerPdf({
   etiquetaContexto = 'Récipe / Orden Médica',
   onPdfGenerado
 }) {
-  const [paginas, setPaginas] = useState([]); // [{ file, previewUrl }]
+  const [paginas, setPaginas] = useState([]); // [{ file, previewUrl, esPdf, nombre, tamanoKB }]
   const [modoDocumento, setModoDocumento] = useState(true);
-  const [descargarCopia, setDescargarCopia] = useState(true);
+  const [descargarCopia, setDescargarCopia] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState(null);
 
-  // Estados de Análisis Inteligente IA Vision (Online) + Verificación Human-in-the-Loop
-  const [analizandoIA, setAnalizandoIA] = useState(false);
-  const [datosIA, setDatosIA] = useState(null);
+  const [analizandoLocal, setAnalizandoLocal] = useState(false);
+  const [progresoLectura, setProgresoLectura] = useState(0);
+  const [datosDetectados, setDatosDetectados] = useState(null);
   const [vistaVerificacionAbierta, setVistaVerificacionAbierta] = useState(false);
   const [datosVerificadosConfirmados, setDatosVerificadosConfirmados] = useState(null);
-
-  // Configuración opcional de clave API Gemini en el dispositivo
-  const [mostrarConfigApiKey, setMostrarConfigApiKey] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState(() =>
-    DocumentScannerService.getGeminiApiKey()
-  );
-
-  // Estados de Respaldo OCR Local Offline (Tesseract.js)
-  const [ejecutandoOcrOffline, setEjecutandoOcrOffline] = useState(false);
-  const [progresoOcr, setProgresoOcr] = useState(0);
-  const [textoOcr, setTextoOcr] = useState('');
-  const [ocrEjecutado, setOcrEjecutado] = useState(false);
+  const [textoResumen, setTextoResumen] = useState('');
 
   const camaraInputRef = useRef(null);
-  const galeriaInputRef = useRef(null);
+  const archivoInputRef = useRef(null);
 
   if (!isOpen) return null;
 
   const agregarArchivos = (fileList) => {
     setError(null);
-    const nuevos = Array.from(fileList || [])
-      .filter((f) => f.type.startsWith('image/'))
+    const seleccionados = Array.from(fileList || []);
+    if (seleccionados.length === 0) return;
+
+    const validos = seleccionados
+      .filter((f) => f.type.startsWith('image/') || esArchivoPdf(f))
       .map((file) => ({
         file,
-        previewUrl: URL.createObjectURL(file)
+        previewUrl: URL.createObjectURL(file),
+        esPdf: esArchivoPdf(file),
+        nombre: file.name || 'Documento',
+        tamanoKB: Math.max(1, Math.round(file.size / 1024))
       }));
 
-    if (nuevos.length === 0) return;
-    setPaginas((prev) => [...prev, ...nuevos]);
+    if (validos.length === 0) {
+      setError('Formato no soportado. Selecciona una foto (JPG/PNG) o un archivo PDF.');
+      return;
+    }
+
+    const incluyePdf = validos.some((v) => v.esPdf);
+    if (incluyePdf) {
+      paginas.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      setPaginas([validos[0]]);
+    } else {
+      setPaginas((prev) => {
+        const sinPdfsPrevios = prev.filter((p) => {
+          if (p.esPdf) URL.revokeObjectURL(p.previewUrl);
+          return !p.esPdf;
+        });
+        return [...sinPdfsPrevios, ...validos];
+      });
+    }
   };
 
   const quitarPagina = (idx) => {
@@ -78,99 +89,56 @@ export default function ModalEscanerPdf({
   const limpiarYCerrar = () => {
     paginas.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     setPaginas([]);
-    setTextoOcr('');
-    setOcrEjecutado(false);
-    setProgresoOcr(0);
-    setDatosIA(null);
+    setTextoResumen('');
+    setProgresoLectura(0);
+    setDatosDetectados(null);
     setDatosVerificadosConfirmados(null);
     setVistaVerificacionAbierta(false);
     setError(null);
     onClose();
   };
 
-  const handleGuardarApiKey = () => {
-    DocumentScannerService.setGeminiApiKey(apiKeyInput);
-    setMostrarConfigApiKey(false);
-    setError(null);
-  };
+  const handleLeerYAutocompletarLocal = async () => {
+    if (paginas.length === 0 || analizandoLocal) return;
 
-  // Flujo Principal: IA Vision Estructurada + Apertura de Vista Dividida HITL
-  const handleAnalizarConIA = async () => {
-    if (paginas.length === 0 || analizandoIA) return;
-
-    setAnalizandoIA(true);
+    setAnalizandoLocal(true);
+    setProgresoLectura(0);
     setError(null);
 
     try {
-      const res = await DocumentScannerService.analizarDocumentoConIA({
+      const res = await DocumentScannerService.analizarDocumentoLocal({
         archivos: paginas.map((p) => p.file),
         modoDocumento,
-        apiKeyOverride: apiKeyInput
+        onProgreso: (pct) => setProgresoLectura(pct)
       });
 
       if (res.ok) {
-        setDatosIA(res.resultado);
+        setDatosDetectados(res.resultado);
+        setTextoResumen(res.textoExtraido || '');
         setVistaVerificacionAbierta(true);
         return;
       }
 
-      if (res.sinApiKey) {
-        setMostrarConfigApiKey(true);
-        setError(res.error);
-        return;
-      }
-
-      if (res.offline) {
-        setError('Sin conexión a internet. Activando lectura offline local...');
-        await handleExtraerTextoOcrOffline();
-        return;
-      }
-
-      setError(
-        `${res.error} Puedes usar "OCR Offline" o corregir los datos manualmente.`
-      );
+      setError(res.error);
     } catch (err) {
-      console.error('Error al analizar documento con IA:', err);
-      setError('No se pudo conectar con el servicio de IA. Puedes usar el modo Offline.');
+      console.error('Error al analizar documento localmente:', err);
+      setError('No se pudo leer el texto del documento. Puedes anexar el PDF y llenar manual.');
     } finally {
-      setAnalizandoIA(false);
+      setAnalizandoLocal(false);
     }
   };
 
-  // Flujo Respaldo Offline (Tesseract.js local)
-  const handleExtraerTextoOcrOffline = async () => {
-    if (paginas.length === 0 || ejecutandoOcrOffline) return;
-
-    setEjecutandoOcrOffline(true);
-    setProgresoOcr(0);
-    setError(null);
-
-    try {
-      const texto = await DocumentScannerService.extraerTextoOfflineTesseract(
-        paginas.map((p) => p.file),
-        (pct) => setProgresoOcr(pct)
-      );
-      setTextoOcr(texto);
-      setOcrEjecutado(true);
-    } catch {
-      setError('No se pudo leer el texto offline. Escríbelo o adjunta el PDF directamente.');
-      setOcrEjecutado(true);
-    } finally {
-      setEjecutandoOcrOffline(false);
-    }
-  };
-
-  const handleConfirmarVistaDividida = ({ datosVerificados, textoResumen }) => {
+  const handleConfirmarVistaDividida = ({ datosVerificados, textoResumen: resumenFinal }) => {
     setDatosVerificadosConfirmados(datosVerificados);
-    if (textoResumen) {
-      setTextoOcr(textoResumen);
+    if (resumenFinal) {
+      setTextoResumen(resumenFinal);
     }
     setVistaVerificacionAbierta(false);
   };
 
   const handleGenerar = async () => {
     if (paginas.length === 0) {
-      setError('Toma una foto o selecciona una imagen del récipe/orden.');
+      setError('Toma una foto o selecciona una imagen / PDF del documento.');
       return;
     }
 
@@ -186,24 +154,23 @@ export default function ModalEscanerPdf({
 
       onPdfGenerado({
         ...referencia,
-        textoExtraido: textoOcr.trim() || null,
+        textoExtraido: textoResumen.trim() || null,
         datosEstructurados: datosVerificadosConfirmados || null
       });
       limpiarYCerrar();
     } catch (err) {
       console.error(err);
-      setError('No se pudo generar el PDF. Intenta con otra imagen.');
+      setError(err?.message || 'No se pudo procesar el PDF. Intenta con otro archivo.');
     } finally {
       setProcesando(false);
     }
   };
 
-  // Pantalla Intermedia Human-in-the-Loop en Vista Dividida
-  if (vistaVerificacionAbierta && datosIA) {
+  if (vistaVerificacionAbierta && datosDetectados) {
     return (
       <VistaVerificacionEscaneo
         paginas={paginas}
-        datosIniciales={datosIA}
+        datosIniciales={datosDetectados}
         modoDocumento={modoDocumento}
         onToggleModoDocumento={() => setModoDocumento((m) => !m)}
         onVolverACaptura={() => setVistaVerificacionAbierta(false)}
@@ -212,68 +179,46 @@ export default function ModalEscanerPdf({
     );
   }
 
+  const contienePdf = paginas.some((p) => p.esPdf);
+
   return (
     <div className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center p-4">
       <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5 max-h-[92vh] overflow-y-auto no-scrollbar transition-colors">
-        <div className="flex justify-between items-center gap-2">
+        <div className="flex justify-between items-start gap-2">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-stone-800 dark:text-stone-100 truncate">
-              Escanear Documento Clínico
+              Escanear o Subir Documento
             </h3>
             <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
               {etiquetaContexto}
             </p>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMostrarConfigApiKey((v) => !v)}
-              className={`p-1.5 rounded-lg transition ${
-                apiKeyInput
-                  ? 'text-emerald-500 hover:bg-emerald-500/10'
-                  : 'text-amber-500 hover:bg-amber-500/10'
-              }`}
-              title="Configurar clave API de Gemini Vision"
-            >
-              <KeyRound size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={limpiarYCerrar}
-              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1"
-            >
-              <X size={20} />
-            </button>
+          <button
+            type="button"
+            onClick={limpiarYCerrar}
+            className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 shrink-0"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Aviso informativo no intrusivo: Privacidad Offline + Documentos Impresos/Digitales */}
+        <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-stone-900/90 border border-amber-300/60 dark:border-amber-500/35 space-y-1">
+          <div className="flex items-start gap-2 text-[11px] text-stone-700 dark:text-stone-200">
+            <Info size={14} className="text-amber-500 shrink-0 mt-0.5" />
+            <p className="leading-snug">
+              <strong>Autocompletado para documentos digitales o impresos</strong> (PDFs de correos,
+              informes y récipes impresos). No se recomienda para letra manuscrita de doctor.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 pl-5">
+            <ShieldCheck size={12} className="shrink-0" />
+            <span>100% privado y offline: tus documentos nunca salen de tu dispositivo.</span>
           </div>
         </div>
 
-        {/* Configuración colapsable de API Key Gemini */}
-        {mostrarConfigApiKey && (
-          <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-amber-400/50 space-y-2">
-            <p className="text-[10px] font-bold text-stone-600 dark:text-stone-300">
-              Clave API Gemini (para lectura de manuscritos y récipes):
-            </p>
-            <div className="flex gap-1.5">
-              <input
-                type="password"
-                placeholder="AIzaSy..."
-                value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-              />
-              <button
-                type="button"
-                onClick={handleGuardarApiKey}
-                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold"
-              >
-                Guardar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Botones de Captura: Cámara Trasera o Galería */}
+        {/* Botones de Captura: Cámara Trasera o Subir PDF / Imagen */}
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -286,11 +231,11 @@ export default function ModalEscanerPdf({
 
           <button
             type="button"
-            onClick={() => galeriaInputRef.current?.click()}
+            onClick={() => archivoInputRef.current?.click()}
             className="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-xs font-bold hover:bg-stone-100 dark:hover:bg-stone-700/70 transition"
           >
-            <ImagePlus size={20} />
-            <span>Subir Imagen</span>
+            <FileUp size={20} />
+            <span>Subir PDF / Imagen</span>
           </button>
 
           <input
@@ -305,9 +250,9 @@ export default function ModalEscanerPdf({
             className="hidden"
           />
           <input
-            ref={galeriaInputRef}
+            ref={archivoInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.pdf,application/pdf"
             multiple
             onChange={(e) => {
               agregarArchivos(e.target.files);
@@ -317,77 +262,84 @@ export default function ModalEscanerPdf({
           />
         </div>
 
-        {/* Vista Previa de Páginas Capturadas + Acciones Híbridas IA / Offline */}
+        {/* Vista Previa de Archivos Cargados + Botón de Lectura Local */}
         {paginas.length > 0 && (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-3 gap-2">
-              {paginas.map((p, idx) => (
-                <div
-                  key={idx}
-                  className="relative rounded-lg overflow-hidden border border-stone-200 dark:border-stone-700 aspect-[3/4] bg-stone-950"
-                >
-                  <img
-                    src={p.previewUrl}
-                    alt={`Página ${idx + 1}`}
-                    className={`w-full h-full object-cover ${
-                      modoDocumento ? 'contrast-125 brightness-105' : ''
-                    }`}
-                  />
-                  <span className="absolute bottom-1 left-1 bg-stone-950/80 text-stone-100 text-[10px] font-bold px-1.5 py-0.2 rounded">
-                    Pág {idx + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => quitarPagina(idx)}
-                    className="absolute top-1 right-1 p-1 bg-red-600 text-white rounded-md shadow"
-                    title="Eliminar página"
-                  >
-                    <Trash2 size={12} />
-                  </button>
+          <div className="animate-emerger-carta space-y-2.5">
+            {contienePdf ? (
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-400/50 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <FileText size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                      Archivo PDF Listo ({paginas[0].tamanoKB} KB)
+                    </span>
+                    <p className="text-xs font-bold text-stone-800 dark:text-stone-100 truncate">
+                      {paginas[0].nombre}
+                    </p>
+                  </div>
                 </div>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => quitarPagina(0)}
+                  className="p-1.5 rounded-lg bg-red-500/15 text-red-500 hover:bg-red-500/25 shrink-0"
+                  title="Quitar PDF"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {paginas.map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="relative rounded-lg overflow-hidden border border-stone-200 dark:border-stone-700 aspect-[3/4] bg-stone-950"
+                  >
+                    <img
+                      src={p.previewUrl}
+                      alt={`Página ${idx + 1}`}
+                      className={`w-full h-full object-cover ${
+                        modoDocumento ? 'contrast-125 brightness-105' : ''
+                      }`}
+                    />
+                    <span className="absolute bottom-1 left-1 bg-stone-950/80 text-stone-100 text-[10px] font-bold px-1.5 py-0.2 rounded">
+                      Pág {idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => quitarPagina(idx)}
+                      className="absolute top-1 right-1 p-1 bg-red-600 text-white rounded-md shadow"
+                      title="Eliminar página"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
-            {/* Botonera Híbrida: IA Vision (Online) vs Respaldo OCR (Offline) */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleAnalizarConIA}
-                disabled={analizandoIA || ejecutandoOcrOffline || procesando}
-                className="py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-xs transition flex items-center justify-center gap-1.5 disabled:opacity-50"
-              >
-                {analizandoIA ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>Analizando IA...</span>
-                  </>
-                ) : (
-                  <>
-                    <BrainCircuit size={14} />
-                    <span>Leer con IA</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExtraerTextoOcrOffline}
-                disabled={analizandoIA || ejecutandoOcrOffline || procesando}
-                className="py-2 px-2.5 rounded-xl bg-stone-100 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-[11px] font-bold hover:border-amber-500 transition flex items-center justify-center gap-1.5 disabled:opacity-50"
-              >
-                {ejecutandoOcrOffline ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>OCR {progresoOcr}%</span>
-                  </>
-                ) : (
-                  <>
-                    <WifiOff size={13} className="text-amber-500" />
-                    <span>OCR Offline</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleLeerYAutocompletarLocal}
+              disabled={analizandoLocal || procesando}
+              className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {analizandoLocal ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>
+                    Leyendo documento localmente
+                    {progresoLectura > 0 ? ` (${progresoLectura}%)` : '...'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ScanText size={15} />
+                  <span>Leer y Autocompletar (Offline)</span>
+                </>
+              )}
+            </button>
           </div>
         )}
 
@@ -414,51 +366,26 @@ export default function ModalEscanerPdf({
           </div>
         )}
 
-        {/* Área de Revisión Manual del Texto OCR Offline (cuando se usa respaldo local) */}
-        {!datosVerificadosConfirmados && (ocrEjecutado || textoOcr) && (
-          <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/80 border border-amber-300/60 dark:border-amber-500/30 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                <ScanText size={12} /> Revisión Manual Obligatoria
-              </span>
-              {textoOcr && (
-                <button
-                  type="button"
-                  onClick={() => setTextoOcr('')}
-                  className="text-[10px] text-stone-400 hover:text-red-400"
-                >
-                  Limpiar
-                </button>
-              )}
-            </div>
-            <textarea
-              rows={3}
-              value={textoOcr}
-              onChange={(e) => setTextoOcr(e.target.value)}
-              placeholder="Verifica y corrige aquí las dosis, valores o indicaciones detectadas..."
-              className="w-full p-2 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-        )}
-
         {/* Opciones de Escaneo */}
         <div className="space-y-2 pt-1 border-t border-stone-200 dark:border-stone-700 text-xs">
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="flex items-center gap-1.5 text-stone-700 dark:text-stone-300 font-medium">
-              <Sparkles size={14} className="text-amber-500" /> Mejorar contraste de texto (Modo
-              Escáner)
-            </span>
-            <input
-              type="checkbox"
-              checked={modoDocumento}
-              onChange={(e) => setModoDocumento(e.target.checked)}
-              className="w-4 h-4 accent-amber-500 rounded"
-            />
-          </label>
+          {!contienePdf && (
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="flex items-center gap-1.5 text-stone-700 dark:text-stone-300 font-medium">
+                <Sparkles size={14} className="text-amber-500" /> Mejorar contraste de texto (Modo
+                Escáner)
+              </span>
+              <input
+                type="checkbox"
+                checked={modoDocumento}
+                onChange={(e) => setModoDocumento(e.target.checked)}
+                className="w-4 h-4 accent-amber-500 rounded"
+              />
+            </label>
+          )}
 
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-stone-700 dark:text-stone-300 font-medium">
-              Guardar copia PDF en Descargas del teléfono
+              Guardar copia PDF en Descargas del dispositivo
             </span>
             <input
               type="checkbox"
@@ -492,7 +419,13 @@ export default function ModalEscanerPdf({
             className="flex-1 py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-stone-950 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-1.5"
           >
             {procesando ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
-            <span>{procesando ? 'Generando...' : 'Generar y Anexar PDF'}</span>
+            <span>
+              {procesando
+                ? 'Guardando...'
+                : contienePdf
+                  ? 'Anexar PDF y Datos'
+                  : 'Generar y Anexar PDF'}
+            </span>
           </button>
         </div>
       </div>

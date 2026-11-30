@@ -1,12 +1,17 @@
-// Servicio Híbrido de Escaneo (IA Vision Estructurada + Respaldo Offline PDF/OCR en IndexedDB)
+// Servicio 100% Local y Offline de Escaneo Clínico (pdfjs-dist + Tesseract.js + IndexedDB)
+// Cero envío de datos a servidores externos: toda la lectura ocurre en el dispositivo del usuario.
 import { jsPDF } from 'jspdf';
 import { createWorker } from 'tesseract.js';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { AuthService } from '../auth/auth';
+import { parsearTextoClinicoLocal } from './localClinicalParser';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const DB_NAME = 'MediTrackerDocsDB';
 const STORE_NAME = 'documentos_pdf';
 const DB_VERSION = 1;
-const GEMINI_KEY_STORAGE = 'meditracker_gemini_api_key';
 
 const abrirDB = () => {
   return new Promise((resolve, reject) => {
@@ -21,6 +26,9 @@ const abrirDB = () => {
     request.onerror = () => reject(request.error);
   });
 };
+
+export const esArchivoPdf = (file) =>
+  Boolean(file && (file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf')));
 
 // Procesa una imagen (File) en Canvas: redimensiona sin perder lectura y mejora contraste si es modo escáner
 export const procesarImagenCanvas = (file, modoDocumento = true) => {
@@ -44,12 +52,11 @@ export const procesarImagenCanvas = (file, modoDocumento = true) => {
         const ctx = canvas.getContext('2d');
 
         if (modoDocumento) {
-          // Realza texto sobre papel blanco o pantalla sin destruir sellos ni firmas
-          ctx.filter = 'contrast(1.22) brightness(1.04) saturate(0.85)';
+          ctx.filter = 'contrast(1.25) brightness(1.04) saturate(0.85)';
         }
 
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
         resolve({ dataUrl, width, height });
       };
       img.onerror = reject;
@@ -60,278 +67,151 @@ export const procesarImagenCanvas = (file, modoDocumento = true) => {
   });
 };
 
-// Esquema JSON estricto (Structured Outputs) para extracción clínica segura
-const ESQUEMA_ANALISIS_CLINICO = {
-  type: 'OBJECT',
-  properties: {
-    tipo_documento: {
-      type: 'STRING',
-      description: 'Clasificación: recipe, orden_examenes, informe_consulta o mixto'
-    },
-    medico: {
-      type: 'OBJECT',
-      properties: {
-        nombre: { type: 'STRING', nullable: true },
-        especialidad: { type: 'STRING', nullable: true },
-        legible: { type: 'BOOLEAN' }
-      },
-      required: ['nombre', 'especialidad', 'legible']
-    },
-    fecha_documento: {
-      type: 'OBJECT',
-      properties: {
-        valor_iso: {
-          type: 'STRING',
-          nullable: true,
-          description: 'Fecha en formato YYYY-MM-DD si es claramente visible, de lo contrario null'
-        },
-        legible: { type: 'BOOLEAN' }
-      },
-      required: ['valor_iso', 'legible']
-    },
-    tratamientos_detectados: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          medicamento: { type: 'STRING', nullable: true },
-          dosis: { type: 'STRING', nullable: true },
-          frecuencia: { type: 'STRING', nullable: true },
-          intervalo_horas: { type: 'NUMBER', nullable: true },
-          duracion_dias: { type: 'INTEGER', nullable: true },
-          indicaciones: { type: 'STRING', nullable: true },
-          legible: { type: 'BOOLEAN' },
-          motivo_duda: { type: 'STRING', nullable: true }
-        },
-        required: [
-          'medicamento',
-          'dosis',
-          'frecuencia',
-          'intervalo_horas',
-          'duracion_dias',
-          'indicaciones',
-          'legible',
-          'motivo_duda'
-        ]
+// Extrae texto nativo de un PDF digital (o renderiza sus páginas a imagen si el PDF es escaneado)
+async function extraerTextoDesdePdfLocal(pdfFile, onProgreso = null) {
+  const arrayBuffer = await pdfFile.arrayBuffer();
+  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+  const pdf = await loadingTask.promise;
+
+  const totalPaginas = pdf.numPages;
+  const textosPorPagina = [];
+
+  for (let p = 1; p <= totalPaginas; p++) {
+    const page = await pdf.getPage(p);
+    const textContent = await page.getTextContent();
+
+    // Reconstruir líneas respetando coordenadas verticales (Y) del PDF impreso/digital
+    const items = (textContent.items || []).filter((it) => it.str && it.str.trim());
+    let ultimaY = null;
+    let lineaActual = [];
+    const lineasPagina = [];
+
+    for (const item of items) {
+      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+      if (ultimaY !== null && y !== null && Math.abs(y - ultimaY) > 6) {
+        lineasPagina.push(lineaActual.join(' '));
+        lineaActual = [item.str.trim()];
+      } else {
+        lineaActual.push(item.str.trim());
       }
-    },
-    examenes_detectados: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          nombre_estudio: { type: 'STRING', nullable: true },
-          indicaciones: { type: 'STRING', nullable: true },
-          centro_sugerido: { type: 'STRING', nullable: true },
-          legible: { type: 'BOOLEAN' },
-          motivo_duda: { type: 'STRING', nullable: true }
-        },
-        required: [
-          'nombre_estudio',
-          'indicaciones',
-          'centro_sugerido',
-          'legible',
-          'motivo_duda'
-        ]
+      if (y !== null) ultimaY = y;
+    }
+    if (lineaActual.length > 0) {
+      lineasPagina.push(lineaActual.join(' '));
+    }
+
+    const textoPagina = lineasPagina.join('\n').trim();
+    if (textoPagina) {
+      textosPorPagina.push(textoPagina);
+    }
+
+    if (onProgreso) {
+      onProgreso(Math.round((p / totalPaginas) * 60));
+    }
+  }
+
+  const textoDigitalCombinado = textosPorPagina.join('\n\n').trim();
+
+  // Si el PDF tenía capa de texto digital (correos, informes, récipes generados en PC), retornarlo directo
+  if (textoDigitalCombinado.length >= 25) {
+    if (onProgreso) onProgreso(100);
+    return textoDigitalCombinado;
+  }
+
+  // Si el PDF era una imagen escaneada sin capa de texto, renderizar hasta 3 páginas a Canvas para OCR local
+  const paginasARenderizar = Math.min(totalPaginas, 3);
+  const imagenesCanvas = [];
+
+  for (let p = 1; p <= paginasARenderizar; p++) {
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    imagenesCanvas.push(canvas.toDataURL('image/png'));
+  }
+
+  return await ejecutarOcrTesseractEnFuentes(imagenesCanvas, onProgreso);
+}
+
+async function ejecutarOcrTesseractEnFuentes(fuentes, onProgreso = null) {
+  if (!fuentes || fuentes.length === 0) return '';
+  let worker = null;
+  try {
+    worker = await createWorker('spa', 1, {
+      logger: (m) => {
+        if (m.status === 'recognizing text' && typeof m.progress === 'number' && onProgreso) {
+          onProgreso(Math.round(m.progress * 100));
+        }
+      }
+    });
+
+    const fragmentos = [];
+    for (let i = 0; i < fuentes.length; i++) {
+      const { data } = await worker.recognize(fuentes[i]);
+      const limpio = (data?.text || '').trim();
+      if (limpio) {
+        fragmentos.push(limpio);
       }
     }
-  },
-  required: [
-    'tipo_documento',
-    'medico',
-    'fecha_documento',
-    'tratamientos_detectados',
-    'examenes_detectados'
-  ]
-};
-
-const PROMPT_TRANSCRIPTOR_CONSERVADOR = `Eres un transcriptor clínico conservador de alta precisión para la app médica MediTracker.
-Analiza las imágenes proporcionadas (pueden ser récipes impresos, récipes manuscritos, órdenes de laboratorio o fotografías tomadas a la pantalla de una computadora/teléfono con correos o récipes digitales).
-
-REGLAS ESTRICTAS ANTI-ALUCINACIÓN (OBLIGATORIAS):
-1. TIENES PROHIBIDO ADIVINAR, INFERIR O COMPLETAR PALABRAS ILEGIBLES.
-2. Si un nombre de medicamento, gramaje/dosis, frecuencia, duración en días, nombre de examen o datos del médico está borroso, tachado, cortado, con caligrafía médica ilegible o genera la más mínima duda:
-   - Devuelve estrictamente null en ese campo específico.
-   - Marca "legible": false en ese ítem y describe brevemente en "motivo_duda" qué parte no se entiende.
-3. Solo marca "legible": true cuando el texto sea 100% claro e inequívoco.
-4. Si la frecuencia indica "cada 8 horas", coloca "intervalo_horas": 8; si es "cada 12 horas", 12; si es "cada 24 horas" o "1 vez al día", 24. Si no está explícito en horas, devuelve null en "intervalo_horas".
-5. No inventes tratamientos ni exámenes que no aparezcan escritos en el documento. Si una sección no aplica (ej. solo hay exámenes), devuelve su arreglo vacío [].`;
+    return fragmentos.join('\n\n');
+  } finally {
+    if (worker) {
+      await worker.terminate();
+    }
+  }
+}
 
 export const DocumentScannerService = {
-  getGeminiApiKey: () => {
-    const envKey = import.meta.env?.VITE_GEMINI_API_KEY?.trim();
-    if (envKey) return envKey;
-    try {
-      return localStorage.getItem(GEMINI_KEY_STORAGE)?.trim() || '';
-    } catch {
-      return '';
-    }
-  },
-
-  setGeminiApiKey: (apiKey) => {
-    try {
-      const limpia = (apiKey || '').trim();
-      if (limpia) {
-        localStorage.setItem(GEMINI_KEY_STORAGE, limpia);
-      } else {
-        localStorage.removeItem(GEMINI_KEY_STORAGE);
-      }
-    } catch {
-      // Ignorar fallo de almacenamiento
-    }
-  },
-
-  // Análisis inteligente con Gemini Vision (Structured Outputs JSON)
-  analizarDocumentoConIA: async ({ archivos, modoDocumento = true, apiKeyOverride = '' }) => {
+  // Analiza localmente (100% offline) un PDF o conjunto de imágenes impresas
+  analizarDocumentoLocal: async ({ archivos, modoDocumento = true, onProgreso = null }) => {
     if (!archivos || archivos.length === 0) {
-      throw new Error('No hay imágenes para analizar.');
+      return { ok: false, error: 'Selecciona o captura un documento primero.' };
     }
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return {
-        ok: false,
-        offline: true,
-        error: 'Sin conexión a internet. Se usará el respaldo offline.'
-      };
-    }
-
-    const apiKey = (apiKeyOverride || '').trim() || DocumentScannerService.getGeminiApiKey();
-    if (!apiKey) {
-      return {
-        ok: false,
-        sinApiKey: true,
-        error: 'Configura tu clave API de Gemini para habilitar la lectura inteligente.'
-      };
-    }
-
-    const partesImagen = [];
-    for (let i = 0; i < archivos.length; i++) {
-      const { dataUrl } = await procesarImagenCanvas(archivos[i], modoDocumento);
-      const base64Data = dataUrl.split(',')[1];
-      partesImagen.push({
-        inlineData: {
-          mimeType: 'image/jpeg',
-          data: base64Data
-        }
-      });
-    }
-
-    const modelos = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-    let ultimoError = null;
-
-    for (const modelo of modelos) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`;
-
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: PROMPT_TRANSCRIPTOR_CONSERVADOR }]
-            },
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: 'Extrae los datos clínicos estructurados de este documento respetando estrictamente la regla de devolver null y legible: false ante cualquier duda.'
-                  },
-                  ...partesImagen
-                ]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
-              responseSchema: ESQUEMA_ANALISIS_CLINICO
-            }
-          })
-        });
-
-        if (!response.ok) {
-          const errBody = await response.json().catch(() => ({}));
-          ultimoError =
-            errBody?.error?.message || `Error HTTP ${response.status} al consultar IA Vision.`;
-          continue;
-        }
-
-        const data = await response.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) {
-          ultimoError = 'La IA devolvió una respuesta vacía.';
-          continue;
-        }
-
-        const parsed = JSON.parse(rawText);
-        return {
-          ok: true,
-          modeloUsado: modelo,
-          resultado: {
-            tipo_documento: parsed.tipo_documento || 'mixto',
-            medico: {
-              nombre: parsed.medico?.nombre || null,
-              especialidad: parsed.medico?.especialidad || null,
-              legible: Boolean(parsed.medico?.legible)
-            },
-            fecha_documento: {
-              valor_iso: parsed.fecha_documento?.valor_iso || null,
-              legible: Boolean(parsed.fecha_documento?.legible)
-            },
-            tratamientos_detectados: Array.isArray(parsed.tratamientos_detectados)
-              ? parsed.tratamientos_detectados
-              : [],
-            examenes_detectados: Array.isArray(parsed.examenes_detectados)
-              ? parsed.examenes_detectados
-              : []
-          }
-        };
-      } catch (err) {
-        ultimoError = err?.message || 'Fallo de red durante el análisis con IA.';
-      }
-    }
-
-    return {
-      ok: false,
-      error: ultimoError || 'No se pudo completar el análisis inteligente.'
-    };
-  },
-
-  // Respaldo OCR local opcional con Tesseract.js cuando se trabaja sin conexión
-  extraerTextoOfflineTesseract: async (archivos, onProgreso = null) => {
-    if (!archivos || archivos.length === 0) return '';
-    let worker = null;
     try {
-      worker = await createWorker('spa', 1, {
-        logger: (m) => {
-          if (m.status === 'recognizing text' && typeof m.progress === 'number' && onProgreso) {
-            onProgreso(Math.round(m.progress * 100));
-          }
-        }
-      });
+      let textoExtraido = '';
 
-      const fragmentos = [];
-      for (let i = 0; i < archivos.length; i++) {
-        const { data } = await worker.recognize(archivos[i]);
-        const limpio = (data?.text || '').trim();
-        if (limpio) {
-          fragmentos.push(archivos.length > 1 ? `[Pág. ${i + 1}]\n${limpio}` : limpio);
+      if (archivos.length === 1 && esArchivoPdf(archivos[0])) {
+        textoExtraido = await extraerTextoDesdePdfLocal(archivos[0], onProgreso);
+      } else {
+        const soloImagenes = archivos.filter((f) => !esArchivoPdf(f));
+        const fuentesProcesadas = [];
+        for (const imgFile of soloImagenes) {
+          const { dataUrl } = await procesarImagenCanvas(imgFile, modoDocumento);
+          fuentesProcesadas.push(dataUrl);
         }
+        textoExtraido = await ejecutarOcrTesseractEnFuentes(fuentesProcesadas, onProgreso);
       }
-      return fragmentos.join('\n\n');
+
+      if (!textoExtraido || textoExtraido.trim().length < 5) {
+        return {
+          ok: false,
+          error:
+            'No se detectó texto impreso legible en este archivo. Si es un récipe manuscrito, anexa el PDF y llena los campos manualmente.'
+        };
+      }
+
+      const resultadoEstructurado = parsearTextoClinicoLocal(textoExtraido);
+
+      return {
+        ok: true,
+        textoExtraido: textoExtraido.trim(),
+        resultado: resultadoEstructurado
+      };
     } catch (err) {
-      console.error('Error en OCR local tesseract:', err);
-      return '';
-    } finally {
-      if (worker) {
-        await worker.terminate();
-      }
+      console.error('Error en lectura local de documento:', err);
+      return {
+        ok: false,
+        error:
+          'No se pudo leer el contenido del archivo localmente. Puedes anexar el PDF como respaldo y completar los datos manualmente.'
+      };
     }
   },
 
-  // Genera el PDF desde 1 o varias imágenes, lo descarga al dispositivo y guarda referencia ligera
+  // Guarda directamente un PDF existente o genera un PDF desde imágenes en IndexedDB
   crearYGuardarPdf: async ({
     archivos,
     tituloDocumento,
@@ -339,47 +219,69 @@ export const DocumentScannerService = {
     descargarAlDispositivo = true
   }) => {
     if (!archivos || archivos.length === 0) {
-      throw new Error('Selecciona o captura al menos una imagen.');
+      throw new Error('Selecciona o captura al menos una imagen o archivo PDF.');
     }
 
     const user = AuthService.getCurrentUser();
     const username = user?.username ? user.username.toLowerCase() : 'default';
 
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 10;
+    let pdfBlob = null;
+    let nombreArchivo = '';
+    let paginasContadas = archivos.length;
 
-    for (let i = 0; i < archivos.length; i++) {
-      if (i > 0) doc.addPage();
-      const { dataUrl, width, height } = await procesarImagenCanvas(archivos[i], modoDocumento);
+    if (archivos.length === 1 && esArchivoPdf(archivos[0])) {
+      pdfBlob = archivos[0];
+      nombreArchivo = archivos[0].name || `MediTracker_${tituloDocumento || 'Documento'}.pdf`;
+      paginasContadas = 1;
 
-      const maxW = pageWidth - margin * 2;
-      const maxH = pageHeight - margin * 2;
-      const ratio = Math.min(maxW / width, maxH / height);
-      const finalW = width * ratio;
-      const finalH = height * ratio;
-      const x = (pageWidth - finalW) / 2;
-      const y = (pageHeight - finalH) / 2;
+      if (descargarAlDispositivo) {
+        const url = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombreArchivo;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+    } else {
+      const soloImagenes = archivos.filter((f) => !esArchivoPdf(f));
+      if (soloImagenes.length === 0) {
+        throw new Error('Si subes varios archivos, selecciona únicamente imágenes o un solo PDF.');
+      }
 
-      doc.addImage(dataUrl, 'JPEG', x, y, finalW, finalH, undefined, 'FAST');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 10;
+
+      for (let i = 0; i < soloImagenes.length; i++) {
+        if (i > 0) doc.addPage();
+        const { dataUrl, width, height } = await procesarImagenCanvas(soloImagenes[i], modoDocumento);
+
+        const maxW = pageWidth - margin * 2;
+        const maxH = pageHeight - margin * 2;
+        const ratio = Math.min(maxW / width, maxH / height);
+        const finalW = width * ratio;
+        const finalH = height * ratio;
+        const x = (pageWidth - finalW) / 2;
+        const y = (pageHeight - finalH) / 2;
+
+        doc.addImage(dataUrl, 'JPEG', x, y, finalW, finalH, undefined, 'FAST');
+      }
+
+      const limpio = (tituloDocumento || 'Documento_Medico')
+        .trim()
+        .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]+/g, '_')
+        .slice(0, 35);
+      const fechaCorta = new Date().toISOString().split('T')[0];
+      nombreArchivo = `MediTracker_${limpio}_${fechaCorta}.pdf`;
+      pdfBlob = doc.output('blob');
+      paginasContadas = soloImagenes.length;
+
+      if (descargarAlDispositivo) {
+        doc.save(nombreArchivo);
+      }
     }
 
-    const limpio = (tituloDocumento || 'Documento_Medico')
-      .trim()
-      .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]+/g, '_')
-      .slice(0, 35);
-    const fechaCorta = new Date().toISOString().split('T')[0];
-    const nombreArchivo = `MediTracker_${limpio}_${fechaCorta}.pdf`;
-
-    const pdfBlob = doc.output('blob');
-
-    // 1. Descargar copia física en carpeta Descargas del dispositivo / Android
-    if (descargarAlDispositivo) {
-      doc.save(nombreArchivo);
-    }
-
-    // 2. Guardar Blob en IndexedDB (fuera de localStorage) para apertura rápida
     const docId = `${username}_doc_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const db = await abrirDB();
     await new Promise((resolve, reject) => {
@@ -395,16 +297,14 @@ export const DocumentScannerService = {
       tx.onerror = () => reject(tx.error);
     });
 
-    // 3. Retornar solo metadatos ligeros para guardar en Tratamiento o Examen
     return {
       docId,
       nombreArchivo,
-      paginas: archivos.length,
+      paginas: paginasContadas,
       fecha: new Date().toLocaleDateString('es-VE')
     };
   },
 
-  // Abre el PDF referenciado en una pestaña / visor nativo
   abrirPdfPorReferencia: async (documentoRef) => {
     if (!documentoRef?.docId) return { ok: false, error: 'Referencia de documento no válida.' };
 
@@ -436,7 +336,6 @@ export const DocumentScannerService = {
     }
   },
 
-  // Elimina el Blob de IndexedDB si el usuario quita el adjunto
   eliminarPdfPorReferencia: async (docId) => {
     if (!docId) return;
     try {
