@@ -29,17 +29,47 @@ export const StorageService = {
     }
   },
 
-  // Guardar un nuevo tratamiento
+  // Guardar un nuevo tratamiento (soporta modoTemporal: 'nuevo' | 'en_curso' | 'historial')
   saveTratamiento: (nuevoTratamiento) => {
     try {
+      const idGenerado = nuevoTratamiento.id || Date.now() + Math.floor(Math.random() * 1000);
+      const registroBase = {
+        id: idGenerado,
+        fechaInicio: new Date().toLocaleDateString(),
+        ...nuevoTratamiento
+      };
+
+      // Modo 3: Historial médico finalizado (Expediente) -> va directo al archivo histórico sin activar alarmas
+      if (registroBase.modoTemporal === 'historial' || registroBase.esHistorialExpediente) {
+        const keyHistorial = getScopedKey('historial');
+        const historial = StorageService.getHistorial();
+        const nuevoHistorial = [
+          {
+            ...registroBase,
+            esHistorialExpediente: true,
+            horasCalculadas: [],
+            horaInicio: null,
+            estatus: registroBase.estatus || 'Completado (Expediente)',
+            fechaCierre: registroBase.fechaFinISO || new Date().toLocaleDateString()
+          },
+          ...historial
+        ];
+        localStorage.setItem(keyHistorial, JSON.stringify(nuevoHistorial));
+        return {
+          tratamientos: StorageService.getTratamientos(),
+          historial: nuevoHistorial,
+          registroGuardado: nuevoHistorial[0]
+        };
+      }
+
       const key = getScopedKey('tratamientos');
       const tratamientos = StorageService.getTratamientos();
-      const tratamientosActualizados = [
-        { id: Date.now(), fechaInicio: new Date().toLocaleDateString(), ...nuevoTratamiento },
-        ...tratamientos
-      ];
+      const tratamientosActualizados = [registroBase, ...tratamientos];
       localStorage.setItem(key, JSON.stringify(tratamientosActualizados));
-      return tratamientosActualizados;
+      return {
+        tratamientos: tratamientosActualizados,
+        registroGuardado: registroBase
+      };
     } catch (error) {
       console.error("Error al guardar tratamiento:", error);
       return null;

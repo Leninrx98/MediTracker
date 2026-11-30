@@ -1,4 +1,4 @@
-// Servicio Offline Multi-Perfil de Seguimiento, Regla de 5 Minutos e Inmutabilidad Clínica
+// Servicio Offline Multi-Perfil de Seguimiento, Regla de 5 Minutos, Inmutabilidad y Carga Retroactiva Controlada
 import { AuthService } from '../auth/auth';
 
 const getStorageKey = () => {
@@ -85,6 +85,11 @@ export const resolverInicioTratamientoISO = (tratamiento) => {
 };
 
 export const esTratamientoActivoEnFecha = (tratamiento, fechaISO = getHoyISO()) => {
+  // Registros archivados como Expediente / Historial médico finalizado nunca disparan alertas activas
+  if (tratamiento?.modoTemporal === 'historial' || tratamiento?.esHistorialExpediente) {
+    return false;
+  }
+
   const inicioISO = resolverInicioTratamientoISO(tratamiento);
   if (fechaISO < inicioISO) return false;
   if (tratamiento?.fechaFinISO && fechaISO > tratamiento.fechaFinISO) return false;
@@ -107,7 +112,10 @@ export const obtenerProgresoVigencia = (tratamiento, fechaRefISO = getHoyISO()) 
   const finISO = tratamiento?.fechaFinISO || null;
   const diaActual = Math.max(1, diferenciaDiasISO(inicioISO, fechaRefISO) || 1);
   const diasTotales = finISO ? Math.max(1, diferenciaDiasISO(inicioISO, finISO) || 1) : null;
-  const finalizado = Boolean(finISO && fechaRefISO > finISO);
+  const finalizado =
+    tratamiento?.modoTemporal === 'historial' ||
+    Boolean(tratamiento?.esHistorialExpediente) ||
+    Boolean(finISO && fechaRefISO > finISO);
   const porcentajeTiempo = diasTotales
     ? Math.min(100, Math.round((Math.min(diaActual, diasTotales) / diasTotales) * 100))
     : null;
@@ -150,6 +158,106 @@ export const AdherenciaService = {
   getRegistrosFecha: (fechaISO = getHoyISO()) => {
     const todo = AdherenciaService.getTodoHistorial();
     return todo[fechaISO] || {};
+  },
+
+  // Lista los días previos aplicables (< hoyISO) cuando se registra un tratamiento "En curso"
+  generarDiasRetroactivosPrevios: (fechaInicioISO, diasSemana = []) => {
+    const hoyISO = getHoyISO();
+    if (!fechaInicioISO || fechaInicioISO >= hoyISO) return [];
+
+    const inicioDate = parseISODate(fechaInicioISO);
+    const hoyDate = parseISODate(hoyISO);
+    if (!inicioDate || !hoyDate) return [];
+
+    const dias = [];
+    const cursor = new Date(inicioDate);
+    cursor.setHours(0, 0, 0, 0);
+    const limite = new Date(hoyDate);
+    limite.setHours(0, 0, 0, 0);
+
+    let numDia = 1;
+    while (cursor < limite) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      const iso = `${y}-${m}-${d}`;
+      const diaKey = getDiaKeyDeFecha(cursor);
+      const aplica =
+        !Array.isArray(diasSemana) || diasSemana.length === 0 || diasSemana.includes(diaKey);
+
+      if (aplica) {
+        dias.push({
+          diaNumero: numDia,
+          fechaISO: iso,
+          fechaCorta: cursor.toLocaleDateString('es-VE', {
+            weekday: 'short',
+            day: '2-digit',
+            month: 'short'
+          })
+        });
+      }
+      numDia++;
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return dias;
+  },
+
+  // Excepción controlada: registra el llenado inicial retroactivo de días anteriores a hoy una única vez
+  aplicarLlenadoRetroactivoInicial: (tratamiento, mapaCeldasRetroactivas = {}) => {
+    if (!tratamiento?.id) {
+      return { ok: false, mensaje: 'Tratamiento inválido para carga retroactiva.' };
+    }
+    if (tratamiento.retroactivoCerrado) {
+      return {
+        ok: false,
+        mensaje: 'El historial retroactivo inicial ya fue sellado y es inmutable.'
+      };
+    }
+
+    const hoyISO = getHoyISO();
+    const todo = AdherenciaService.getTodoHistorial();
+    let totalAplicadas = 0;
+
+    Object.entries(mapaCeldasRetroactivas).forEach(([clave, estado]) => {
+      // clave esperada: "YYYY-MM-DD_HH:MM"
+      const sepIdx = clave.indexOf('_');
+      if (sepIdx === -1) return;
+      const fechaISO = clave.slice(0, sepIdx);
+      const horaProgramada = clave.slice(sepIdx + 1);
+
+      // Seguridad clínica: solo días estrictamente anteriores a hoy
+      if (!fechaISO || fechaISO >= hoyISO || !horaProgramada) return;
+
+      if (!todo[fechaISO]) todo[fechaISO] = {};
+      const keyRegistro = `${tratamiento.id}_${horaProgramada}`;
+
+      if (estado === 'cumplida') {
+        todo[fechaISO][keyRegistro] = {
+          cumplida: true,
+          noCumplida: false,
+          puntual: true,
+          retrasoMin: 0,
+          horaReal: horaProgramada,
+          retroactivoInicial: true,
+          timestamp: new Date().toISOString()
+        };
+        totalAplicadas++;
+      } else if (estado === 'no_cumplida') {
+        todo[fechaISO][keyRegistro] = {
+          cumplida: false,
+          noCumplida: true,
+          puntual: false,
+          horaReal: null,
+          retroactivoInicial: true,
+          timestamp: new Date().toISOString()
+        };
+        totalAplicadas++;
+      }
+    });
+
+    AdherenciaService.setTodoHistorial(todo);
+    return { ok: true, totalAplicadas };
   },
 
   // Marca una toma puntual del día respetando regla de 5 minutos (Verde <= +5m, Amarillo > +5m)
