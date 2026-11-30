@@ -1,10 +1,9 @@
-## [1.1.0] - 2026-11-28 — Bloque 1: Cimientos, Multi-Perfil, Escenario Fijo 100dvh y Tasas Valor BCV
+## [v1.3.0] - 2026-11-29
 
-### Corregido
-- **Enrutamiento y Cold Start (`src/App.jsx`):** Eliminado bucle de redirección a `/` provocado por la dependencia `[navigate]`; el aterrizaje forzado en Inicio ahora se ejecuta únicamente en el arranque inicial de la aplicación.
-- **Acceso Directo a Especialistas (`src/features/dashboard/Dashboard.jsx`):** Preservado el estado de navegación al limpiar el parámetro `?doctor=`, evitando el auto-cierre instantáneo de la ficha del médico seleccionado desde el menú lateral.
-- **Ajuste Vertical 100dvh (`src/features/tratamientos/Tratamientos.jsx`):** Reestructurada la vista *Registro* con distribución flexible `h-full min-h-0` para encajar las tarjetas resumen completas dentro del viewport móvil sin recortes superiores ni inferiores.
-- **Tasas Valor BCV a Futuro (`src/features/shared/SelectorCostoBcv.jsx`):** Eliminada la restricción `maxDate={hoyISO}` en el selector de fecha de referencia para permitir registrar presupuestos y citas futuras con tasas valor ya publicadas (ej. tasa del lunes publicada el viernes por la tarde).
-
-### Agregado
-- **Programación de Exámenes a Futuro (`src/features/examenes/ModalNuevoExamen.jsx`):** Incorporados los selectores táctiles de fecha (`SelectorFechaTactil`) y hora (`SelectorHoraTactil`) sin restricción de fecha máxima, sincronizados automáticamente con la fecha de referencia de tasa BCV.
+### ✨ Novedades y Mejoras de Interfaz (UX / Mobile-First)
+- **Sistema de Mapa Conceptual y Carruseles con Indicadores (`dots`):** Unificación visual en los módulos principales (**Inicio**, **Tratamientos**, **Consultas**, **Exámenes** y **Casos**), sustituyendo listas largas con scroll infinito por carruseles horizontales centrados (`snap-x`) con indicadores de página y navegación jerárquica mediante conectores animados en `T`.
+- **Soporte Nativo en Orientación Horizontal (`Landscape`):** Distribución responsiva en 2 columnas equilibradas (`grid-cols-12`) al girar el dispositivo en las vistas de enfoque de **Tratamientos**, **Consultas**, **Exámenes** y **Casos**, manteniendo la ficha padre fija a la izquierda y el detalle desplegable a la derecha dentro del alto fijo `100dvh`.
+- **Tarjetas Resumen Limpias en Tratamientos (`RegistroTratamientosMap.jsx`):** Modularización del submódulo *Registro* y simplificación de las tarjetas del carrusel principal mostrando únicamente los datos esenciales (**Especialista**, **Dosis / Pauta** y **Progreso**) centrados verticalmente, delegando los gráficos circulares y el desglose estadístico al acceso bajo demanda **Resumen Final** para evitar recortes visuales.
+- **Consultas y Médicos (`Consultas.jsx`):** Agrupación por especialista con vista rápida de próximas citas agendadas, historial cronológico desplegable y conversión dual de honorarios (`Bs.` / `USD` / `EUR` BCV y Binance).
+- **Exámenes y Estudios (`Examenes.jsx`):** Resumen financiero acumulado en cabecera, carrusel de estudios paraclínicos y vista de enfoque con acceso directo a documentos PDF y transcripción/edición de texto OCR.
+- **Casos y Bitácora (`Casos.jsx`):** Filtros rápidos por categoría clínica (*Síntomas*, *Efectos Sec.*, *Indicaciones*, *General*) y lectura enfocada de notas de evolución con vínculos a medicamentos y especialistas.
