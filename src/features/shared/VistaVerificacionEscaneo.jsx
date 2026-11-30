@@ -1,0 +1,661 @@
+import { useState } from 'react';
+import {
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  AlertTriangle,
+  CheckCircle2,
+  Plus,
+  Trash2,
+  Stethoscope,
+  Pill,
+  FileSpreadsheet,
+  Sparkles,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight
+} from 'lucide-react';
+
+const crearTratamientoVacio = () => ({
+  idTemp: `trat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  medicamento: '',
+  dosis: '',
+  frecuencia: '',
+  intervalo_horas: '',
+  duracion_dias: '',
+  indicaciones: '',
+  legible: false,
+  motivo_duda: 'Agregado manualmente'
+});
+
+const crearExamenVacio = () => ({
+  idTemp: `exam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  nombre_estudio: '',
+  indicaciones: '',
+  centro_sugerido: '',
+  legible: false,
+  motivo_duda: 'Agregado manualmente'
+});
+
+export default function VistaVerificacionEscaneo({
+  paginas = [],
+  datosIniciales,
+  modoDocumento = true,
+  onToggleModoDocumento,
+  onVolverACaptura,
+  onConfirmarVerificacion
+}) {
+  const [paginaActiva, setPaginaActiva] = useState(0);
+  const [zoom, setZoom] = useState(1);
+
+  // Estado editable del médico y fecha del documento
+  const [medicoNombre, setMedicoNombre] = useState(datosIniciales?.medico?.nombre || '');
+  const [medicoEspecialidad, setMedicoEspecialidad] = useState(
+    datosIniciales?.medico?.especialidad || ''
+  );
+  const [medicoLegible, setMedicoLegible] = useState(Boolean(datosIniciales?.medico?.legible));
+
+  const [fechaDocISO, setFechaDocISO] = useState(datosIniciales?.fecha_documento?.valor_iso || '');
+  const [fechaLegible, setFechaLegible] = useState(
+    Boolean(datosIniciales?.fecha_documento?.legible)
+  );
+
+  // Lista editable de tratamientos detectados
+  const [tratamientos, setTratamientos] = useState(() =>
+    (datosIniciales?.tratamientos_detectados || []).map((t, idx) => ({
+      idTemp: `t_${idx}_${Date.now()}`,
+      medicamento: t.medicamento || '',
+      dosis: t.dosis || '',
+      frecuencia: t.frecuencia || '',
+      intervalo_horas: t.intervalo_horas ?? '',
+      duracion_dias: t.duracion_dias ?? '',
+      indicaciones: t.indicaciones || '',
+      legible: Boolean(t.legible && t.medicamento),
+      motivo_duda: t.motivo_duda || ''
+    }))
+  );
+
+  // Lista editable de exámenes detectados
+  const [examenes, setExamenes] = useState(() =>
+    (datosIniciales?.examenes_detectados || []).map((ex, idx) => ({
+      idTemp: `e_${idx}_${Date.now()}`,
+      nombre_estudio: ex.nombre_estudio || '',
+      indicaciones: ex.indicaciones || '',
+      centro_sugerido: ex.centro_sugerido || '',
+      legible: Boolean(ex.legible && ex.nombre_estudio),
+      motivo_duda: ex.motivo_duda || ''
+    }))
+  );
+
+  const [errorValidacion, setErrorValidacion] = useState(null);
+
+  const actualizarTratamiento = (idTemp, campo, valor) => {
+    setErrorValidacion(null);
+    setTratamientos((prev) =>
+      prev.map((item) => {
+        if (item.idTemp !== idTemp) return item;
+        const actualizado = { ...item, [campo]: valor };
+        if (campo === 'medicamento' && valor.trim()) {
+          actualizado.legible = true;
+        }
+        return actualizado;
+      })
+    );
+  };
+
+  const eliminarTratamiento = (idTemp) => {
+    setTratamientos((prev) => prev.filter((item) => item.idTemp !== idTemp));
+  };
+
+  const actualizarExamen = (idTemp, campo, valor) => {
+    setErrorValidacion(null);
+    setExamenes((prev) =>
+      prev.map((item) => {
+        if (item.idTemp !== idTemp) return item;
+        const actualizado = { ...item, [campo]: valor };
+        if (campo === 'nombre_estudio' && valor.trim()) {
+          actualizado.legible = true;
+        }
+        return actualizado;
+      })
+    );
+  };
+
+  const eliminarExamen = (idTemp) => {
+    setExamenes((prev) => prev.filter((item) => item.idTemp !== idTemp));
+  };
+
+  const handleConfirmar = () => {
+    const tratamientosValidos = tratamientos.filter((t) => t.medicamento.trim());
+    const examenesValidos = examenes.filter((e) => e.nombre_estudio.trim());
+
+    const hayIncompletosTrat = tratamientos.some((t) => !t.medicamento.trim());
+    const hayIncompletosExam = examenes.some((e) => !e.nombre_estudio.trim());
+
+    if (hayIncompletosTrat || hayIncompletosExam) {
+      setErrorValidacion(
+        'Completa o elimina los ítems marcados en ámbar sin nombre antes de confirmar.'
+      );
+      return;
+    }
+
+    const payloadVerificado = {
+      tipo_documento: datosIniciales?.tipo_documento || 'mixto',
+      medico: {
+        nombre: medicoNombre.trim() || null,
+        especialidad: medicoEspecialidad.trim() || null,
+        legible: true
+      },
+      fecha_documento: {
+        valor_iso: fechaDocISO.trim() || null,
+        legible: Boolean(fechaDocISO.trim())
+      },
+      tratamientos_detectados: tratamientosValidos.map((t) => ({
+        medicamento: t.medicamento.trim(),
+        dosis: t.dosis.trim() || null,
+        frecuencia: t.frecuencia.trim() || null,
+        intervalo_horas:
+          t.intervalo_horas !== '' && !Number.isNaN(Number(t.intervalo_horas))
+            ? Number(t.intervalo_horas)
+            : null,
+        duracion_dias:
+          t.duracion_dias !== '' && !Number.isNaN(Number(t.duracion_dias))
+            ? parseInt(t.duracion_dias, 10)
+            : null,
+        indicaciones: t.indicaciones.trim() || null,
+        legible: true
+      })),
+      examenes_detectados: examenesValidos.map((ex) => ({
+        nombre_estudio: ex.nombre_estudio.trim(),
+        indicaciones: ex.indicaciones.trim() || null,
+        centro_sugerido: ex.centro_sugerido.trim() || null,
+        legible: true
+      }))
+    };
+
+    // Generar también resumen de texto legible para compatibilidad con campos de notas/descripción
+    const lineasTexto = [];
+    if (payloadVerificado.medico.nombre) {
+      lineasTexto.push(
+        `Médico: ${payloadVerificado.medico.nombre}${
+          payloadVerificado.medico.especialidad ? ` (${payloadVerificado.medico.especialidad})` : ''
+        }`
+      );
+    }
+    payloadVerificado.tratamientos_detectados.forEach((t, i) => {
+      lineasTexto.push(
+        `${i + 1}. ${t.medicamento}${t.dosis ? ` ${t.dosis}` : ''}${
+          t.frecuencia ? ` - ${t.frecuencia}` : ''
+        }${t.duracion_dias ? ` (${t.duracion_dias} días)` : ''}`
+      );
+    });
+    payloadVerificado.examenes_detectados.forEach((ex, i) => {
+      lineasTexto.push(
+        `Examen ${i + 1}: ${ex.nombre_estudio}${ex.indicaciones ? ` (${ex.indicaciones})` : ''}`
+      );
+    });
+
+    onConfirmarVerificacion({
+      datosVerificados: payloadVerificado,
+      textoResumen: lineasTexto.join('\n')
+    });
+  };
+
+  const paginaActualObj = paginas[paginaActiva] || paginas[0];
+  const totalDudosos =
+    (!medicoLegible && !medicoNombre ? 1 : 0) +
+    tratamientos.filter((t) => !t.legible || !t.medicamento.trim()).length +
+    examenes.filter((e) => !e.legible || !e.nombre_estudio.trim()).length;
+
+  return (
+    <div className="fixed inset-0 bg-stone-950 z-[70] flex flex-col overflow-hidden">
+      {/* Barra Superior Fija */}
+      <div className="shrink-0 px-3 py-2.5 bg-stone-900 border-b border-stone-800 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onVolverACaptura}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-800 text-stone-200 hover:text-amber-400 text-xs font-bold transition"
+        >
+          <ArrowLeft size={14} />
+          <span>Volver</span>
+        </button>
+
+        <div className="text-center min-w-0">
+          <h3 className="text-xs font-extrabold text-stone-100 truncate">
+            Verificación Clínica (Vista Dividida)
+          </h3>
+          <p className="text-[10px] text-amber-400 font-semibold truncate">
+            {totalDudosos > 0
+              ? `${totalDudosos} campo(s) requieren tu revisión`
+              : 'Compara contra la foto antes de confirmar'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleConfirmar}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-extrabold shadow-sm transition shrink-0"
+        >
+          <CheckCircle2 size={14} />
+          <span>Confirmar</span>
+        </button>
+      </div>
+
+      {/* Escenario Dividido: Arriba Imagen / Abajo Formulario (2 columnas en Landscape) */}
+      <div className="flex-1 min-h-0 flex flex-col landscape:grid landscape:grid-cols-12 overflow-hidden">
+        {/* MITAD 1: VISOR DE DOCUMENTO ORIGINAL CON ZOOM Y CONTRASTE */}
+        <div className="h-[38%] landscape:h-full landscape:col-span-5 bg-stone-950 border-b landscape:border-b-0 landscape:border-r border-stone-800 flex flex-col overflow-hidden">
+          <div className="shrink-0 px-3 py-1.5 bg-stone-900/90 border-b border-stone-800 flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+                disabled={zoom <= 1}
+                className="p-1 rounded-lg bg-stone-800 text-stone-200 disabled:opacity-40"
+                title="Alejar"
+              >
+                <ZoomOut size={14} />
+              </button>
+              <span className="text-stone-300 font-bold w-11 text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(3.1, Number((z + 0.35).toFixed(2))))}
+                className="p-1 rounded-lg bg-stone-800 text-stone-200"
+                title="Acercar letra manuscrita"
+              >
+                <ZoomIn size={14} />
+              </button>
+              {zoom > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="p-1 rounded-lg bg-stone-800 text-amber-400"
+                  title="Restablecer zoom"
+                >
+                  <RotateCcw size={13} />
+                </button>
+              )}
+            </div>
+
+            {paginas.length > 1 && (
+              <div className="flex items-center gap-1 text-stone-200 font-bold">
+                <button
+                  type="button"
+                  onClick={() => setPaginaActiva((p) => Math.max(0, p - 1))}
+                  disabled={paginaActiva === 0}
+                  className="p-1 rounded bg-stone-800 disabled:opacity-40"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <span className="text-[10px]">
+                  Pág {paginaActiva + 1}/{paginas.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPaginaActiva((p) => Math.min(paginas.length - 1, p + 1))}
+                  disabled={paginaActiva === paginas.length - 1}
+                  className="p-1 rounded bg-stone-800 disabled:opacity-40"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
+
+            {onToggleModoDocumento && (
+              <button
+                type="button"
+                onClick={onToggleModoDocumento}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                  modoDocumento
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-stone-800 text-stone-400'
+                }`}
+              >
+                <Sparkles size={11} />
+                <span>Contraste</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-auto p-2 flex items-center justify-center bg-stone-950">
+            {paginaActualObj ? (
+              <img
+                src={paginaActualObj.previewUrl}
+                alt={`Documento página ${paginaActiva + 1}`}
+                style={{
+                  transform: `scale(${zoom})`,
+                  transformOrigin: 'top center'
+                }}
+                className={`max-h-full max-w-full object-contain rounded-lg transition-transform duration-150 ${
+                  modoDocumento ? 'contrast-125 brightness-105' : ''
+                }`}
+              />
+            ) : (
+              <p className="text-xs text-stone-500">Sin vista previa disponible</p>
+            )}
+          </div>
+        </div>
+
+        {/* MITAD 2: FORMULARIO ESTRUCTURADO EDITABLE (HUMAN-IN-THE-LOOP) */}
+        <div className="flex-1 min-h-0 landscape:col-span-7 bg-stone-100 dark:bg-stone-900 overflow-y-auto no-scrollbar p-3.5 space-y-4">
+          {errorValidacion && (
+            <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-2">
+              <AlertTriangle size={15} className="shrink-0" />
+              <span>{errorValidacion}</span>
+            </div>
+          )}
+
+          {/* Bloque 1: Especialista y Fecha del Documento */}
+          <div
+            className={`p-3 rounded-2xl border space-y-2.5 ${
+              !medicoLegible && !medicoNombre
+                ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-400 dark:border-amber-500/60'
+                : 'bg-white dark:bg-stone-800/90 border-stone-200 dark:border-stone-700/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
+                <Stethoscope size={14} className="text-amber-500" />
+                <span>Médico y Fecha del Récipe</span>
+              </span>
+              {!medicoLegible && !medicoNombre && (
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
+                  Verificar firma / sello
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                  Médico Tratante
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Dra. Ana Pérez"
+                  value={medicoNombre}
+                  onChange={(e) => {
+                    setMedicoNombre(e.target.value);
+                    if (e.target.value.trim()) setMedicoLegible(true);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                  Especialidad
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Medicina Interna"
+                  value={medicoEspecialidad}
+                  onChange={(e) => setMedicoEspecialidad(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                Fecha de Emisión (YYYY-MM-DD) {!fechaLegible && !fechaDocISO ? '• Opcional' : ''}
+              </label>
+              <input
+                type="date"
+                value={fechaDocISO}
+                onChange={(e) => {
+                  setFechaDocISO(e.target.value);
+                  setFechaLegible(Boolean(e.target.value));
+                }}
+                className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          {/* Bloque 2: Tratamientos / Medicamentos Detectados */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-extrabold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
+                <Pill size={14} className="text-amber-500" />
+                <span>Medicamentos Detectados ({tratamientos.length})</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setTratamientos((prev) => [...prev, crearTratamientoVacio()])}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold hover:bg-amber-500/25 transition"
+              >
+                <Plus size={12} />
+                <span>Añadir Medicamento</span>
+              </button>
+            </div>
+
+            {tratamientos.length === 0 ? (
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 bg-white dark:bg-stone-800/60 p-3 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-center">
+                No se detectaron medicamentos en este documento.
+              </p>
+            ) : (
+              tratamientos.map((item, idx) => {
+                const requiereRevision = !item.legible || !item.medicamento.trim();
+                return (
+                  <div
+                    key={item.idTemp}
+                    className={`p-3 rounded-2xl border space-y-2 ${
+                      requiereRevision
+                        ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-400 dark:border-amber-500/70'
+                        : 'bg-white dark:bg-stone-800/90 border-stone-200 dark:border-stone-700/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[10px] font-black uppercase text-stone-400">
+                          #{idx + 1}
+                        </span>
+                        {requiereRevision ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[10px] font-black">
+                            <AlertTriangle size={11} />
+                            <span>No legible / Escribir manual</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                            <CheckCircle2 size={11} />
+                            <span>Legible</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => eliminarTratamiento(item.idTemp)}
+                        className="p-1 text-stone-400 hover:text-red-500 transition"
+                        title="Descartar ítem"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    {item.motivo_duda && requiereRevision && (
+                      <p className="text-[10px] text-amber-800 dark:text-amber-300 font-medium">
+                        Nota de lectura: {item.motivo_duda}
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="col-span-2 sm:col-span-1">
+                        <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                          Medicamento *
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Escribe el nombre exacto..."
+                          value={item.medicamento}
+                          onChange={(e) =>
+                            actualizarTratamiento(item.idTemp, 'medicamento', e.target.value)
+                          }
+                          className={`w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border text-xs font-bold text-stone-800 dark:text-stone-100 focus:outline-none ${
+                            !item.medicamento.trim()
+                              ? 'border-amber-500 ring-1 ring-amber-400/50'
+                              : 'border-stone-300 dark:border-stone-700 focus:border-amber-500'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                          Dosis / Concentración
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. 500 mg / 1 tab"
+                          value={item.dosis}
+                          onChange={(e) =>
+                            actualizarTratamiento(item.idTemp, 'dosis', e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                          Frecuencia / Pauta
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Cada 8 horas"
+                          value={item.frecuencia}
+                          onChange={(e) =>
+                            actualizarTratamiento(item.idTemp, 'frecuencia', e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div>
+                          <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                            Cada (hrs)
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="72"
+                            placeholder="8"
+                            value={item.intervalo_horas}
+                            onChange={(e) =>
+                              actualizarTratamiento(item.idTemp, 'intervalo_horas', e.target.value)
+                            }
+                            className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                            Días
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="365"
+                            placeholder="7"
+                            value={item.duracion_dias}
+                            onChange={(e) =>
+                              actualizarTratamiento(item.idTemp, 'duracion_dias', e.target.value)
+                            }
+                            className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Bloque 3: Exámenes / Estudios de Laboratorio Detectados */}
+          <div className="space-y-2 pb-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-extrabold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
+                <FileSpreadsheet size={14} className="text-emerald-500" />
+                <span>Órdenes de Exámenes Detectadas ({examenes.length})</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setExamenes((prev) => [...prev, crearExamenVacio()])}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold hover:bg-emerald-500/25 transition"
+              >
+                <Plus size={12} />
+                <span>Añadir Examen</span>
+              </button>
+            </div>
+
+            {examenes.length === 0 ? (
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 bg-white dark:bg-stone-800/60 p-3 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-center">
+                No se detectaron órdenes de exámenes en este documento.
+              </p>
+            ) : (
+              examenes.map((ex, idx) => {
+                const requiereRevision = !ex.legible || !ex.nombre_estudio.trim();
+                return (
+                  <div
+                    key={ex.idTemp}
+                    className={`p-3 rounded-2xl border space-y-2 ${
+                      requiereRevision
+                        ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-400 dark:border-amber-500/70'
+                        : 'bg-white dark:bg-stone-800/90 border-stone-200 dark:border-stone-700/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase text-stone-400">
+                        Examen #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => eliminarExamen(ex.idTemp)}
+                        className="p-1 text-stone-400 hover:text-red-500 transition"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                          Estudio / Examen *
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Hematología Completa"
+                          value={ex.nombre_estudio}
+                          onChange={(e) =>
+                            actualizarExamen(ex.idTemp, 'nombre_estudio', e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
+                          Preparación / Indicaciones
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. En ayunas"
+                          value={ex.indicaciones}
+                          onChange={(e) =>
+                            actualizarExamen(ex.idTemp, 'indicaciones', e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
