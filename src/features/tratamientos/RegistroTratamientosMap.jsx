@@ -257,8 +257,8 @@ export default function RegistroTratamientosMap({
           </p>
         </div>
       ) : !fichaSeleccionada ? (
-        /* ESTADO INICIAL DEL MÓDULO: FICHAS RESUMEN EN CARRUSEL CON INDICADORES DE PÁGINA */
-        <section className="flex-1 min-h-0 flex flex-col justify-center gap-1.5">
+        /* ESTADO INICIAL DEL MÓDULO: FICHAS RESUMEN LIMPIAS Y CENTRADAS EN CARRUSEL */
+        <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
           <div className="shrink-0 flex items-center justify-between px-0.5">
             <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 truncate">
               Toca una ficha para enfocarla y desplegar sus semanas
@@ -271,7 +271,7 @@ export default function RegistroTratamientosMap({
           <div
             ref={carruselFichasRef}
             onScroll={handleScrollCarrusel}
-            className="flex-1 min-h-0 max-h-[365px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
+            className="flex-1 min-h-0 max-h-[275px] landscape:max-h-[210px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
           >
             {fichasResumenDashboard.map((ficha) => {
               const { tratamiento: t, vigencia, stats, numero } = ficha;
@@ -289,7 +289,7 @@ export default function RegistroTratamientosMap({
                 >
                   <div className="w-full min-h-0 flex-1 flex flex-col">
                     <div
-                      className={`shrink-0 px-3.5 py-2 landscape:py-1.5 text-center border-b-2 ${
+                      className={`shrink-0 px-3.5 py-2.5 landscape:py-1.5 text-center border-b-2 ${
                         vigencia.finalizado
                           ? 'bg-emerald-600 border-emerald-700 text-white'
                           : 'bg-amber-500 border-amber-600 text-stone-950'
@@ -304,9 +304,10 @@ export default function RegistroTratamientosMap({
                       </h3>
                     </div>
 
-                    <div className="p-3 landscape:p-2 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
+                    {/* Datos esenciales bien centrados verticalmente, sin gráfico recortado */}
+                    <div className="px-4 py-3 landscape:py-2 flex-1 min-h-0 flex flex-col justify-center">
                       <div className="divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
-                        <div className="pb-1.5 landscape:pb-1 flex items-center justify-between gap-2">
+                        <div className="pb-2.5 landscape:pb-1.5 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">
                             Especialista
                           </span>
@@ -315,7 +316,7 @@ export default function RegistroTratamientosMap({
                           </span>
                         </div>
 
-                        <div className="py-1.5 landscape:py-1 flex items-center justify-between gap-2">
+                        <div className="py-2.5 landscape:py-1.5 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">
                             Dosis / Pauta
                           </span>
@@ -327,7 +328,7 @@ export default function RegistroTratamientosMap({
                           </span>
                         </div>
 
-                        <div className="pt-1.5 landscape:pt-1 flex items-center justify-between gap-2">
+                        <div className="pt-2.5 landscape:pt-1.5 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">Progreso</span>
                           <span className="font-extrabold text-amber-600 dark:text-amber-400">
                             {vigencia.diasTotales
@@ -336,39 +337,29 @@ export default function RegistroTratamientosMap({
                           </span>
                         </div>
                       </div>
-
-                      <div className="landscape:hidden">
-                        <GraficoCumplimientoFicha
-                          stats={stats}
-                          titulo="Gráficos y Porcentaje de Cumplimiento"
-                          compacto
-                        />
-                      </div>
                     </div>
                   </div>
 
-                  <div className="shrink-0 px-3.5 py-2 landscape:py-1.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+                  <div className="shrink-0 px-3.5 py-2 landscape:py-1.5 bg-stone-50 dark:bg-stone-950/70 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider">
                     <span className="text-amber-600 dark:text-amber-400 truncate">
                       Tocar para enfocar
                     </span>
 
-                    {(vigencia.finalizado || stats.evaluadas > 0) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAbrirResumenFinal({
-                            tratamiento: t,
-                            vigencia,
-                            stats,
-                            totalSemanas: ficha.semanas.length
-                          });
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-[10px] font-extrabold transition shrink-0"
-                      >
-                        Resumen Final
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAbrirResumenFinal({
+                          tratamiento: t,
+                          vigencia,
+                          stats,
+                          totalSemanas: ficha.semanas.length
+                        });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-stone-200 dark:bg-stone-800 hover:bg-amber-500 hover:text-stone-950 text-stone-800 dark:text-stone-200 text-[10px] font-extrabold transition shrink-0"
+                    >
+                      Resumen Final
+                    </button>
                   </div>
                 </div>
               );
