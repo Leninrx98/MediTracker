@@ -33,6 +33,7 @@ import {
   diferenciaDiasISO
 } from '../../core/db/adherenciaService';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
+import { formatearFechaLargaVE } from '../shared/VistaVerificacionEscaneo';
 import SelectorCostoBcv from '../shared/SelectorCostoBcv';
 import SelectorHoraTactil from '../shared/SelectorHoraTactil';
 import SelectorFechaTactil from '../shared/SelectorFechaTactil';
@@ -58,7 +59,6 @@ export default function ModalNuevoTratamiento({
   onTratamientoAgregado,
   tratamientoAEditar = null
 }) {
-  // Modo temporal: 'nuevo' | 'en_curso' | 'historial'
   const [modoTemporal, setModoTemporal] = useState('nuevo');
 
   const [medicamento, setMedicamento] = useState('');
@@ -67,17 +67,14 @@ export default function ModalNuevoTratamiento({
   const [medico, setMedico] = useState('');
   const [especialidad, setEspecialidad] = useState('');
 
-  // Estados de Vigencia en Calendario (Desde -> Hasta)
   const [fechaInicioISO, setFechaInicioISO] = useState(getHoyISO());
   const [fechaFinISO, setFechaFinISO] = useState('');
 
-  // Estados de Inventario / Stock Opcional
   const [stockAbierto, setStockAbierto] = useState(false);
   const [stockActual, setStockActual] = useState('');
   const [stockMinimo, setStockMinimo] = useState('3');
   const [unidadStock, setUnidadStock] = useState('tabletas');
 
-  // Estados financieros con tasa histórica / diaria BCV (Acordeón Opcional)
   const [costoAbierto, setCostoAbierto] = useState(false);
   const [moneda, setMoneda] = useState('USD_BCV');
   const [fechaTasa, setFechaTasa] = useState(getHoyISO());
@@ -85,22 +82,18 @@ export default function ModalNuevoTratamiento({
   const [tasaBcv, setTasaBcv] = useState('');
   const [montoDivisa, setMontoDivisa] = useState('');
 
-  // Referencia ligera al Récipe PDF anexado + Tratamientos extra detectados por IA
   const [documentoRef, setDocumentoRef] = useState(null);
   const [tratamientosExtraIA, setTratamientosExtraIA] = useState([]);
   const [isEscanerOpen, setIsEscanerOpen] = useState(false);
 
-  // Estados de Horario y Alarmas
   const [programarHorario, setProgramarHorario] = useState(false);
   const [horaInicio, setHoraInicio] = useState('08:00');
   const [intervaloSelect, setIntervaloSelect] = useState('8');
   const [intervaloPersonalizado, setIntervaloPersonalizado] = useState('3');
   const [diasSemana, setDiasSemana] = useState(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO']);
 
-  // Mapa de llenado retroactivo inicial (solo para modoTemporal === 'en_curso' y creación)
   const [celdasRetroactivas, setCeldasRetroactivas] = useState({});
 
-  // Directorio Vinculado Médico + Especialidad desde CatalogoService
   const [perfilesMedicos, setPerfilesMedicos] = useState([]);
   const [sugerenciasEspecialidades, setSugerenciasEspecialidades] = useState([]);
   const [mostrarMedicos, setMostrarMedicos] = useState(false);
@@ -255,9 +248,14 @@ export default function ModalNuevoTratamiento({
 
   if (!isOpen) return null;
 
-  const aplicarDatosTratamientoIA = (item, fechaDocISO = null, medicoDoc = null) => {
+  const aplicarDatosTratamientoIA = (item, fechaDocISO = null, medicoDoc = null, modoElegido = null) => {
     const hoy = getHoyISO();
+    const modoFinal = modoElegido || modoTemporal || 'nuevo';
     const inicioBase = fechaDocISO || fechaInicioISO || hoy;
+
+    if (!tratamientoAEditar && modoElegido) {
+      setModoTemporal(modoElegido);
+    }
 
     setMedicamento(item.medicamento || '');
     setDosis(item.dosis || '');
@@ -274,17 +272,21 @@ export default function ModalNuevoTratamiento({
 
     if (fechaDocISO) {
       setFechaInicioISO(fechaDocISO);
-      if (fechaDocISO < hoy && !tratamientoAEditar) {
-        setModoTemporal('en_curso');
-      }
+    } else if (modoFinal === 'en_curso' && inicioBase >= hoy) {
+      setFechaInicioISO(sumarDiasISO(hoy, -1));
     }
 
     if (item.duracion_dias && Number(item.duracion_dias) > 0) {
       setFechaFinISO(sumarDiasISO(inicioBase, Number(item.duracion_dias)));
+    } else if (modoFinal === 'historial' && !fechaFinISO) {
+      setFechaFinISO(hoy);
     }
 
-    if (item.intervalo_horas && Number(item.intervalo_horas) > 0) {
+    if (item.intervalo_horas && Number(item.intervalo_horas) > 0 && modoFinal !== 'historial') {
       setProgramarHorario(true);
+      if (item.hora_inicio) {
+        setHoraInicio(item.hora_inicio);
+      }
       const intervStr = String(item.intervalo_horas);
       if (INTERVALOS_PREDEFINIDOS.includes(intervStr)) {
         setIntervaloSelect(intervStr);
@@ -292,6 +294,8 @@ export default function ModalNuevoTratamiento({
         setIntervaloSelect('CUSTOM');
         setIntervaloPersonalizado(intervStr);
       }
+    } else if (modoFinal === 'historial') {
+      setProgramarHorario(false);
     }
   };
 
@@ -302,6 +306,7 @@ export default function ModalNuevoTratamiento({
 
     const fechaDoc = est.fecha_documento?.valor_iso || null;
     const medicoDoc = est.medico || null;
+    const modoElegido = est.modo_temporal || modoTemporal;
 
     if (medicoDoc?.nombre && !medico.trim()) {
       setMedico(CatalogoService.normalizarTexto(medicoDoc.nombre));
@@ -312,7 +317,7 @@ export default function ModalNuevoTratamiento({
 
     const listaMed = est.tratamientos_detectados || [];
     if (listaMed.length > 0) {
-      aplicarDatosTratamientoIA(listaMed[0], fechaDoc, medicoDoc);
+      aplicarDatosTratamientoIA(listaMed[0], fechaDoc, medicoDoc, modoElegido);
       if (listaMed.length > 1) {
         setTratamientosExtraIA(
           listaMed.slice(1).map((m) => ({
@@ -322,6 +327,8 @@ export default function ModalNuevoTratamiento({
           }))
         );
       }
+    } else if (!tratamientoAEditar && est.modo_temporal) {
+      setModoTemporal(est.modo_temporal);
     }
   };
 
@@ -462,6 +469,7 @@ export default function ModalNuevoTratamiento({
   const formatearIntervaloLegible = (horas) => {
     if (horas === 0.5) return 'Cada 30 min';
     if (horas === 1) return 'Cada 1 hora';
+    if (horas === 24) return '1 vez al día';
     return `Cada ${horas}h`;
   };
 
@@ -509,7 +517,7 @@ export default function ModalNuevoTratamiento({
     const duracionFinal = finFinalISO ? diferenciaDiasISO(inicioFinalISO, finFinalISO) : null;
 
     const [y, m, d] = inicioFinalISO.split('-');
-    const fechaInicioLegible = `${d}/${m}/${y}`;
+    const fechaInicioLegible = `${d}/${m}/${y.slice(-2)}`;
 
     const medicoNorm = CatalogoService.normalizarTexto(medico) || 'General / Sin Médico';
     const espNorm = CatalogoService.normalizarTexto(especialidad) || 'General';
@@ -559,13 +567,13 @@ export default function ModalNuevoTratamiento({
         );
       }
 
-      // Guardar también medicamentos adicionales detectados en el mismo récipe
       if (tratamientosExtraIA.length > 0) {
         tratamientosExtraIA.forEach((extra) => {
           const intervEx = Number(extra.intervalo_horas) || null;
+          const horaEx = extra.hora_inicio || horaInicio || '08:00';
           const horasEx =
             intervEx && modoTemporal !== 'historial'
-              ? AlarmService.calcularHorasToma(horaInicio || '08:00', intervEx)
+              ? AlarmService.calcularHorasToma(horaEx, intervEx)
               : [];
           const finExISO =
             extra.duracion_dias && Number(extra.duracion_dias) > 0
@@ -583,7 +591,7 @@ export default function ModalNuevoTratamiento({
             medico: medicoNorm,
             especialidad: espNorm,
             documentoRef: documentoRef || null,
-            horaInicio: horasEx.length > 0 ? horaInicio || '08:00' : null,
+            horaInicio: horasEx.length > 0 ? horaEx : null,
             intervaloHoras: horasEx.length > 0 ? intervEx : null,
             diasSemana: horasEx.length > 0 ? diasSemana : [],
             horasCalculadas: horasEx,
@@ -684,7 +692,7 @@ export default function ModalNuevoTratamiento({
                       Subir Récipe PDF o Foto (Autocompletar)
                     </span>
                     <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 leading-snug">
-                      Extrae medicamentos y dosis con IA y guarda el respaldo en PDF.
+                      Extrae medicamentos y dosis offline y guarda el respaldo en PDF.
                     </span>
                   </div>
                   <FileUp size={16} className="text-amber-500 shrink-0" />
@@ -742,7 +750,7 @@ export default function ModalNuevoTratamiento({
               </label>
               <input
                 type="text"
-                placeholder="Ej. Amoxicilina, Lágrimas artificiales, Fisioterapia"
+                placeholder="Ej. Vitamina C, Amoxicilina, Fisioterapia"
                 value={medicamento}
                 onChange={(e) => setMedicamento(e.target.value)}
                 className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -792,7 +800,7 @@ export default function ModalNuevoTratamiento({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                    Fecha Inicio
+                    Fecha Inicio ({formatearFechaLargaVE(fechaInicioISO)})
                   </label>
                   <SelectorFechaTactil
                     value={fechaInicioISO}
@@ -802,7 +810,7 @@ export default function ModalNuevoTratamiento({
                 </div>
                 <div>
                   <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                    Fecha Fin
+                    Fecha Fin {fechaFinISO ? `(${formatearFechaLargaVE(fechaFinISO)})` : ''}
                   </label>
                   <SelectorFechaTactil
                     value={fechaFinISO}
@@ -858,7 +866,7 @@ export default function ModalNuevoTratamiento({
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                          1ra Toma / Sesión
+                          {intervaloSelect === '24' ? 'Hora del día' : '1ra Toma / Sesión'}
                         </label>
                         <SelectorHoraTactil
                           value={horaInicio}
@@ -867,21 +875,21 @@ export default function ModalNuevoTratamiento({
                       </div>
                       <div>
                         <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                          Repetir Cada
+                          Frecuencia
                         </label>
                         <select
                           value={intervaloSelect}
                           onChange={(e) => setIntervaloSelect(e.target.value)}
                           className="w-full px-2 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100"
                         >
-                          <option value="0.5">Cada 30 min</option>
-                          <option value="1">Cada 1 hora</option>
-                          <option value="2">Cada 2 horas</option>
-                          <option value="4">Cada 4 horas</option>
-                          <option value="6">Cada 6 horas</option>
-                          <option value="8">Cada 8 horas</option>
-                          <option value="12">Cada 12 horas</option>
                           <option value="24">1 vez al día (24h)</option>
+                          <option value="12">Cada 12 horas</option>
+                          <option value="8">Cada 8 horas</option>
+                          <option value="6">Cada 6 horas</option>
+                          <option value="4">Cada 4 horas</option>
+                          <option value="2">Cada 2 horas</option>
+                          <option value="1">Cada 1 hora</option>
+                          <option value="0.5">Cada 30 min</option>
                           <option value="CUSTOM">Personalizado...</option>
                         </select>
                       </div>
@@ -995,8 +1003,8 @@ export default function ModalNuevoTratamiento({
                                 key={dia.fechaISO}
                                 className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-stone-800/80 text-[10px]"
                               >
-                                <span className="font-bold text-stone-200 shrink-0 capitalize">
-                                  Día {dia.diaNumero} ({dia.fechaCorta})
+                                <span className="font-bold text-stone-200 shrink-0">
+                                  Día {dia.diaNumero} ({formatearFechaLargaVE(dia.fechaISO)})
                                 </span>
                                 <div className="flex flex-wrap justify-end gap-1">
                                   {horasCalculadas.map((h) => {

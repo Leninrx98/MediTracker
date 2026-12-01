@@ -302,6 +302,7 @@ export default function Tratamientos() {
     const medicoNorm = normalizarTexto(est.medico?.nombre) || 'General / Sin Médico';
     const espNorm = normalizarTexto(est.medico?.especialidad) || 'General';
     const fechaDoc = est.fecha_documento?.valor_iso || hoy;
+    const modoElegido = est.modo_temporal || 'nuevo';
     const [y, m, d] = fechaDoc.split('-');
 
     const listaMed = est.tratamientos_detectados || [];
@@ -309,14 +310,22 @@ export default function Tratamientos() {
 
     listaMed.forEach((t) => {
       const interv = Number(t.intervalo_horas) || null;
-      const horas = interv ? AlarmService.calcularHorasToma('08:00', interv) : [];
+      const horaToma = t.hora_inicio || '08:00';
+      const horas =
+        interv && modoElegido !== 'historial'
+          ? AlarmService.calcularHorasToma(horaToma, interv)
+          : [];
       const finISO =
         t.duracion_dias && Number(t.duracion_dias) > 0
           ? sumarDiasISO(fechaDoc, Number(t.duracion_dias))
-          : null;
+          : modoElegido === 'historial'
+            ? hoy
+            : null;
 
       StorageService.saveTratamiento({
-        modoTemporal: fechaDoc < hoy ? 'en_curso' : 'nuevo',
+        modoTemporal: modoElegido,
+        esHistorialExpediente: modoElegido === 'historial',
+        retroactivoCerrado: modoElegido === 'en_curso',
         medicamento: t.medicamento,
         dosis: t.dosis || '',
         frecuencia: [t.frecuencia, t.indicaciones].filter(Boolean).join(' • ') || '',
@@ -328,7 +337,7 @@ export default function Tratamientos() {
           paginas: ref.paginas,
           fecha: ref.fecha
         },
-        horaInicio: horas.length > 0 ? '08:00' : null,
+        horaInicio: horas.length > 0 ? horaToma : null,
         intervaloHoras: horas.length > 0 ? interv : null,
         diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
         horasCalculadas: horas,
@@ -336,7 +345,7 @@ export default function Tratamientos() {
         fechaFinISO: finISO,
         duracionDias: t.duracion_dias ? Number(t.duracion_dias) : null,
         fechaRegistroISO: `${fechaDoc}T08:00:00.000Z`,
-        fechaInicio: `${d}/${m}/${y}`
+        fechaInicio: `${d}/${m}/${y.slice(-2)}`
       });
     });
 
@@ -365,7 +374,7 @@ export default function Tratamientos() {
     setAlertaAlarma(
       `Importados ${listaMed.length} tratamiento(s)${
         listaEx.length > 0 ? ` y ${listaEx.length} examen(es)` : ''
-      } desde el documento.`
+      } (${d}/${m}/${y.slice(-2)}).`
     );
     setTimeout(() => setAlertaAlarma(null), 5000);
   };

@@ -20,6 +20,7 @@ import { sumarDiasISO } from '../../core/db/adherenciaService';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import ModalNuevaConsulta from './ModalNuevaConsulta';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
+import { formatearFechaLargaVE } from '../shared/VistaVerificacionEscaneo';
 
 export default function Consultas() {
   const location = useLocation();
@@ -69,11 +70,11 @@ export default function Consultas() {
     const medicoNorm = normalizarTexto(est.medico?.nombre) || 'Médico Registrado';
     const espNorm = normalizarTexto(est.medico?.especialidad) || 'General';
     const fechaDoc = est.fecha_documento?.valor_iso || hoyISO;
+    const modoElegido = est.modo_temporal || 'nuevo';
 
     const listaMed = est.tratamientos_detectados || [];
     const listaEx = est.examenes_detectados || [];
 
-    // 1. Registrar la consulta / informe en Consultas
     const resumenMotivo = [
       listaMed.length > 0 ? `${listaMed.length} tratamiento(s)` : null,
       listaEx.length > 0 ? `${listaEx.length} examen(es)` : null
@@ -99,18 +100,25 @@ export default function Consultas() {
       fechaRegistroISO: new Date().toISOString()
     });
 
-    // 2. Registrar tratamientos detectados
     listaMed.forEach((t) => {
       const interv = Number(t.intervalo_horas) || null;
-      const horas = interv ? AlarmService.calcularHorasToma('08:00', interv) : [];
+      const horaToma = t.hora_inicio || '08:00';
+      const horas =
+        interv && modoElegido !== 'historial'
+          ? AlarmService.calcularHorasToma(horaToma, interv)
+          : [];
       const finISO =
         t.duracion_dias && Number(t.duracion_dias) > 0
           ? sumarDiasISO(fechaDoc, Number(t.duracion_dias))
-          : null;
+          : modoElegido === 'historial'
+            ? hoyISO
+            : null;
       const [y, m, d] = fechaDoc.split('-');
 
       StorageService.saveTratamiento({
-        modoTemporal: fechaDoc < hoyISO ? 'en_curso' : 'nuevo',
+        modoTemporal: modoElegido,
+        esHistorialExpediente: modoElegido === 'historial',
+        retroactivoCerrado: modoElegido === 'en_curso',
         medicamento: t.medicamento,
         dosis: t.dosis || '',
         frecuencia: [t.frecuencia, t.indicaciones].filter(Boolean).join(' • ') || '',
@@ -122,7 +130,7 @@ export default function Consultas() {
           paginas: ref.paginas,
           fecha: ref.fecha
         },
-        horaInicio: horas.length > 0 ? '08:00' : null,
+        horaInicio: horas.length > 0 ? horaToma : null,
         intervaloHoras: horas.length > 0 ? interv : null,
         diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
         horasCalculadas: horas,
@@ -130,11 +138,10 @@ export default function Consultas() {
         fechaFinISO: finISO,
         duracionDias: t.duracion_dias ? Number(t.duracion_dias) : null,
         fechaRegistroISO: `${fechaDoc}T08:00:00.000Z`,
-        fechaInicio: `${d}/${m}/${y}`
+        fechaInicio: `${d}/${m}/${y.slice(-2)}`
       });
     });
 
-    // 3. Registrar exámenes detectados
     listaEx.forEach((ex) => {
       ExamenesStorageService.saveExamen({
         estudio: ex.indicaciones
@@ -158,7 +165,7 @@ export default function Consultas() {
 
     cargarConsultas();
     setBannerExpress(
-      `Registro Express listo: Consulta con ${medicoNorm}${
+      `Registro Express (${formatearFechaLargaVE(fechaDoc)}): Consulta con ${medicoNorm}${
         listaMed.length ? `, ${listaMed.length} trat.` : ''
       }${listaEx.length ? `, ${listaEx.length} exam.` : ''}`
     );
@@ -381,7 +388,7 @@ export default function Consultas() {
                             </span>
                             {grupo.proxima ? (
                               <span className="font-black text-emerald-600 dark:text-emerald-400">
-                                {grupo.proxima.fecha}
+                                {formatearFechaLargaVE(grupo.proxima.fecha) || grupo.proxima.fecha}
                                 {grupo.proxima.hora ? ` • ${grupo.proxima.hora}` : ''}
                               </span>
                             ) : (
@@ -500,7 +507,8 @@ export default function Consultas() {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-stone-700 dark:text-stone-200">
                           {c.fecha && (
                             <span className="flex items-center gap-1 font-extrabold">
-                              <Calendar size={13} className="text-amber-500" /> {c.fecha}
+                              <Calendar size={13} className="text-amber-500" />{' '}
+                              {formatearFechaLargaVE(c.fecha) || c.fecha}
                             </span>
                           )}
                           {c.hora && (

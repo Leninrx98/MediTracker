@@ -13,15 +13,68 @@ import {
   Sparkles,
   ArrowLeft,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  ExternalLink,
+  Clock,
+  Calendar
 } from 'lucide-react';
+
+const MESES_LARGOS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre'
+];
+
+const OPCIONES_INTERVALO = [
+  { value: '24', label: '1 vez al día (24h)' },
+  { value: '12', label: 'Cada 12 horas' },
+  { value: '8', label: 'Cada 8 horas' },
+  { value: '6', label: 'Cada 6 horas' },
+  { value: '4', label: 'Cada 4 horas' },
+  { value: '1', label: 'Cada 1 hora' },
+  { value: '0.5', label: 'Cada 30 min' },
+  { value: '', label: 'Sin alarma / Manual' }
+];
+
+const MODOS_TEMPORALES = [
+  { key: 'nuevo', label: 'Nuevo', desc: 'Inicia hoy o a futuro' },
+  { key: 'en_curso', label: 'En curso', desc: 'Ya iniciado (marca tomas previas)' },
+  { key: 'historial', label: 'Historial', desc: 'Ya finalizado (va al Archivo)' }
+];
+
+export function formatearFechaLargaVE(fechaISO) {
+  if (!fechaISO || !/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) return '';
+  const [y, m, d] = fechaISO.split('-');
+  const diaNum = parseInt(d, 10);
+  const mesNombre = MESES_LARGOS[parseInt(m, 10) - 1] || m;
+  const anioCorto = y.slice(-2);
+  return `${diaNum} de ${mesNombre} de ${anioCorto}`;
+}
+
+function obtenerHoyLocalISO() {
+  const hoy = new Date();
+  const y = hoy.getFullYear();
+  const m = String(hoy.getMonth() + 1).padStart(2, '0');
+  const d = String(hoy.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 const crearTratamientoVacio = () => ({
   idTemp: `trat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
   medicamento: '',
   dosis: '',
   frecuencia: '',
-  intervalo_horas: '',
+  intervalo_horas: '24',
+  hora_inicio: '08:00',
   duracion_dias: '',
   indicaciones: '',
   legible: false,
@@ -48,34 +101,50 @@ export default function VistaVerificacionEscaneo({
   const [paginaActiva, setPaginaActiva] = useState(0);
   const [zoom, setZoom] = useState(1);
 
-  // Estado editable del médico y fecha del documento
+  // Estado temporal elegido explícitamente por el usuario antes de importar
+  const [modoTemporal, setModoTemporal] = useState(
+    datosIniciales?.modo_temporal || 'nuevo'
+  );
+
   const [medicoNombre, setMedicoNombre] = useState(datosIniciales?.medico?.nombre || '');
   const [medicoEspecialidad, setMedicoEspecialidad] = useState(
     datosIniciales?.medico?.especialidad || ''
   );
   const [medicoLegible, setMedicoLegible] = useState(Boolean(datosIniciales?.medico?.legible));
 
-  const [fechaDocISO, setFechaDocISO] = useState(datosIniciales?.fecha_documento?.valor_iso || '');
-  const [fechaLegible, setFechaLegible] = useState(
-    Boolean(datosIniciales?.fecha_documento?.legible)
-  );
+  // Fecha desglosada en Día -> Mes -> Año abreviado (formato venezolano)
+  const fechaInicialISO = datosIniciales?.fecha_documento?.valor_iso || obtenerHoyLocalISO();
+  const [anioDoc, setAnioDoc] = useState(() => fechaInicialISO.split('-')[0] || '2026');
+  const [mesDoc, setMesDoc] = useState(() => fechaInicialISO.split('-')[1] || '01');
+  const [diaDoc, setDiaDoc] = useState(() => fechaInicialISO.split('-')[2] || '01');
 
-  // Lista editable de tratamientos detectados
+  const fechaDocISO = `${anioDoc}-${mesDoc}-${diaDoc}`;
+
   const [tratamientos, setTratamientos] = useState(() =>
-    (datosIniciales?.tratamientos_detectados || []).map((t, idx) => ({
-      idTemp: `t_${idx}_${Date.now()}`,
-      medicamento: t.medicamento || '',
-      dosis: t.dosis || '',
-      frecuencia: t.frecuencia || '',
-      intervalo_horas: t.intervalo_horas ?? '',
-      duracion_dias: t.duracion_dias ?? '',
-      indicaciones: t.indicaciones || '',
-      legible: Boolean(t.legible && t.medicamento),
-      motivo_duda: t.motivo_duda || ''
-    }))
+    (datosIniciales?.tratamientos_detectados || []).map((t, idx) => {
+      const intervDetectado =
+        t.intervalo_horas !== null && t.intervalo_horas !== undefined && t.intervalo_horas !== ''
+          ? String(t.intervalo_horas)
+          : /1\s*vez\s*al\s*d[ií]a|una\s*vez\s*al\s*d[ií]a|diario/i.test(t.frecuencia || '')
+            ? '24'
+            : '';
+
+      return {
+        idTemp: `t_${idx}_${Date.now()}`,
+        medicamento: t.medicamento || '',
+        dosis: t.dosis || '',
+        frecuencia:
+          t.frecuencia || (intervDetectado === '24' ? '1 vez al día' : ''),
+        intervalo_horas: intervDetectado,
+        hora_inicio: t.hora_inicio || '08:00',
+        duracion_dias: t.duracion_dias ?? '',
+        indicaciones: t.indicaciones || '',
+        legible: Boolean(t.legible && t.medicamento),
+        motivo_duda: t.motivo_duda || ''
+      };
+    })
   );
 
-  // Lista editable de exámenes detectados
   const [examenes, setExamenes] = useState(() =>
     (datosIniciales?.examenes_detectados || []).map((ex, idx) => ({
       idTemp: `e_${idx}_${Date.now()}`,
@@ -97,6 +166,13 @@ export default function VistaVerificacionEscaneo({
         const actualizado = { ...item, [campo]: valor };
         if (campo === 'medicamento' && valor.trim()) {
           actualizado.legible = true;
+        }
+        if (campo === 'intervalo_horas') {
+          const opcion = OPCIONES_INTERVALO.find((o) => o.value === valor);
+          if (opcion && valor) {
+            actualizado.frecuencia =
+              valor === '24' ? '1 vez al día' : opcion.label;
+          }
         }
         return actualizado;
       })
@@ -140,6 +216,7 @@ export default function VistaVerificacionEscaneo({
     }
 
     const payloadVerificado = {
+      modo_temporal: modoTemporal,
       tipo_documento: datosIniciales?.tipo_documento || 'mixto',
       medico: {
         nombre: medicoNombre.trim() || null,
@@ -147,24 +224,30 @@ export default function VistaVerificacionEscaneo({
         legible: true
       },
       fecha_documento: {
-        valor_iso: fechaDocISO.trim() || null,
-        legible: Boolean(fechaDocISO.trim())
+        valor_iso: fechaDocISO,
+        legible: true
       },
-      tratamientos_detectados: tratamientosValidos.map((t) => ({
-        medicamento: t.medicamento.trim(),
-        dosis: t.dosis.trim() || null,
-        frecuencia: t.frecuencia.trim() || null,
-        intervalo_horas:
+      tratamientos_detectados: tratamientosValidos.map((t) => {
+        const intervNum =
           t.intervalo_horas !== '' && !Number.isNaN(Number(t.intervalo_horas))
             ? Number(t.intervalo_horas)
-            : null,
-        duracion_dias:
-          t.duracion_dias !== '' && !Number.isNaN(Number(t.duracion_dias))
-            ? parseInt(t.duracion_dias, 10)
-            : null,
-        indicaciones: t.indicaciones.trim() || null,
-        legible: true
-      })),
+            : null;
+        return {
+          medicamento: t.medicamento.trim(),
+          dosis: t.dosis.trim() || null,
+          frecuencia:
+            t.frecuencia.trim() ||
+            (intervNum === 24 ? '1 vez al día' : intervNum ? `Cada ${intervNum}h` : null),
+          intervalo_horas: intervNum,
+          hora_inicio: intervNum ? t.hora_inicio || '08:00' : null,
+          duracion_dias:
+            t.duracion_dias !== '' && !Number.isNaN(Number(t.duracion_dias))
+              ? parseInt(t.duracion_dias, 10)
+              : null,
+          indicaciones: t.indicaciones.trim() || null,
+          legible: true
+        };
+      }),
       examenes_detectados: examenesValidos.map((ex) => ({
         nombre_estudio: ex.nombre_estudio.trim(),
         indicaciones: ex.indicaciones.trim() || null,
@@ -173,7 +256,6 @@ export default function VistaVerificacionEscaneo({
       }))
     };
 
-    // Generar también resumen de texto legible para compatibilidad con campos de notas/descripción
     const lineasTexto = [];
     if (payloadVerificado.medico.nombre) {
       lineasTexto.push(
@@ -186,7 +268,9 @@ export default function VistaVerificacionEscaneo({
       lineasTexto.push(
         `${i + 1}. ${t.medicamento}${t.dosis ? ` ${t.dosis}` : ''}${
           t.frecuencia ? ` - ${t.frecuencia}` : ''
-        }${t.duracion_dias ? ` (${t.duracion_dias} días)` : ''}`
+        }${t.hora_inicio ? ` (${t.hora_inicio})` : ''}${
+          t.duracion_dias ? ` [${t.duracion_dias} días]` : ''
+        }`
       );
     });
     payloadVerificado.examenes_detectados.forEach((ex, i) => {
@@ -206,6 +290,8 @@ export default function VistaVerificacionEscaneo({
     (!medicoLegible && !medicoNombre ? 1 : 0) +
     tratamientos.filter((t) => !t.legible || !t.medicamento.trim()).length +
     examenes.filter((e) => !e.legible || !e.nombre_estudio.trim()).length;
+
+  const aniosDisponibles = ['2024', '2025', '2026', '2027', '2028'];
 
   return (
     <div className="fixed inset-0 bg-stone-950 z-[70] flex flex-col overflow-hidden">
@@ -227,7 +313,7 @@ export default function VistaVerificacionEscaneo({
           <p className="text-[10px] text-amber-400 font-semibold truncate">
             {totalDudosos > 0
               ? `${totalDudosos} campo(s) requieren tu revisión`
-              : 'Compara contra la foto antes de confirmar'}
+              : 'Verifica y ajusta antes de confirmar'}
           </p>
         </div>
 
@@ -241,105 +327,132 @@ export default function VistaVerificacionEscaneo({
         </button>
       </div>
 
-      {/* Escenario Dividido: Arriba Imagen / Abajo Formulario (2 columnas en Landscape) */}
+      {/* Escenario Dividido: Arriba Documento / Abajo Formulario */}
       <div className="flex-1 min-h-0 flex flex-col landscape:grid landscape:grid-cols-12 overflow-hidden">
-        {/* MITAD 1: VISOR DE DOCUMENTO ORIGINAL CON ZOOM Y CONTRASTE */}
+        {/* MITAD 1: VISOR DE PDF O IMAGEN */}
         <div className="h-[38%] landscape:h-full landscape:col-span-5 bg-stone-950 border-b landscape:border-b-0 landscape:border-r border-stone-800 flex flex-col overflow-hidden">
           <div className="shrink-0 px-3 py-1.5 bg-stone-900/90 border-b border-stone-800 flex items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
-                disabled={zoom <= 1}
-                className="p-1 rounded-lg bg-stone-800 text-stone-200 disabled:opacity-40"
-                title="Alejar"
-              >
-                <ZoomOut size={14} />
-              </button>
-              <span className="text-stone-300 font-bold w-11 text-center">
-                {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(3.1, Number((z + 0.35).toFixed(2))))}
-                className="p-1 rounded-lg bg-stone-800 text-stone-200"
-                title="Acercar letra manuscrita"
-              >
-                <ZoomIn size={14} />
-              </button>
-              {zoom > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  className="p-1 rounded-lg bg-stone-800 text-amber-400"
-                  title="Restablecer zoom"
-                >
-                  <RotateCcw size={13} />
-                </button>
-              )}
-            </div>
-
-            {paginas.length > 1 && (
-              <div className="flex items-center gap-1 text-stone-200 font-bold">
-                <button
-                  type="button"
-                  onClick={() => setPaginaActiva((p) => Math.max(0, p - 1))}
-                  disabled={paginaActiva === 0}
-                  className="p-1 rounded bg-stone-800 disabled:opacity-40"
-                >
-                  <ChevronLeft size={13} />
-                </button>
-                <span className="text-[10px]">
-                  Pág {paginaActiva + 1}/{paginas.length}
+            {paginaActualObj?.esPdf ? (
+              <div className="flex items-center justify-between w-full gap-2">
+                <span className="text-stone-300 font-bold truncate">
+                  {paginaActualObj.nombre || 'Documento PDF'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setPaginaActiva((p) => Math.min(paginas.length - 1, p + 1))}
-                  disabled={paginaActiva === paginas.length - 1}
-                  className="p-1 rounded bg-stone-800 disabled:opacity-40"
+                <a
+                  href={paginaActualObj.previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-bold shrink-0"
                 >
-                  <ChevronRight size={13} />
-                </button>
+                  <span>Abrir aparte</span>
+                  <ExternalLink size={11} />
+                </a>
               </div>
-            )}
+            ) : (
+              <>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+                    disabled={zoom <= 1}
+                    className="p-1 rounded-lg bg-stone-800 text-stone-200 disabled:opacity-40"
+                    title="Alejar"
+                  >
+                    <ZoomOut size={14} />
+                  </button>
+                  <span className="text-stone-300 font-bold w-11 text-center">
+                    {Math.round(zoom * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(3.1, Number((z + 0.35).toFixed(2))))}
+                    className="p-1 rounded-lg bg-stone-800 text-stone-200"
+                    title="Acercar"
+                  >
+                    <ZoomIn size={14} />
+                  </button>
+                  {zoom > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setZoom(1)}
+                      className="p-1 rounded-lg bg-stone-800 text-amber-400"
+                      title="Restablecer zoom"
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  )}
+                </div>
 
-            {onToggleModoDocumento && (
-              <button
-                type="button"
-                onClick={onToggleModoDocumento}
-                className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition ${
-                  modoDocumento
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'bg-stone-800 text-stone-400'
-                }`}
-              >
-                <Sparkles size={11} />
-                <span>Contraste</span>
-              </button>
+                {paginas.length > 1 && (
+                  <div className="flex items-center gap-1 text-stone-200 font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setPaginaActiva((p) => Math.max(0, p - 1))}
+                      disabled={paginaActiva === 0}
+                      className="p-1 rounded bg-stone-800 disabled:opacity-40"
+                    >
+                      <ChevronLeft size={13} />
+                    </button>
+                    <span className="text-[10px]">
+                      Pág {paginaActiva + 1}/{paginas.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPaginaActiva((p) => Math.min(paginas.length - 1, p + 1))}
+                      disabled={paginaActiva === paginas.length - 1}
+                      className="p-1 rounded bg-stone-800 disabled:opacity-40"
+                    >
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                )}
+
+                {onToggleModoDocumento && (
+                  <button
+                    type="button"
+                    onClick={onToggleModoDocumento}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                      modoDocumento
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'bg-stone-800 text-stone-400'
+                    }`}
+                  >
+                    <Sparkles size={11} />
+                    <span>Contraste</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
 
           <div className="flex-1 min-h-0 overflow-auto p-2 flex items-center justify-center bg-stone-950">
             {paginaActualObj ? (
-              <img
-                src={paginaActualObj.previewUrl}
-                alt={`Documento página ${paginaActiva + 1}`}
-                style={{
-                  transform: `scale(${zoom})`,
-                  transformOrigin: 'top center'
-                }}
-                className={`max-h-full max-w-full object-contain rounded-lg transition-transform duration-150 ${
-                  modoDocumento ? 'contrast-125 brightness-105' : ''
-                }`}
-              />
+              paginaActualObj.esPdf ? (
+                <iframe
+                  src={`${paginaActualObj.previewUrl}#toolbar=0`}
+                  title="Vista previa PDF"
+                  className="w-full h-full rounded-lg border border-stone-800 bg-white"
+                />
+              ) : (
+                <img
+                  src={paginaActualObj.previewUrl}
+                  alt={`Documento página ${paginaActiva + 1}`}
+                  style={{
+                    transform: `scale(${zoom})`,
+                    transformOrigin: 'top center'
+                  }}
+                  className={`max-h-full max-w-full object-contain rounded-lg transition-transform duration-150 ${
+                    modoDocumento ? 'contrast-125 brightness-105' : ''
+                  }`}
+                />
+              )
             ) : (
               <p className="text-xs text-stone-500">Sin vista previa disponible</p>
             )}
           </div>
         </div>
 
-        {/* MITAD 2: FORMULARIO ESTRUCTURADO EDITABLE (HUMAN-IN-THE-LOOP) */}
-        <div className="flex-1 min-h-0 landscape:col-span-7 bg-stone-100 dark:bg-stone-900 overflow-y-auto no-scrollbar p-3.5 space-y-4">
+        {/* MITAD 2: FORMULARIO ESTRUCTURADO EDITABLE */}
+        <div className="flex-1 min-h-0 landscape:col-span-7 bg-stone-100 dark:bg-stone-900 overflow-y-auto no-scrollbar p-3.5 space-y-3.5">
           {errorValidacion && (
             <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-2">
               <AlertTriangle size={15} className="shrink-0" />
@@ -347,7 +460,36 @@ export default function VistaVerificacionEscaneo({
             </div>
           )}
 
-          {/* Bloque 1: Especialista y Fecha del Documento */}
+          {/* Selector Explícito de Estado del Tratamiento (Nuevo / En curso / Historial) */}
+          <div className="p-3 rounded-2xl bg-white dark:bg-stone-800/90 border border-amber-400/50 space-y-1.5">
+            <span className="block text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              ¿Cómo deseas registrar este tratamiento?
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {MODOS_TEMPORALES.map((m) => {
+                const activo = modoTemporal === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setModoTemporal(m.key)}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition border ${
+                      activo
+                        ? 'bg-amber-500 text-stone-950 border-amber-500 shadow-xs'
+                        : 'bg-stone-50 dark:bg-stone-900 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-stone-500 dark:text-stone-400">
+              {MODOS_TEMPORALES.find((m) => m.key === modoTemporal)?.desc}
+            </p>
+          </div>
+
+          {/* Bloque 1: Especialista y Fecha del Documento (Formato Día / Mes / Año 26) */}
           <div
             className={`p-3 rounded-2xl border space-y-2.5 ${
               !medicoLegible && !medicoNombre
@@ -358,7 +500,7 @@ export default function VistaVerificacionEscaneo({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
                 <Stethoscope size={14} className="text-amber-500" />
-                <span>Médico y Fecha del Récipe</span>
+                <span>Médico y Fecha del Documento</span>
               </span>
               {!medicoLegible && !medicoNombre && (
                 <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
@@ -399,18 +541,58 @@ export default function VistaVerificacionEscaneo({
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
-                Fecha de Emisión (YYYY-MM-DD) {!fechaLegible && !fechaDocISO ? '• Opcional' : ''}
-              </label>
-              <input
-                type="date"
-                value={fechaDocISO}
-                onChange={(e) => {
-                  setFechaDocISO(e.target.value);
-                  setFechaLegible(Boolean(e.target.value));
-                }}
-                className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-              />
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[10px] font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1">
+                  <Calendar size={11} className="text-amber-500" />
+                  <span>Fecha de Emisión (Día / Mes / Año)</span>
+                </label>
+                <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
+                  {formatearFechaLargaVE(fechaDocISO)}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <select
+                  value={diaDoc}
+                  onChange={(e) => setDiaDoc(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
+                >
+                  {Array.from({ length: 31 }, (_, i) => {
+                    const dStr = String(i + 1).padStart(2, '0');
+                    return (
+                      <option key={dStr} value={dStr}>
+                        {i + 1}
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <select
+                  value={mesDoc}
+                  onChange={(e) => setMesDoc(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100 capitalize"
+                >
+                  {MESES_LARGOS.map((nombre, idx) => {
+                    const mStr = String(idx + 1).padStart(2, '0');
+                    return (
+                      <option key={mStr} value={mStr}>
+                        {nombre}
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <select
+                  value={anioDoc}
+                  onChange={(e) => setAnioDoc(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
+                >
+                  {aniosDisponibles.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr.slice(-2)}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -455,7 +637,7 @@ export default function VistaVerificacionEscaneo({
                         {requiereRevision ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-[10px] font-black">
                             <AlertTriangle size={11} />
-                            <span>No legible / Escribir manual</span>
+                            <span>Verificar dosis / horario</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
@@ -477,18 +659,18 @@ export default function VistaVerificacionEscaneo({
 
                     {item.motivo_duda && requiereRevision && (
                       <p className="text-[10px] text-amber-800 dark:text-amber-300 font-medium">
-                        Nota de lectura: {item.motivo_duda}
+                        Nota: {item.motivo_duda}
                       </p>
                     )}
 
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="col-span-2 sm:col-span-1">
+                      <div>
                         <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
                           Medicamento *
                         </label>
                         <input
                           type="text"
-                          placeholder="Escribe el nombre exacto..."
+                          placeholder="Ej. Vitamina C"
                           value={item.medicamento}
                           onChange={(e) =>
                             actualizarTratamiento(item.idTemp, 'medicamento', e.target.value)
@@ -518,34 +700,37 @@ export default function VistaVerificacionEscaneo({
 
                       <div>
                         <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
-                          Frecuencia / Pauta
+                          Frecuencia / Alarma
                         </label>
-                        <input
-                          type="text"
-                          placeholder="Ej. Cada 8 horas"
-                          value={item.frecuencia}
+                        <select
+                          value={String(item.intervalo_horas ?? '')}
                           onChange={(e) =>
-                            actualizarTratamiento(item.idTemp, 'frecuencia', e.target.value)
+                            actualizarTratamiento(item.idTemp, 'intervalo_horas', e.target.value)
                           }
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
-                        />
+                          className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                        >
+                          {OPCIONES_INTERVALO.map((op) => (
+                            <option key={op.value} value={op.value}>
+                              {op.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
 
                       <div className="grid grid-cols-2 gap-1.5">
                         <div>
-                          <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
-                            Cada (hrs)
+                          <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5 flex items-center gap-0.5">
+                            <Clock size={10} className="text-amber-500" />
+                            <span>Hora día</span>
                           </label>
                           <input
-                            type="number"
-                            min="1"
-                            max="72"
-                            placeholder="8"
-                            value={item.intervalo_horas}
+                            type="time"
+                            disabled={!item.intervalo_horas || modoTemporal === 'historial'}
+                            value={item.hora_inicio || '08:00'}
                             onChange={(e) =>
-                              actualizarTratamiento(item.idTemp, 'intervalo_horas', e.target.value)
+                              actualizarTratamiento(item.idTemp, 'hora_inicio', e.target.value)
                             }
-                            className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                            className="w-full px-1.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100 disabled:opacity-40"
                           />
                         </div>
                         <div>
@@ -556,7 +741,7 @@ export default function VistaVerificacionEscaneo({
                             type="number"
                             min="1"
                             max="365"
-                            placeholder="7"
+                            placeholder="Cont."
                             value={item.duracion_dias}
                             onChange={(e) =>
                               actualizarTratamiento(item.idTemp, 'duracion_dias', e.target.value)
