@@ -10,7 +10,8 @@ import {
   Banknote,
   ArrowLeft,
   BrainCircuit,
-  CheckCircle2
+  CheckCircle2,
+  Link2
 } from 'lucide-react';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
 import { StorageService } from '../../core/db/storage';
@@ -71,6 +72,7 @@ export default function Consultas() {
     const espNorm = normalizarTexto(est.medico?.especialidad) || 'General';
     const fechaDoc = est.fecha_documento?.valor_iso || hoyISO;
     const modoElegido = est.modo_temporal || 'nuevo';
+    const vinculos = est.registros_vinculados || [];
 
     const listaMed = est.tratamientos_detectados || [];
     const listaEx = est.examenes_detectados || [];
@@ -97,6 +99,7 @@ export default function Consultas() {
         paginas: ref.paginas,
         fecha: ref.fecha
       },
+      registrosVinculados: vinculos,
       fechaRegistroISO: new Date().toISOString()
     });
 
@@ -130,6 +133,7 @@ export default function Consultas() {
           paginas: ref.paginas,
           fecha: ref.fecha
         },
+        registrosVinculados: vinculos,
         horaInicio: horas.length > 0 ? horaToma : null,
         intervaloHoras: horas.length > 0 ? interv : null,
         diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
@@ -159,7 +163,8 @@ export default function Consultas() {
           nombreArchivo: ref.nombreArchivo,
           paginas: ref.paginas,
           fecha: ref.fecha
-        }
+        },
+        registrosVinculados: vinculos
       });
     });
 
@@ -543,6 +548,22 @@ export default function Consultas() {
                         <p className="text-xs text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed italic">
                           "{c.motivo}"
                         </p>
+                      )}
+
+                      {Array.isArray(c.registrosVinculados) && c.registrosVinculados.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-stone-200/70 dark:border-stone-800 flex flex-wrap gap-1">
+                          {c.registrosVinculados.map((v) => (
+                            <span
+                              key={v.uid}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold"
+                            >
+                              <Link2 size={10} />
+                              <span>
+                                {v.etiquetaModulo}: {v.titulo}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   );

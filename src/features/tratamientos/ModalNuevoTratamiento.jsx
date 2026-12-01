@@ -19,7 +19,8 @@ import {
   CheckCircle2,
   XCircle,
   History,
-  Sparkles
+  Sparkles,
+  Link2
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
@@ -83,6 +84,7 @@ export default function ModalNuevoTratamiento({
   const [montoDivisa, setMontoDivisa] = useState('');
 
   const [documentoRef, setDocumentoRef] = useState(null);
+  const [registrosVinculados, setRegistrosVinculados] = useState([]);
   const [tratamientosExtraIA, setTratamientosExtraIA] = useState([]);
   const [isEscanerOpen, setIsEscanerOpen] = useState(false);
 
@@ -166,6 +168,7 @@ export default function ModalNuevoTratamiento({
         );
 
         setDocumentoRef(tratamientoAEditar.documentoRef || null);
+        setRegistrosVinculados(tratamientoAEditar.registrosVinculados || []);
 
         const tieneHorario = Boolean(
           tratamientoAEditar.horaInicio && tratamientoAEditar.intervaloHoras
@@ -212,6 +215,7 @@ export default function ModalNuevoTratamiento({
         setMontoBs('');
         setMontoDivisa('');
         setDocumentoRef(null);
+        setRegistrosVinculados([]);
         setProgramarHorario(false);
         setHoraInicio('08:00');
         setIntervaloSelect('8');
@@ -308,10 +312,14 @@ export default function ModalNuevoTratamiento({
     const medicoDoc = est.medico || null;
     const modoElegido = est.modo_temporal || modoTemporal;
 
-    if (medicoDoc?.nombre && !medico.trim()) {
+    if (Array.isArray(est.registros_vinculados) && est.registros_vinculados.length > 0) {
+      setRegistrosVinculados(est.registros_vinculados);
+    }
+
+    if (medicoDoc?.nombre) {
       setMedico(CatalogoService.normalizarTexto(medicoDoc.nombre));
     }
-    if (medicoDoc?.especialidad && !especialidad.trim()) {
+    if (medicoDoc?.especialidad) {
       setEspecialidad(CatalogoService.normalizarTexto(medicoDoc.especialidad));
     }
 
@@ -478,6 +486,7 @@ export default function ModalNuevoTratamiento({
       await DocumentScannerService.eliminarPdfPorReferencia(documentoRef.docId);
     }
     setDocumentoRef(null);
+    setRegistrosVinculados([]);
     setTratamientosExtraIA([]);
   };
 
@@ -532,6 +541,7 @@ export default function ModalNuevoTratamiento({
       medico: medicoNorm,
       especialidad: espNorm,
       documentoRef: documentoRef || null,
+      registrosVinculados: registrosVinculados || [],
       stockActual: tieneStockValido ? Math.max(0, Number(stockActual)) : null,
       stockMinimo: tieneStockValido ? Math.max(0, Number(stockMinimo) || 0) : null,
       unidadStock: tieneStockValido ? unidadStock || 'tabletas' : null,
@@ -591,6 +601,7 @@ export default function ModalNuevoTratamiento({
             medico: medicoNorm,
             especialidad: espNorm,
             documentoRef: documentoRef || null,
+            registrosVinculados: registrosVinculados || [],
             horaInicio: horasEx.length > 0 ? horaEx : null,
             intervaloHoras: horasEx.length > 0 ? intervEx : null,
             diasSemana: horasEx.length > 0 ? diasSemana : [],
@@ -633,7 +644,7 @@ export default function ModalNuevoTratamiento({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
-            {/* 1. ACCESO PRIORITARIO ARRIBA: ESCANEAR / SUBIR RÉCIPE PARA AUTOCOMPLETAR Y GUARDAR PDF */}
+            {/* 1. ESCÁNER / RÉCIPE PDF */}
             <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
               {documentoRef ? (
                 <div className="space-y-2">
@@ -677,6 +688,16 @@ export default function ModalNuevoTratamiento({
                       </p>
                     </div>
                   )}
+
+                  {registrosVinculados.length > 0 && (
+                    <div className="p-2 rounded-xl bg-sky-950/40 border border-sky-500/40 text-[10px] text-sky-300 flex items-center gap-1.5">
+                      <Link2 size={12} className="shrink-0" />
+                      <span className="truncate">
+                        Enlazado con {registrosVinculados.length} registro(s) previo(s) de{' '}
+                        {medico || 'esta especialista'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -700,7 +721,7 @@ export default function ModalNuevoTratamiento({
               )}
             </div>
 
-            {/* 2. SELECTOR DE MODO TEMPORAL (Nuevo | En curso | Historial) */}
+            {/* 2. SELECTOR DE MODO TEMPORAL */}
             {!tratamientoAEditar && (
               <div className="p-2 rounded-xl bg-stone-100 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5">
                 <div className="grid grid-cols-3 gap-1">
@@ -785,7 +806,7 @@ export default function ModalNuevoTratamiento({
               </div>
             </div>
 
-            {/* 4. Vigencia en Calendario (Desde -> Hasta) */}
+            {/* 4. Vigencia en Calendario */}
             <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
@@ -846,7 +867,7 @@ export default function ModalNuevoTratamiento({
               </div>
             </div>
 
-            {/* 5. Configurador de Horarios y Alarmas (Oculto si es Historial finalizado) */}
+            {/* 5. Configurador de Horarios y Alarmas */}
             {modoTemporal !== 'historial' ? (
               <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-stone-900/70 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
                 <label className="flex items-center justify-between cursor-pointer">
@@ -975,7 +996,7 @@ export default function ModalNuevoTratamiento({
                       </div>
                     )}
 
-                    {/* EXCEPCIÓN CONTROLADA: LLENADO INICIAL RETROACTIVO PARA TRATAMIENTO EN CURSO */}
+                    {/* LLENADO INICIAL RETROACTIVO PARA TRATAMIENTO EN CURSO */}
                     {!tratamientoAEditar &&
                       modoTemporal === 'en_curso' &&
                       diasRetroactivosPrevios.length > 0 &&
@@ -1041,7 +1062,8 @@ export default function ModalNuevoTratamiento({
               <div className="p-2.5 rounded-xl bg-stone-100 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 flex items-center gap-2 text-[11px] text-stone-600 dark:text-stone-300">
                 <History size={15} className="text-amber-500 shrink-0" />
                 <span>
-                  Este tratamiento se guardará directamente en <strong>Tratamientos → Archivo</strong> como antecedente médico finalizado.
+                  Este tratamiento se guardará directamente en{' '}
+                  <strong>Tratamientos → Archivo</strong> como antecedente médico finalizado.
                 </span>
               </div>
             )}
