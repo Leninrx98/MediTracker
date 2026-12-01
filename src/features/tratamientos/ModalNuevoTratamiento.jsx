@@ -39,7 +39,22 @@ import SelectorCostoBcv from '../shared/SelectorCostoBcv';
 import SelectorHoraTactil from '../shared/SelectorHoraTactil';
 import SelectorFechaTactil from '../shared/SelectorFechaTactil';
 
+const OPCIONES_FRECUENCIA = [
+  { value: '24', label: '1x día', desc: 'Cada 24h' },
+  { value: '12', label: 'c/12h', desc: '2 tomas/día' },
+  { value: '8', label: 'c/8h', desc: '3 tomas/día' },
+  { value: '6', label: 'c/6h', desc: '4 tomas/día' },
+  { value: '4', label: 'c/4h', desc: '6 tomas/día' },
+  { value: '2', label: 'c/2h', desc: '12 tomas/día' },
+  { value: '1', label: 'c/1h', desc: '24 tomas/día' },
+  { value: '0.5', label: 'c/30m', desc: 'Cada 30 min' },
+  { value: 'CUSTOM', label: 'Otra', desc: 'Personalizada' }
+];
+
 const INTERVALOS_PREDEFINIDOS = ['0.5', '1', '2', '4', '6', '8', '12', '24'];
+
+const UNIDADES_STOCK = ['tabletas', 'cápsulas', 'ml', 'gotas', 'unidades'];
+
 const PRESETS_DURACION = [
   { dias: 7, label: '7 días' },
   { dias: 10, label: '10 días' },
@@ -626,661 +641,711 @@ export default function ModalNuevoTratamiento({
 
   return (
     <>
-      <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
-          <div className="flex justify-between items-center mb-3">
-            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-              <Pill size={20} />
-              <h3 className="text-lg font-bold text-stone-800 dark:text-stone-100">
-                {tratamientoAEditar ? 'Editar Tratamiento' : 'Nuevo Tratamiento'}
-              </h3>
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-3 landscape:items-center landscape:p-2"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white dark:bg-stone-900 w-full max-w-md landscape:max-w-3xl rounded-t-3xl sm:rounded-3xl shadow-2xl border-t sm:border border-stone-200 dark:border-stone-700/80 transition-colors max-h-[92dvh] landscape:max-h-[94dvh] flex flex-col overflow-hidden"
+        >
+          {/* CABECERA FIJA ANDROID */}
+          <div className="shrink-0 px-4 py-3 landscape:py-2 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 bg-stone-50/90 dark:bg-stone-900">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 min-w-0">
+              <div className="p-1.5 rounded-xl bg-amber-500/15">
+                <Pill size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-stone-800 dark:text-stone-100 leading-tight truncate">
+                  {tratamientoAEditar ? 'Editar Tratamiento' : 'Nuevo Tratamiento'}
+                </h3>
+                <span className="text-[10px] text-stone-500 dark:text-stone-400 block truncate">
+                  Completa la pauta o importa un récipe
+                </span>
+              </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200"
+              className="p-2 rounded-xl bg-stone-200/70 dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:text-stone-800 dark:hover:text-white transition shrink-0"
+              aria-label="Cerrar"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {/* 1. ESCÁNER / RÉCIPE PDF */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
-              {documentoRef ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+          {/* CUERPO CON SCROLL INDEPENDIENTE */}
+          <form
+            id="form-nuevo-tratamiento"
+            onSubmit={handleSubmit}
+            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 landscape:p-3 space-y-3"
+          >
+            <div className="space-y-3 landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:space-y-0">
+              {/* COLUMNA IZQUIERDA EN LANDSCAPE: Identificación + Fechas + Médico */}
+              <div className="space-y-3 landscape:col-span-6">
+                {/* 1. ESCÁNER / RÉCIPE PDF */}
+                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
+                  {documentoRef ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
+                          className="flex items-center gap-2 text-left min-w-0 flex-1 group"
+                        >
+                          <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-500 shrink-0">
+                            <FileText size={16} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate group-hover:underline flex items-center gap-1">
+                              {documentoRef.nombreArchivo} <ExternalLink size={11} />
+                            </p>
+                            <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                              PDF anexado ({documentoRef.paginas} pág.)
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleQuitarDocumento}
+                          className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
+                          title="Quitar récipe adjunto"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+
+                      {tratamientosExtraIA.length > 0 && (
+                        <div className="p-2 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-[11px] text-emerald-300 space-y-1">
+                          <p className="font-extrabold flex items-center gap-1">
+                            <Sparkles size={12} /> +{tratamientosExtraIA.length} medicamento(s) extra:
+                          </p>
+                          <p className="text-[10px] opacity-90 truncate">
+                            {tratamientosExtraIA.map((x) => x.medicamento).join(', ')}
+                          </p>
+                        </div>
+                      )}
+
+                      {registrosVinculados.length > 0 && (
+                        <div className="p-2 rounded-xl bg-sky-950/40 border border-sky-500/40 text-[10px] text-sky-300 flex items-center gap-1.5">
+                          <Link2 size={12} className="shrink-0" />
+                          <span className="truncate">
+                            Enlazado con {registrosVinculados.length} registro(s) de{' '}
+                            {medico || 'esta especialista'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => DocumentScannerService.abrirPdfPorReferencia(documentoRef)}
-                      className="flex items-center gap-2 text-left min-w-0 flex-1 group"
+                      onClick={() => setIsEscanerOpen(true)}
+                      className="w-full flex items-center gap-3 text-left group active:scale-[0.99] transition"
                     >
-                      <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-500 shrink-0">
-                        <FileText size={16} />
+                      <div className="p-2.5 rounded-xl bg-amber-500 text-stone-950 shadow-sm shrink-0">
+                        <BrainCircuit size={20} />
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate group-hover:underline flex items-center gap-1">
-                          {documentoRef.nombreArchivo} <ExternalLink size={11} />
-                        </p>
-                        <p className="text-[10px] text-stone-500 dark:text-stone-400">
-                          PDF anexado ({documentoRef.paginas} pág.)
-                        </p>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 block leading-tight">
+                          Subir Récipe PDF o Foto
+                        </span>
+                        <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 leading-snug">
+                          Autocompleta medicamentos y guarda respaldo PDF.
+                        </span>
                       </div>
+                      <FileUp size={16} className="text-amber-500 shrink-0" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleQuitarDocumento}
-                      className="p-1.5 text-stone-400 hover:text-red-500 rounded-lg transition shrink-0"
-                      title="Quitar récipe adjunto"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-
-                  {tratamientosExtraIA.length > 0 && (
-                    <div className="p-2 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-[11px] text-emerald-300 space-y-1">
-                      <p className="font-extrabold flex items-center gap-1">
-                        <Sparkles size={12} /> +{tratamientosExtraIA.length} medicamento(s) extra
-                        detectados en este récipe:
-                      </p>
-                      <p className="text-[10px] opacity-90 truncate">
-                        {tratamientosExtraIA.map((x) => x.medicamento).join(', ')} (se guardarán
-                        automáticamente al pulsar Guardar)
-                      </p>
-                    </div>
-                  )}
-
-                  {registrosVinculados.length > 0 && (
-                    <div className="p-2 rounded-xl bg-sky-950/40 border border-sky-500/40 text-[10px] text-sky-300 flex items-center gap-1.5">
-                      <Link2 size={12} className="shrink-0" />
-                      <span className="truncate">
-                        Enlazado con {registrosVinculados.length} registro(s) previo(s) de{' '}
-                        {medico || 'esta especialista'}
-                      </span>
-                    </div>
                   )}
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEscanerOpen(true)}
-                  className="w-full flex items-center gap-3 text-left group"
-                >
-                  <div className="p-2.5 rounded-xl bg-amber-500 text-stone-950 shadow-sm shrink-0 group-hover:scale-105 transition-transform">
-                    <BrainCircuit size={20} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 block leading-tight">
-                      Subir Récipe PDF o Foto (Autocompletar)
-                    </span>
-                    <span className="text-[10px] text-stone-600 dark:text-stone-300 block mt-0.5 leading-snug">
-                      Extrae medicamentos y dosis offline y guarda el respaldo en PDF.
-                    </span>
-                  </div>
-                  <FileUp size={16} className="text-amber-500 shrink-0" />
-                </button>
-              )}
-            </div>
 
-            {/* 2. SELECTOR DE MODO TEMPORAL */}
-            {!tratamientoAEditar && (
-              <div className="p-2 rounded-xl bg-stone-100 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5">
-                <div className="grid grid-cols-3 gap-1">
-                  {MODOS_TEMPORALES.map((m) => {
-                    const activo = modoTemporal === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        onClick={() => handleCambiarModoTemporal(m.key)}
-                        className={`py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold transition text-center ${
-                          activo
-                            ? 'bg-amber-500 text-stone-950 shadow-xs'
-                            : 'text-stone-600 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                {/* 2. SELECTOR DE MODO TEMPORAL */}
+                {!tratamientoAEditar && (
+                  <div className="p-2 rounded-2xl bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1">
+                      {MODOS_TEMPORALES.map((m) => {
+                        const activo = modoTemporal === m.key;
+                        return (
+                          <button
+                            key={m.key}
+                            type="button"
+                            onClick={() => handleCambiarModoTemporal(m.key)}
+                            className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold transition text-center ${
+                              activo
+                                ? 'bg-amber-500 text-stone-950 shadow-xs'
+                                : 'text-stone-600 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-stone-500 dark:text-stone-400 text-center px-1">
+                      {modoTemporal === 'nuevo' &&
+                        'Inicia hoy o a futuro con seguimiento activo.'}
+                      {modoTemporal === 'en_curso' &&
+                        'Para récipes ya iniciados: marca tus tomas previas.'}
+                      {modoTemporal === 'historial' &&
+                        'Se archiva directo en Expediente sin alarmas.'}
+                    </p>
+                  </div>
+                )}
+
+                {tratamientoAEditar && tratamientoAEditar.horasCalculadas?.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <p>
+                      Si modificas el horario, recuerda <strong>eliminar las alarmas antiguas</strong> en tu reloj.
+                    </p>
+                  </div>
+                )}
+
+                {/* 3. Núcleo Clínico */}
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-600 dark:text-stone-300 mb-1">
+                      Tratamiento / Medicamento *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej. Vitamina C, Amoxicilina, Fisioterapia"
+                      value={medicamento}
+                      onChange={(e) => setMedicamento(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-stone-300 dark:border-stone-700 rounded-xl text-sm bg-stone-50/60 dark:bg-stone-800/70 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 dark:text-stone-300 mb-1">
+                        Dosis / Aplicación
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. 500 mg / 1 tab"
+                        value={dosis}
+                        onChange={(e) => setDosis(e.target.value)}
+                        className="w-full px-3 py-2 border border-stone-300 dark:border-stone-700 rounded-xl text-xs bg-stone-50/60 dark:bg-stone-800/70 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 dark:text-stone-300 mb-1">
+                        Indicaciones
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. Con comidas"
+                        value={frecuencia}
+                        onChange={(e) => setFrecuencia(e.target.value)}
+                        className="w-full px-3 py-2 border border-stone-300 dark:border-stone-700 rounded-xl text-xs bg-stone-50/60 dark:bg-stone-800/70 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Vigencia en Calendario */}
+                <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
+                      <CalendarRange size={14} className="text-amber-500" />
+                      <span>Duración</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
+                      {duracionCalculada ? `${duracionCalculada} día(s)` : 'Uso continuo'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1 truncate">
+                        Inicio ({formatearFechaLargaVE(fechaInicioISO)})
+                      </label>
+                      <SelectorFechaTactil
+                        value={fechaInicioISO}
+                        onChange={handleCambioFechaInicio}
+                        permitirLimpiar={false}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1 truncate">
+                        Fin {fechaFinISO ? `(${formatearFechaLargaVE(fechaFinISO)})` : ''}
+                      </label>
+                      <SelectorFechaTactil
+                        value={fechaFinISO}
+                        minDate={fechaInicioISO}
+                        onChange={(val) => setFechaFinISO(val)}
+                        placeholder="Continuo"
+                        permitirLimpiar={true}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1">
+                    {PRESETS_DURACION.map((preset) => {
+                      const activo =
+                        (preset.dias === null && !fechaFinISO) ||
+                        (preset.dias !== null && duracionCalculada === preset.dias);
+
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => handleAplicarPresetDuracion(preset.dias)}
+                          className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition truncate ${
+                            activo
+                              ? 'bg-amber-500 text-stone-950'
+                              : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* COLUMNA DERECHA EN LANDSCAPE: Horarios + Médico + Opcionales */}
+              <div className="space-y-3 landscape:col-span-6">
+                {/* 5. Configurador Táctil de Horarios y Alarmas */}
+                {modoTemporal !== 'historial' ? (
+                  <div className="p-3 rounded-2xl bg-amber-50/50 dark:bg-stone-800/60 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setProgramarHorario((prev) => !prev)}
+                      className="w-full flex items-center justify-between text-left"
+                    >
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
+                        <Bell size={14} /> Programar Horario y Alarmas
+                      </span>
+                      <span
+                        className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                          programarHorario
+                            ? 'bg-amber-500 justify-end'
+                            : 'bg-stone-300 dark:bg-stone-700 justify-start'
                         }`}
                       >
-                        {m.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[10px] text-stone-500 dark:text-stone-400 text-center">
-                  {modoTemporal === 'nuevo' &&
-                    'Inicia hoy o en una fecha futura con seguimiento activo.'}
-                  {modoTemporal === 'en_curso' &&
-                    'Para récipes que ya empezaste: permite marcar tus tomas previas.'}
-                  {modoTemporal === 'historial' &&
-                    'Se archiva directo en tu Expediente sin activar alarmas ni alertas.'}
-                </p>
-              </div>
-            )}
-
-            {tratamientoAEditar && tratamientoAEditar.horasCalculadas?.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
-                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                <p>
-                  <strong>Aviso de Alarmas:</strong> Si modificas el horario, recuerda{' '}
-                  <strong>eliminar manualmente las alarmas antiguas</strong> en tu teléfono.
-                </p>
-              </div>
-            )}
-
-            {/* 3. Núcleo Clínico Prioritario */}
-            <div>
-              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                Tratamiento / Medicamento / Terapia *
-              </label>
-              <input
-                type="text"
-                placeholder="Ej. Vitamina C, Amoxicilina, Fisioterapia"
-                value={medicamento}
-                onChange={(e) => setMedicamento(e.target.value)}
-                className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                  Dosis / Aplicación
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej. 500 mg / 1 tab"
-                  value={dosis}
-                  onChange={(e) => setDosis(e.target.value)}
-                  className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                  Indicaciones
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej. Con comidas"
-                  value={frecuencia}
-                  onChange={(e) => setFrecuencia(e.target.value)}
-                  className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-            </div>
-
-            {/* 4. Vigencia en Calendario */}
-            <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
-                  <CalendarRange size={14} className="text-amber-500" />
-                  <span>Duración del Tratamiento</span>
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
-                  {duracionCalculada ? `${duracionCalculada} día(s)` : 'Uso continuo'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                    Fecha Inicio ({formatearFechaLargaVE(fechaInicioISO)})
-                  </label>
-                  <SelectorFechaTactil
-                    value={fechaInicioISO}
-                    onChange={handleCambioFechaInicio}
-                    permitirLimpiar={false}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                    Fecha Fin {fechaFinISO ? `(${formatearFechaLargaVE(fechaFinISO)})` : ''}
-                  </label>
-                  <SelectorFechaTactil
-                    value={fechaFinISO}
-                    minDate={fechaInicioISO}
-                    onChange={(val) => setFechaFinISO(val)}
-                    placeholder="Continuo"
-                    permitirLimpiar={true}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {PRESETS_DURACION.map((preset) => {
-                  const activo =
-                    (preset.dias === null && !fechaFinISO) ||
-                    (preset.dias !== null && duracionCalculada === preset.dias);
-
-                  return (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => handleAplicarPresetDuracion(preset.dias)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition ${
-                        activo
-                          ? 'bg-amber-500 text-stone-950'
-                          : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700 hover:border-amber-400/60'
-                      }`}
-                    >
-                      {preset.label}
+                        <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                      </span>
                     </button>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* 5. Configurador de Horarios y Alarmas */}
-            {modoTemporal !== 'historial' ? (
-              <div className="p-3 rounded-xl bg-amber-50/50 dark:bg-stone-900/70 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
-                    <Bell size={14} /> Programar Horario y Alarmas
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={programarHorario}
-                    onChange={(e) => setProgramarHorario(e.target.checked)}
-                    className="w-4 h-4 accent-amber-500 rounded"
-                  />
-                </label>
-
-                {programarHorario && (
-                  <div className="space-y-2.5 pt-1 border-t border-amber-200/60 dark:border-stone-700">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                          {intervaloSelect === '24' ? 'Hora del día' : '1ra Toma / Sesión'}
-                        </label>
-                        <SelectorHoraTactil
-                          value={horaInicio}
-                          onChange={(nuevaHora) => setHoraInicio(nuevaHora)}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-600 dark:text-stone-300 mb-1">
-                          Frecuencia
-                        </label>
-                        <select
-                          value={intervaloSelect}
-                          onChange={(e) => setIntervaloSelect(e.target.value)}
-                          className="w-full px-2 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100"
-                        >
-                          <option value="24">1 vez al día (24h)</option>
-                          <option value="12">Cada 12 horas</option>
-                          <option value="8">Cada 8 horas</option>
-                          <option value="6">Cada 6 horas</option>
-                          <option value="4">Cada 4 horas</option>
-                          <option value="2">Cada 2 horas</option>
-                          <option value="1">Cada 1 hora</option>
-                          <option value="0.5">Cada 30 min</option>
-                          <option value="CUSTOM">Personalizado...</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {intervaloSelect === 'CUSTOM' && (
-                      <div className="flex items-center justify-between gap-2 bg-white dark:bg-stone-800 p-2 rounded-lg border border-amber-300/60 dark:border-stone-600">
-                        <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">
-                          Intervalo en horas (0.5 a 24):
-                        </label>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0.5"
-                          max="24"
-                          value={intervaloPersonalizado}
-                          onChange={(e) => setIntervaloPersonalizado(e.target.value)}
-                          className="w-20 px-2 py-1 border border-stone-300 dark:border-stone-600 rounded text-xs font-bold text-center bg-stone-50 dark:bg-stone-900 text-stone-800 dark:text-stone-100"
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="text-[10px] font-semibold text-stone-600 dark:text-stone-300">
-                          Días de aplicación
-                        </span>
-                        <div className="flex gap-1.5 text-[10px] font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI'])}
-                            className="text-amber-600 dark:text-amber-400 hover:underline"
-                          >
-                            Lun-Vie
-                          </button>
-                          <span className="text-stone-400">•</span>
-                          <button
-                            type="button"
-                            onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'])}
-                            className="text-amber-600 dark:text-amber-400 hover:underline"
-                          >
-                            Todos
-                          </button>
+                    {programarHorario && (
+                      <div className="space-y-2.5 pt-2 border-t border-amber-200/60 dark:border-stone-700">
+                        {/* 1ra Toma */}
+                        <div>
+                          <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase mb-1">
+                            {intervaloSelect === '24' ? 'Hora de toma diaria' : '1ra Toma / Sesión'}
+                          </label>
+                          <SelectorHoraTactil
+                            value={horaInicio}
+                            onChange={(nuevaHora) => setHoraInicio(nuevaHora)}
+                          />
                         </div>
-                      </div>
-                      <div className="grid grid-cols-7 gap-1">
-                        {AlarmService.DIAS_SEMANA.map((dia) => {
-                          const activo = diasSemana.includes(dia.key);
-                          return (
-                            <button
-                              key={dia.key}
-                              type="button"
-                              onClick={() => toggleDia(dia.key)}
-                              className={`py-1 rounded text-[10px] font-bold transition ${
-                                activo
-                                  ? 'bg-amber-500 text-stone-950'
-                                  : 'bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-600'
-                              }`}
-                            >
-                              {dia.label.slice(0, 2)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
 
-                    {horasCalculadas.length > 0 && (
-                      <div className="bg-white dark:bg-stone-800 p-2 rounded-lg border border-stone-200 dark:border-stone-700">
-                        <span className="text-[10px] text-stone-400 block mb-1">
-                          Horas generadas ({horasCalculadas.length} toma
-                          {horasCalculadas.length > 1 ? 's' : ''}/día):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
-                          {horasCalculadas.map((h) => (
-                            <span
-                              key={h}
-                              className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-bold"
-                            >
-                              {h}
+                        {/* Selector Táctil de Frecuencia (Cero <select> de escritorio) */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
+                              Frecuencia
                             </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* LLENADO INICIAL RETROACTIVO PARA TRATAMIENTO EN CURSO */}
-                    {!tratamientoAEditar &&
-                      modoTemporal === 'en_curso' &&
-                      diasRetroactivosPrevios.length > 0 &&
-                      horasCalculadas.length > 0 && (
-                        <div className="p-2.5 rounded-xl bg-stone-900 border border-amber-500/50 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wide text-amber-400">
-                              Llenado Inicial Retroactivo ({diasRetroactivosPrevios.length} día(s))
+                            <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
+                              {OPCIONES_FRECUENCIA.find((o) => o.value === intervaloSelect)?.desc}
                             </span>
-                            <button
-                              type="button"
-                              onClick={marcarTodoRetroactivoCumplido}
-                              className="text-[10px] font-bold text-emerald-400 hover:underline shrink-0"
-                            >
-                              Marcar todo cumplido
-                            </button>
                           </div>
-                          <p className="text-[10px] text-stone-400">
-                            Toca cada hora previa para indicar si la cumpliste (✓) u omitiste (✗).
-                            Luego quedará sellado como inmutable.
-                          </p>
-                          <div className="max-h-36 overflow-y-auto no-scrollbar space-y-1.5">
-                            {diasRetroactivosPrevios.map((dia) => (
-                              <div
-                                key={dia.fechaISO}
-                                className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-stone-800/80 text-[10px]"
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {OPCIONES_FRECUENCIA.map((op) => {
+                              const activo = intervaloSelect === op.value;
+                              return (
+                                <button
+                                  key={op.value}
+                                  type="button"
+                                  onClick={() => setIntervaloSelect(op.value)}
+                                  className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition ${
+                                    activo
+                                      ? 'bg-amber-500 text-stone-950 shadow-xs'
+                                      : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                                  }`}
+                                >
+                                  {op.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {intervaloSelect === 'CUSTOM' && (
+                          <div className="flex items-center justify-between gap-2 bg-white dark:bg-stone-900 p-2 rounded-xl border border-amber-300/60 dark:border-stone-700">
+                            <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+                              Intervalo en horas (0.5 a 24):
+                            </label>
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0.5"
+                              max="24"
+                              value={intervaloPersonalizado}
+                              onChange={(e) => setIntervaloPersonalizado(e.target.value)}
+                              className="w-20 px-2 py-1 border border-stone-300 dark:border-stone-600 rounded-lg text-xs font-bold text-center bg-stone-50 dark:bg-stone-800 text-stone-800 dark:text-stone-100"
+                            />
+                          </div>
+                        )}
+
+                        {/* Días de la semana sin recortes */}
+                        <div>
+                          <div className="flex justify-between items-center mb-1">
+                            <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
+                              Días de aplicación
+                            </span>
+                            <div className="flex gap-1.5 text-[10px] font-extrabold">
+                              <button
+                                type="button"
+                                onClick={() => setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI'])}
+                                className="text-amber-600 dark:text-amber-400 hover:underline"
                               >
-                                <span className="font-bold text-stone-200 shrink-0">
-                                  Día {dia.diaNumero} ({formatearFechaLargaVE(dia.fechaISO)})
+                                Lun-Vie
+                              </button>
+                              <span className="text-stone-400">•</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDiasSemana(['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'])
+                                }
+                                className="text-amber-600 dark:text-amber-400 hover:underline"
+                              >
+                                Todos
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-7 gap-1">
+                            {AlarmService.DIAS_SEMANA.map((dia) => {
+                              const activo = diasSemana.includes(dia.key);
+                              return (
+                                <button
+                                  key={dia.key}
+                                  type="button"
+                                  onClick={() => toggleDia(dia.key)}
+                                  className={`min-w-0 py-1.5 rounded-lg text-[10px] font-extrabold text-center transition ${
+                                    activo
+                                      ? 'bg-amber-500 text-stone-950'
+                                      : 'bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700'
+                                  }`}
+                                >
+                                  {dia.label.slice(0, 2)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {horasCalculadas.length > 0 && (
+                          <div className="bg-white dark:bg-stone-900 p-2 rounded-xl border border-stone-200 dark:border-stone-700">
+                            <span className="text-[10px] text-stone-400 block mb-1">
+                              Horas generadas ({horasCalculadas.length} toma
+                              {horasCalculadas.length > 1 ? 's' : ''}/día):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto no-scrollbar">
+                              {horasCalculadas.map((h) => (
+                                <span
+                                  key={h}
+                                  className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold"
+                                >
+                                  {h}
                                 </span>
-                                <div className="flex flex-wrap justify-end gap-1">
-                                  {horasCalculadas.map((h) => {
-                                    const estado = celdasRetroactivas[`${dia.fechaISO}_${h}`];
-                                    return (
-                                      <button
-                                        key={h}
-                                        type="button"
-                                        onClick={() => toggleCeldaRetroactiva(dia.fechaISO, h)}
-                                        className={`px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-0.5 transition ${
-                                          estado === 'cumplida'
-                                            ? 'bg-emerald-600 text-white'
-                                            : estado === 'no_cumplida'
-                                              ? 'bg-red-600 text-white'
-                                              : 'bg-stone-700 text-stone-300'
-                                        }`}
-                                      >
-                                        <span>{h}</span>
-                                        {estado === 'cumplida' && <CheckCircle2 size={10} />}
-                                        {estado === 'no_cumplida' && <XCircle size={10} />}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {!tratamientoAEditar &&
+                          modoTemporal === 'en_curso' &&
+                          diasRetroactivosPrevios.length > 0 &&
+                          horasCalculadas.length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-stone-950 border border-amber-500/50 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wide text-amber-400">
+                                  Tomas previas ({diasRetroactivosPrevios.length} día(s))
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={marcarTodoRetroactivoCumplido}
+                                  className="text-[10px] font-bold text-emerald-400 hover:underline shrink-0"
+                                >
+                                  Marcar todo ✓
+                                </button>
                               </div>
+                              <div className="max-h-32 overflow-y-auto no-scrollbar space-y-1.5">
+                                {diasRetroactivosPrevios.map((dia) => (
+                                  <div
+                                    key={dia.fechaISO}
+                                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-stone-900 text-[10px]"
+                                  >
+                                    <span className="font-bold text-stone-200 shrink-0">
+                                      Día {dia.diaNumero} ({formatearFechaLargaVE(dia.fechaISO)})
+                                    </span>
+                                    <div className="flex flex-wrap justify-end gap-1">
+                                      {horasCalculadas.map((h) => {
+                                        const estado = celdasRetroactivas[`${dia.fechaISO}_${h}`];
+                                        return (
+                                          <button
+                                            key={h}
+                                            type="button"
+                                            onClick={() => toggleCeldaRetroactiva(dia.fechaISO, h)}
+                                            className={`px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-0.5 transition ${
+                                              estado === 'cumplida'
+                                                ? 'bg-emerald-600 text-white'
+                                                : estado === 'no_cumplida'
+                                                  ? 'bg-red-600 text-white'
+                                                  : 'bg-stone-800 text-stone-300'
+                                            }`}
+                                          >
+                                            <span>{h}</span>
+                                            {estado === 'cumplida' && <CheckCircle2 size={10} />}
+                                            {estado === 'no_cumplida' && <XCircle size={10} />}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-stone-100 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex items-center gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+                    <History size={16} className="text-amber-500 shrink-0" />
+                    <span>
+                      Se guardará en <strong>Tratamientos → Archivo</strong> como antecedente finalizado.
+                    </span>
+                  </div>
+                )}
+
+                {/* 6. Médico Tratante */}
+                <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2">
+                  <p className="text-[10px] font-extrabold text-stone-400 uppercase tracking-wider">
+                    Médico Tratante
+                  </p>
+                  <div className="relative" ref={medicoRef}>
+                    <div className="relative">
+                      <User className="absolute left-3 top-2.5 text-stone-400" size={15} />
+                      <input
+                        type="text"
+                        placeholder="Médico (Ej. Dr. Carlos Gómez)"
+                        value={medico}
+                        onFocus={() => setMostrarMedicos(true)}
+                        onChange={(e) => handleCambioMedico(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-700 rounded-xl text-xs bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    {mostrarMedicos && perfilesFiltrados.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                        {perfilesFiltrados.map((perfil) => (
+                          <button
+                            key={perfil.key}
+                            type="button"
+                            onClick={() => handleSeleccionarPerfilMedico(perfil)}
+                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
+                          >
+                            <span className="font-semibold">{perfil.medico}</span>{' '}
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">
+                              ({perfil.especialidad})
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relative" ref={especialidadRef}>
+                    <div className="relative">
+                      <Stethoscope className="absolute left-3 top-2.5 text-stone-400" size={15} />
+                      <input
+                        type="text"
+                        placeholder="Especialidad (Ej. Cardiología, Oftalmología)"
+                        value={especialidad}
+                        onFocus={() => setMostrarEspecialidades(true)}
+                        onChange={(e) => {
+                          setEspecialidad(e.target.value);
+                          setMostrarEspecialidades(true);
+                        }}
+                        className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-700 rounded-xl text-xs bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                        {especialidadesFiltradas.map((e, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setEspecialidad(e);
+                              setMostrarEspecialidades(false);
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
+                          >
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 7. Acordeón Opcional de Inventario / Stock */}
+                {modoTemporal !== 'historial' && (
+                  <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/50 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setStockAbierto((prev) => !prev)}
+                      className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-stone-100 dark:hover:bg-stone-800/70 transition"
+                    >
+                      <span className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
+                        <Package size={15} className="text-amber-500" />
+                        <span>Control de Stock (Opcional)</span>
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {tieneStockPreview && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
+                            {stockActual} {unidadStock}
+                          </span>
+                        )}
+                        {stockAbierto ? (
+                          <ChevronUp size={15} className="text-stone-400" />
+                        ) : (
+                          <ChevronDown size={15} className="text-stone-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {stockAbierto && (
+                      <div className="px-3 pb-3 pt-2 border-t border-stone-200/70 dark:border-stone-700/70 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                              Disponible
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="Ej. 30"
+                              value={stockActual}
+                              onChange={(e) => setStockActual(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                              Alerta en
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="3"
+                              value={stockMinimo}
+                              onChange={(e) => setStockMinimo(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
+                            Unidad
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {UNIDADES_STOCK.map((u) => (
+                              <button
+                                key={u}
+                                type="button"
+                                onClick={() => setUnidadStock(u)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                                  unidadStock === u
+                                    ? 'bg-amber-500 text-stone-950'
+                                    : 'bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
+                                }`}
+                              >
+                                {u}
+                              </button>
                             ))}
                           </div>
                         </div>
-                      )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="p-2.5 rounded-xl bg-stone-100 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 flex items-center gap-2 text-[11px] text-stone-600 dark:text-stone-300">
-                <History size={15} className="text-amber-500 shrink-0" />
-                <span>
-                  Este tratamiento se guardará directamente en{' '}
-                  <strong>Tratamientos → Archivo</strong> como antecedente médico finalizado.
-                </span>
-              </div>
-            )}
-
-            {/* 6. Médico Tratante */}
-            <div className="border-t border-stone-200 dark:border-stone-700 pt-2">
-              <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">
-                Médico Tratante
-              </p>
-              <div className="space-y-2">
-                <div className="relative" ref={medicoRef}>
-                  <div className="relative">
-                    <User className="absolute left-3 top-2.5 text-stone-400" size={16} />
-                    <input
-                      type="text"
-                      placeholder="Médico (Ej. Dr. Carlos Gómez)"
-                      value={medico}
-                      onFocus={() => setMostrarMedicos(true)}
-                      onChange={(e) => handleCambioMedico(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                  {mostrarMedicos && perfilesFiltrados.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                      {perfilesFiltrados.map((perfil) => (
-                        <button
-                          key={perfil.key}
-                          type="button"
-                          onClick={() => handleSeleccionarPerfilMedico(perfil)}
-                          className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
-                        >
-                          <span className="font-semibold">{perfil.medico}</span>{' '}
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">
-                            ({perfil.especialidad})
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative" ref={especialidadRef}>
-                  <div className="relative">
-                    <Stethoscope className="absolute left-3 top-2.5 text-stone-400" size={16} />
-                    <input
-                      type="text"
-                      placeholder="Especialidad (Ej. Cardiología, Fisiatría)"
-                      value={especialidad}
-                      onFocus={() => setMostrarEspecialidades(true)}
-                      onChange={(e) => {
-                        setEspecialidad(e.target.value);
-                        setMostrarEspecialidades(true);
-                      }}
-                      className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                  {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                      {especialidadesFiltradas.map((e, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            setEspecialidad(e);
-                            setMostrarEspecialidades(false);
-                          }}
-                          className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
-                        >
-                          {e}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* 7. Acordeón Opcional de Inventario / Stock */}
-            {modoTemporal !== 'historial' && (
-              <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/50 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setStockAbierto((prev) => !prev)}
-                  className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-stone-100 dark:hover:bg-stone-800/70 transition"
-                >
-                  <span className="flex items-center gap-2 text-xs font-bold text-stone-700 dark:text-stone-200">
-                    <Package size={15} className="text-amber-500" />
-                    <span>Control de Stock / Inventario (Opcional)</span>
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {tieneStockPreview && (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">
-                        {stockActual} {unidadStock}
-                      </span>
-                    )}
-                    {stockAbierto ? (
-                      <ChevronUp size={15} className="text-stone-400" />
-                    ) : (
-                      <ChevronDown size={15} className="text-stone-400" />
+                      </div>
                     )}
                   </div>
-                </button>
-
-                {stockAbierto && (
-                  <div className="px-3 pb-3 pt-1 border-t border-stone-200/70 dark:border-stone-700/70 grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                        Disponible
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="Ej. 30"
-                        value={stockActual}
-                        onChange={(e) => setStockActual(e.target.value)}
-                        className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                        Alerta en
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="3"
-                        value={stockMinimo}
-                        onChange={(e) => setStockMinimo(e.target.value)}
-                        className="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-bold text-stone-800 dark:text-stone-100"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 dark:text-stone-400 mb-1">
-                        Unidad
-                      </label>
-                      <select
-                        value={unidadStock}
-                        onChange={(e) => setUnidadStock(e.target.value)}
-                        className="w-full px-1.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 text-xs font-semibold text-stone-800 dark:text-stone-100"
-                      >
-                        <option value="tabletas">tabletas</option>
-                        <option value="cápsulas">cápsulas</option>
-                        <option value="ml">ml</option>
-                        <option value="gotas">gotas</option>
-                        <option value="unidades">unidades</option>
-                      </select>
-                    </div>
-                  </div>
                 )}
-              </div>
-            )}
 
-            {/* 8. Acordeón Opcional de Costo y Tasa BCV */}
-            <div className="rounded-xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-900/50 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setCostoAbierto((prev) => !prev)}
-                className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-emerald-50/60 dark:hover:bg-stone-800/70 transition"
-              >
-                <span className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                  <Banknote size={15} />
-                  <span>Costo y Tasa BCV (Opcional)</span>
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {numDivisaPreview > 0 && (
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">
-                      {simboloPreview} {numDivisaPreview.toFixed(2)}
+                {/* 8. Acordeón Opcional de Costo y Tasa BCV */}
+                <div className="rounded-2xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-800/50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setCostoAbierto((prev) => !prev)}
+                    className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-emerald-50/60 dark:hover:bg-stone-800/70 transition"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      <Banknote size={15} />
+                      <span>Costo y Tasa BCV (Opcional)</span>
                     </span>
-                  )}
-                  {costoAbierto ? (
-                    <ChevronUp size={15} className="text-stone-400" />
-                  ) : (
-                    <ChevronDown size={15} className="text-stone-400" />
+                    <div className="flex items-center gap-1.5">
+                      {numDivisaPreview > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">
+                          {simboloPreview} {numDivisaPreview.toFixed(2)}
+                        </span>
+                      )}
+                      {costoAbierto ? (
+                        <ChevronUp size={15} className="text-stone-400" />
+                      ) : (
+                        <ChevronDown size={15} className="text-stone-400" />
+                      )}
+                    </div>
+                  </button>
+
+                  {costoAbierto && (
+                    <div className="px-3 pb-3 pt-1">
+                      <SelectorCostoBcv
+                        tipoMoneda={moneda}
+                        onTipoMonedaChange={handleTipoMonedaChange}
+                        fechaReferencia={fechaTasa}
+                        onFechaReferenciaChange={setFechaTasa}
+                        montoBs={montoBs}
+                        onMontoBsChange={handleBsChange}
+                        tasaBcv={tasaBcv}
+                        onTasaBcvChange={handleTasaChange}
+                        montoDivisa={montoDivisa}
+                        onMontoDivisaChange={handleDivisaChange}
+                      />
+                    </div>
                   )}
                 </div>
-              </button>
-
-              {costoAbierto && (
-                <div className="px-3 pb-3 pt-1">
-                  <SelectorCostoBcv
-                    tipoMoneda={moneda}
-                    onTipoMonedaChange={handleTipoMonedaChange}
-                    fechaReferencia={fechaTasa}
-                    onFechaReferenciaChange={setFechaTasa}
-                    montoBs={montoBs}
-                    onMontoBsChange={handleBsChange}
-                    tasaBcv={tasaBcv}
-                    onTasaBcvChange={handleTasaChange}
-                    montoDivisa={montoDivisa}
-                    onMontoDivisaChange={handleDivisaChange}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="pt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 px-4 py-2 border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-300 rounded-xl text-sm font-medium hover:bg-stone-50 dark:hover:bg-stone-700 transition"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
-              >
-                {tratamientoAEditar
-                  ? 'Actualizar'
-                  : tratamientosExtraIA.length > 0
-                    ? `Guardar (${1 + tratamientosExtraIA.length})`
-                    : modoTemporal === 'historial'
-                      ? 'Archivar en Expediente'
-                      : 'Guardar'}
-              </button>
+              </div>
             </div>
           </form>
+
+          {/* PIE DE ACCIONES FIJO EN LA PARTE INFERIOR */}
+          <div className="shrink-0 px-4 py-3 landscape:py-2 border-t border-stone-200 dark:border-stone-800 bg-stone-50/95 dark:bg-stone-900 flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 landscape:py-2 px-4 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 rounded-xl text-xs font-bold hover:bg-stone-100 dark:hover:bg-stone-800 transition"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="form-nuevo-tratamiento"
+              className="flex-[1.4] py-2.5 landscape:py-2 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-xs font-black uppercase tracking-wide transition shadow-sm active:scale-[0.99]"
+            >
+              {tratamientoAEditar
+                ? 'Actualizar'
+                : tratamientosExtraIA.length > 0
+                  ? `Guardar (${1 + tratamientosExtraIA.length})`
+                  : modoTemporal === 'historial'
+                    ? 'Archivar en Expediente'
+                    : 'Guardar Tratamiento'}
+            </button>
+          </div>
         </div>
       </div>
 
