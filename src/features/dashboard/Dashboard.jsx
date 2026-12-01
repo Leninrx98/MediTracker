@@ -39,29 +39,32 @@ function calcularEstadisticaAcumulada(tratamiento) {
   let verdes = 0;
   let amarillas = 0;
   let rojas = 0;
+  let grises = 0;
 
   matriz.filas.forEach((f) => {
     f.celdas.forEach((c) => {
       if (c.estado === 'verde') verdes += 1;
       else if (c.estado === 'amarillo') amarillas += 1;
       else if (c.estado === 'rojo') rojas += 1;
+      else if (c.estado === 'gris') grises += 1;
     });
   });
 
   const evaluadas = verdes + amarillas + rojas;
   const cumplidasEquivalentes = verdes + amarillas * 0.5;
   const porcentaje =
-    evaluadas > 0 ? Math.round((cumplidasEquivalentes / evaluadas) * 100) : 100;
+    evaluadas > 0 ? Math.round((cumplidasEquivalentes / evaluadas) * 100) : null;
 
   const diasTotales = matriz.vigencia?.diasTotales || null;
   const tomasPorDia = matriz.horas?.length || 0;
   const totalProgramadoTratamiento =
-    diasTotales && tomasPorDia > 0 ? diasTotales * tomasPorDia : evaluadas;
+    diasTotales && tomasPorDia > 0 ? diasTotales * tomasPorDia : evaluadas + grises;
 
   return {
     verdes,
     amarillas,
     rojas,
+    grises,
     evaluadas,
     totalProgramadoTratamiento,
     porcentaje
@@ -94,7 +97,7 @@ export default function Dashboard({ usuario }) {
   const carruselHijasRef = useRef(null);
 
   // Nota de contexto inline cuando una toma se marca en ámbar (con retraso)
-  const [notaRetrasoInline, setNotaRetrasoInline] = useState(null); // { tratamientoId, medicamento, medico, hora, texto }
+  const [notaRetrasoInline, setNotaRetrasoInline] = useState(null);
 
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
@@ -417,6 +420,7 @@ export default function Dashboard({ usuario }) {
           medico: medicoNorm,
           especialidad: especialidadNorm,
           itemsHoy: [],
+          historialCount: 0,
           citas: [],
           examenesCount: 0,
           cumplidasHoy: 0,
@@ -426,26 +430,24 @@ export default function Dashboard({ usuario }) {
       return mapa.get(key);
     };
 
-    const mapaEvaluacionHoy = new Map();
-    evaluacionHoy.detallePorTratamiento.forEach((item) => {
-      mapaEvaluacionHoy.set(item.tratamiento.id, item);
-    });
-
-    tratamientos.forEach((t) => {
-      const doc = obtenerOCrearDoctor(t.medico, t.especialidad);
-      const itemHoy = mapaEvaluacionHoy.get(t.id) || {
-        tratamiento: t,
-        celdas: [],
-        cumplidas: 0,
-        total: 0,
-        completadoHoy: true,
-        tomaAccionable: null,
-        vigencia: obtenerProgresoVigencia(t, hoyISO)
-      };
-
+    // Solo tratamientos activos hoy con tomas programadas se incluyen en itemsHoy
+    evaluacionHoy.detallePorTratamiento.forEach((itemHoy) => {
+      const doc = obtenerOCrearDoctor(
+        itemHoy.tratamiento.medico,
+        itemHoy.tratamiento.especialidad
+      );
       doc.itemsHoy.push(itemHoy);
       doc.cumplidasHoy += itemHoy.cumplidas;
       doc.totalHoy += itemHoy.total;
+    });
+
+    // Los tratamientos finalizados o registrados como expediente histórico se contabilizan aparte
+    tratamientos.forEach((t) => {
+      const vig = obtenerProgresoVigencia(t, hoyISO);
+      if (vig.finalizado) {
+        const doc = obtenerOCrearDoctor(t.medico, t.especialidad);
+        doc.historialCount += 1;
+      }
     });
 
     consultas.forEach((c) => {
@@ -461,7 +463,13 @@ export default function Dashboard({ usuario }) {
     });
 
     return Array.from(mapa.values())
-      .filter((doc) => doc.itemsHoy.length > 0 || doc.citas.length > 0 || doc.examenesCount > 0)
+      .filter(
+        (doc) =>
+          doc.itemsHoy.length > 0 ||
+          doc.citas.length > 0 ||
+          doc.examenesCount > 0 ||
+          doc.historialCount > 0
+      )
       .map((doc) => {
         const porcentajeHoy =
           doc.totalHoy > 0 ? Math.round((doc.cumplidasHoy / doc.totalHoy) * 100) : 100;
@@ -620,8 +628,14 @@ export default function Dashboard({ usuario }) {
                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-500">
                   Cumplimiento Acumulado
                 </span>
-                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
-                  {acumulada.porcentaje}%
+                <span
+                  className={`text-sm font-black ${
+                    acumulada.porcentaje !== null
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-stone-400'
+                  }`}
+                >
+                  {acumulada.porcentaje !== null ? `${acumulada.porcentaje}%` : 'Previo app'}
                 </span>
               </div>
 
@@ -656,6 +670,7 @@ export default function Dashboard({ usuario }) {
                 <span className="text-stone-500 dark:text-stone-400">Progreso total:</span>
                 <span className="font-bold text-stone-800 dark:text-stone-200">
                   {acumulada.evaluadas} / {acumulada.totalProgramadoTratamiento} tomas
+                  {acumulada.grises > 0 ? ` (${acumulada.grises} previas)` : ''}
                 </span>
               </div>
 
@@ -1058,7 +1073,9 @@ export default function Dashboard({ usuario }) {
                           className={`shrink-0 px-3.5 py-2 landscape:py-1.5 text-center border-b-2 ${
                             doc.completadoHoy
                               ? 'bg-emerald-600 border-emerald-700 text-white'
-                              : 'bg-amber-500 border-amber-600 text-stone-950'
+                              : doc.totalHoy === 0
+                                ? 'bg-stone-700 border-stone-600 text-stone-100'
+                                : 'bg-amber-500 border-amber-600 text-stone-950'
                           }`}
                         >
                           <span className="block text-[9px] font-black uppercase tracking-widest opacity-85 truncate">
@@ -1079,7 +1096,9 @@ export default function Dashboard({ usuario }) {
                               className={`font-black text-sm shrink-0 ${
                                 doc.completadoHoy
                                   ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-amber-600 dark:text-amber-400'
+                                  : doc.totalHoy > 0
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-stone-500 dark:text-stone-400'
                               }`}
                             >
                               {doc.totalHoy > 0
@@ -1154,7 +1173,13 @@ export default function Dashboard({ usuario }) {
                                 <span className="font-semibold text-stone-500 dark:text-stone-400 text-[11px] block truncate">
                                   {doc.proximaFuturaHora
                                     ? `Próxima toma a las ${doc.proximaFuturaHora}`
-                                    : `${doc.itemsHoy.length} tratamiento(s) activo(s)`}
+                                    : doc.itemsHoy.length > 0
+                                      ? `${doc.itemsHoy.length} tratamiento(s) activo(s)`
+                                      : doc.citas.length > 0
+                                        ? `${doc.citas.length} consulta(s) registrada(s)`
+                                        : doc.examenesCount > 0
+                                          ? `${doc.examenesCount} examen(es) solicitado(s)`
+                                          : `${doc.historialCount} tratamiento(s) en historial`}
                                 </span>
                               </div>
                             )}
@@ -1227,7 +1252,6 @@ export default function Dashboard({ usuario }) {
 
           {/* Escenario Central: 1 columna vertical en Portrait | 2 columnas equilibradas en Landscape */}
           <div className="flex-1 min-h-0 overflow-hidden flex flex-col landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:items-center justify-center">
-            
             {/* COLUMNA IZQUIERDA (EN LANDSCAPE) / NODO PADRE SUPERIOR (EN PORTRAIT) */}
             <div className="shrink-0 landscape:col-span-5 flex flex-col items-center justify-center">
               <div
@@ -1244,7 +1268,9 @@ export default function Dashboard({ usuario }) {
                   className={`px-3.5 py-2 text-center border-b-2 ${
                     doctorSeleccionado.completadoHoy
                       ? 'bg-emerald-600 border-emerald-700 text-white'
-                      : 'bg-amber-500 border-amber-600 text-stone-950'
+                      : doctorSeleccionado.totalHoy === 0
+                        ? 'bg-stone-700 border-stone-600 text-stone-100'
+                        : 'bg-amber-500 border-amber-600 text-stone-950'
                   }`}
                 >
                   <span className="block text-[9px] font-black uppercase tracking-widest opacity-85 truncate">
@@ -1310,11 +1336,28 @@ export default function Dashboard({ usuario }) {
                     Sin tratamientos activos hoy
                   </p>
                   <p className="text-[11px] text-stone-400">
-                    {doctorSeleccionado.examenesCount > 0
-                      ? `${doctorSeleccionado.examenesCount} orden(es) de examen asociadas`
-                      : 'Consulta o seguimiento registrado.'}
+                    {doctorSeleccionado.historialCount > 0
+                      ? `${doctorSeleccionado.historialCount} tratamiento(s) en expediente histórico`
+                      : doctorSeleccionado.examenesCount > 0
+                        ? `${doctorSeleccionado.examenesCount} orden(es) de examen asociadas`
+                        : 'Consulta o seguimiento registrado.'}
                   </p>
-                  <div className="flex justify-center gap-2 pt-1">
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    {doctorSeleccionado.historialCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/tratamientos?medico=${encodeURIComponent(
+                              doctorSeleccionado.medico.toLowerCase()
+                            )}&tab=dashboard`
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold"
+                      >
+                        Ver Historial
+                      </button>
+                    )}
                     {doctorSeleccionado.citas.length > 0 && (
                       <button
                         type="button"

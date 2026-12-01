@@ -76,30 +76,38 @@ function calcularEstadisticasCeldas(filas) {
   let verdes = 0;
   let amarillas = 0;
   let rojas = 0;
+  let grises = 0;
 
   filas.forEach((f) => {
     f.celdas.forEach((c) => {
       if (c.estado === 'verde') verdes += 1;
       else if (c.estado === 'amarillo') amarillas += 1;
       else if (c.estado === 'rojo') rojas += 1;
+      else if (c.estado === 'gris') grises += 1;
     });
   });
 
   const evaluadas = verdes + amarillas + rojas;
+  const totalConPrevios = evaluadas + grises;
   const pctVerde = evaluadas > 0 ? Math.round((verdes / evaluadas) * 100) : 0;
   const pctAmarillo = evaluadas > 0 ? Math.round((amarillas / evaluadas) * 100) : 0;
   const pctRojo = evaluadas > 0 ? Math.max(0, 100 - pctVerde - pctAmarillo) : 0;
+  const pctGris = totalConPrevios > 0 ? Math.round((grises / totalConPrevios) * 100) : 0;
   const porcentajeCumplimiento =
-    evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 100;
+    evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : null;
 
   return {
     verdes,
     amarillas,
     rojas,
+    grises,
     evaluadas,
+    totalConPrevios,
     pctVerde,
     pctAmarillo,
     pctRojo,
+    pctGris,
+    sinMetricasEvaluables: evaluadas === 0,
     porcentajeCumplimiento
   };
 }
@@ -131,7 +139,8 @@ function construirSemanasTratamiento(matriz) {
         diasSemana.push({
           ...existente,
           etiquetaDiaFecha: formatearFechaConDia(existente.fechaISO, existente.fechaCorta),
-          esFuturoGris: false
+          esFuturoGris: false,
+          esPrevioApp: Boolean(existente.esPrevioApp)
         });
 
         existente.celdas.forEach((c) => {
@@ -153,7 +162,9 @@ function construirSemanasTratamiento(matriz) {
           etiquetaDiaFecha: formatearFechaConDia(fechaFutISO, `Día ${d}`),
           esHoy: false,
           esFuturoGris: true,
+          esPrevioApp: false,
           celdas: (horas || []).map((h) => ({
+            fechaISO: fechaFutISO,
             hora: h,
             estado: 'pendiente',
             etiqueta: '—',
@@ -167,11 +178,16 @@ function construirSemanasTratamiento(matriz) {
     const ultimoDia = diasSemana[diasSemana.length - 1];
     const stats = calcularEstadisticasCeldas(diasSemana);
     const esCompletada = w < semanaActivaNum || Boolean(vigencia?.finalizado);
+    const tieneDiasPrevios = stats.grises > 0;
+    const esTodaPreviaApp =
+      tieneDiasPrevios && stats.evaluadas === 0 && diasSemana.some((d) => d.esPrevioApp);
 
     semanas.push({
       semanaNumero: w,
       esCompletada,
       esActiva: w === semanaActivaNum && !vigencia?.finalizado,
+      tieneDiasPrevios,
+      esTodaPreviaApp,
       dias: diasSemana,
       stats,
       notasContexto: notasContextoSemana,
@@ -310,11 +326,13 @@ export default function Tratamientos() {
 
     listaMed.forEach((t) => {
       const interv = Number(t.intervalo_horas) || null;
-      const horaToma = t.hora_inicio || '08:00';
+      const horaToma = t.hora_inicio || (interv ? '08:00' : null);
       const horas =
-        interv && modoElegido !== 'historial'
+        interv && horaToma
           ? AlarmService.calcularHorasToma(horaToma, interv)
-          : [];
+          : horaToma
+            ? [horaToma]
+            : [];
       const finISO =
         t.duracion_dias && Number(t.duracion_dias) > 0
           ? sumarDiasISO(fechaDoc, Number(t.duracion_dias))
@@ -326,6 +344,7 @@ export default function Tratamientos() {
         modoTemporal: modoElegido,
         esHistorialExpediente: modoElegido === 'historial',
         retroactivoCerrado: modoElegido === 'en_curso',
+        fechaAltaAppISO: hoy,
         medicamento: t.medicamento,
         dosis: t.dosis || '',
         frecuencia: [t.frecuencia, t.indicaciones].filter(Boolean).join(' • ') || '',
@@ -338,13 +357,13 @@ export default function Tratamientos() {
           fecha: ref.fecha
         },
         horaInicio: horas.length > 0 ? horaToma : null,
-        intervaloHoras: horas.length > 0 ? interv : null,
+        intervaloHoras: interv,
         diasSemana: horas.length > 0 ? ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'] : [],
         horasCalculadas: horas,
         fechaInicioISO: fechaDoc,
         fechaFinISO: finISO,
         duracionDias: t.duracion_dias ? Number(t.duracion_dias) : null,
-        fechaRegistroISO: `${fechaDoc}T08:00:00.000Z`,
+        fechaRegistroISO: new Date().toISOString(),
         fechaInicio: `${d}/${m}/${y.slice(-2)}`
       });
     });
@@ -379,6 +398,21 @@ export default function Tratamientos() {
     setTimeout(() => setAlertaAlarma(null), 5000);
   };
 
+  const handleActualizarTomaPrevia = (tratamiento, fechaISO, horaProgramada, nuevoEstado) => {
+    const res = AdherenciaService.actualizarTomaPreviaApp(
+      tratamiento,
+      fechaISO,
+      horaProgramada,
+      nuevoEstado
+    );
+    if (!res.ok && res.mensaje) {
+      setAlertaAlarma(res.mensaje);
+      setTimeout(() => setAlertaAlarma(null), 4000);
+      return;
+    }
+    cargarDatos();
+  };
+
   const doctoresDisponibles = useMemo(() => {
     const mapa = new Map();
     tratamientos.forEach((t) => {
@@ -411,6 +445,8 @@ export default function Tratamientos() {
         numero: index + 1,
         tratamiento: t,
         vigencia: matriz.vigencia,
+        fechaAltaAppISO: matriz.fechaAltaAppISO,
+        esHistorial: matriz.esHistorial,
         horas: matriz.horas,
         filas: matriz.filas,
         stats,
@@ -428,6 +464,10 @@ export default function Tratamientos() {
         setResumenFinalItem({
           tratamiento: encontrada.tratamiento,
           vigencia: encontrada.vigencia,
+          fechaAltaAppISO: encontrada.fechaAltaAppISO,
+          esHistorial: encontrada.esHistorial,
+          horas: encontrada.horas,
+          filas: encontrada.filas,
           stats: encontrada.stats,
           totalSemanas: encontrada.semanas.length
         });
@@ -591,6 +631,10 @@ export default function Tratamientos() {
     setResumenFinalItem({
       tratamiento: tratamiento,
       vigencia: matriz.vigencia,
+      fechaAltaAppISO: matriz.fechaAltaAppISO,
+      esHistorial: true,
+      horas: matriz.horas,
+      filas: matriz.filas,
       stats: statsFinal,
       totalSemanas: semanasFinal.length
     });
@@ -870,6 +914,7 @@ export default function Tratamientos() {
               setSearchParams(next, { replace: true });
             }}
             onEditarContextoAmarillo={setContextoEditando}
+            onActualizarTomaPrevia={handleActualizarTomaPrevia}
           />
         )}
 
@@ -991,11 +1036,16 @@ export default function Tratamientos() {
                             tieneStock && Number(t.stockActual) <= Number(t.stockMinimo ?? 3);
                           const notasTratamiento = bitacora.filter((n) => n.tratamientoId === t.id);
                           const vig = obtenerProgresoVigencia(t);
+                          const horasEfectivas = AdherenciaService.resolverHorasTratamiento(t);
 
                           return (
                             <div
                               key={t.id}
-                              className="bg-stone-50/80 dark:bg-stone-900/75 p-3.5 rounded-xl border border-stone-200/80 dark:border-stone-700/70 border-l-4 border-l-amber-500 dark:border-l-amber-400 space-y-2.5"
+                              className={`bg-stone-50/80 dark:bg-stone-900/75 p-3.5 rounded-xl border border-stone-200/80 dark:border-stone-700/70 border-l-4 ${
+                                vig.finalizado
+                                  ? 'border-l-stone-500'
+                                  : 'border-l-amber-500 dark:border-l-amber-400'
+                              } space-y-2.5`}
                             >
                               <div className="flex justify-between items-start gap-2">
                                 <div className="min-w-0">
@@ -1008,6 +1058,11 @@ export default function Tratamientos() {
                                         {t.dosis}
                                       </span>
                                     )}
+                                    {vig.finalizado && (
+                                      <span className="px-2 py-0.5 rounded-md bg-stone-200/80 dark:bg-stone-800 border border-stone-300/70 dark:border-stone-700 text-[10px] font-bold text-stone-600 dark:text-stone-400">
+                                        Finalizado / Historial
+                                      </span>
+                                    )}
                                   </div>
                                   <p className="text-[10px] text-stone-400 mt-0.5">
                                     Vigencia: {vig.inicioISO}
@@ -1018,7 +1073,7 @@ export default function Tratamientos() {
                                 </div>
 
                                 <div className="flex items-center gap-0.5 shrink-0">
-                                  {t.horasCalculadas?.length > 0 && (
+                                  {horasEfectivas.length > 0 && !vig.finalizado && (
                                     <button
                                       onClick={() => handleExportarAlarma(t)}
                                       className="text-amber-500 hover:bg-amber-500/10 p-1.5 rounded-lg transition"
@@ -1065,18 +1120,23 @@ export default function Tratamientos() {
                                     <strong className="text-stone-700 dark:text-stone-200">
                                       Pauta:
                                     </strong>{' '}
-                                    {t.frecuencia || 'Sin indicaciones adicionales'}
+                                    {t.frecuencia ||
+                                      (t.intervaloHoras === 24
+                                        ? '1 vez al día'
+                                        : t.intervaloHoras
+                                          ? `Cada ${t.intervaloHoras} horas`
+                                          : 'Sin indicaciones adicionales')}
                                   </span>
                                 </li>
 
-                                {t.horasCalculadas?.length > 0 && (
+                                {horasEfectivas.length > 0 && (
                                   <li className="flex items-start gap-2">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
                                     <div className="flex flex-wrap items-center gap-1">
                                       <strong className="text-stone-700 dark:text-stone-200 mr-1">
                                         Horario:
                                       </strong>
-                                      {t.horasCalculadas.map((hora) => (
+                                      {horasEfectivas.map((hora) => (
                                         <span
                                           key={hora}
                                           className="px-1.5 py-0.5 rounded bg-amber-100/80 dark:bg-amber-500/15 border border-amber-300/50 dark:border-amber-500/30 text-[10px] font-bold text-amber-800 dark:text-amber-300"

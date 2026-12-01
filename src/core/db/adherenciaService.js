@@ -84,6 +84,75 @@ export const resolverInicioTratamientoISO = (tratamiento) => {
   return getHoyISO();
 };
 
+// Determina desde qué fecha el tratamiento comenzó a ser monitoreado activamente en la app
+export const resolverFechaAltaAppISO = (tratamiento) => {
+  const inicioISO = resolverInicioTratamientoISO(tratamiento);
+
+  if (tratamiento?.fechaAltaAppISO && /^\d{4}-\d{2}-\d{2}$/.test(tratamiento.fechaAltaAppISO)) {
+    return tratamiento.fechaAltaAppISO < inicioISO ? inicioISO : tratamiento.fechaAltaAppISO;
+  }
+
+  if (tratamiento?.modoTemporal === 'nuevo') {
+    return inicioISO;
+  }
+
+  if (tratamiento?.fechaRegistroISO) {
+    const d = new Date(tratamiento.fechaRegistroISO);
+    if (!isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const regISO = `${y}-${m}-${day}`;
+      return regISO < inicioISO ? inicioISO : regISO;
+    }
+  }
+
+  if (tratamiento?.modoTemporal === 'en_curso') {
+    const hoy = getHoyISO();
+    return hoy < inicioISO ? inicioISO : hoy;
+  }
+
+  return inicioISO;
+};
+
+// Garantiza que tratamientos diarios o periódicos siempre resuelvan sus horas programadas
+export const resolverHorasTratamiento = (tratamiento) => {
+  if (Array.isArray(tratamiento?.horasCalculadas) && tratamiento.horasCalculadas.length > 0) {
+    return [...tratamiento.horasCalculadas].sort((a, b) => horaAMinutos(a) - horaAMinutos(b));
+  }
+
+  const horaBase =
+    tratamiento?.horaInicio && /^\d{2}:\d{2}$/.test(tratamiento.horaInicio)
+      ? tratamiento.horaInicio
+      : '08:00';
+
+  const intervalo = Number(tratamiento?.intervaloHoras);
+  if (!Number.isNaN(intervalo) && intervalo > 0 && intervalo <= 24) {
+    const tomasPorDia = Math.max(1, Math.floor(24 / intervalo));
+    const [hIni, mIni] = horaBase.split(':').map(Number);
+    const minBase = (hIni || 0) * 60 + (mIni || 0);
+    const horas = [];
+    for (let i = 0; i < tomasPorDia; i++) {
+      const totalMin = (minBase + Math.round(i * intervalo * 60)) % (24 * 60);
+      const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+      const mm = String(totalMin % 60).padStart(2, '0');
+      horas.push(`${hh}:${mm}`);
+    }
+    return [...new Set(horas)].sort((a, b) => horaAMinutos(a) - horaAMinutos(b));
+  }
+
+  if (tratamiento?.horaInicio && /^\d{2}:\d{2}$/.test(tratamiento.horaInicio)) {
+    return [tratamiento.horaInicio];
+  }
+
+  const frecTexto = String(tratamiento?.frecuencia || '');
+  if (/\b(?:1\s*vez\s*al\s*d[ií]a|una\s*vez\s*al\s*d[ií]a|diario|cada\s*24)\b/i.test(frecTexto)) {
+    return ['08:00'];
+  }
+
+  return [];
+};
+
 export const esTratamientoActivoEnFecha = (tratamiento, fechaISO = getHoyISO()) => {
   // Registros archivados como Expediente / Historial médico finalizado nunca disparan alertas activas
   if (tratamiento?.modoTemporal === 'historial' || tratamiento?.esHistorialExpediente) {
@@ -134,6 +203,8 @@ export const AdherenciaService = {
   getHoyISO,
   VENTANA_TOLERANCIA_MIN,
   TOLERANCIA_PUNTUAL_MIN,
+  resolverFechaAltaAppISO,
+  resolverHorasTratamiento,
 
   esTomaBloqueada: (horaProgramada, fechaISO = getHoyISO()) =>
     esTomaFuturaBloqueada(horaProgramada, fechaISO),
@@ -203,19 +274,15 @@ export const AdherenciaService = {
     return dias;
   },
 
-  // Excepción controlada: registra el llenado inicial retroactivo de días anteriores a hoy una única vez
+  // Excepción controlada: registra el llenado inicial retroactivo de días anteriores a hoy
   aplicarLlenadoRetroactivoInicial: (tratamiento, mapaCeldasRetroactivas = {}) => {
     if (!tratamiento?.id) {
       return { ok: false, mensaje: 'Tratamiento inválido para carga retroactiva.' };
     }
-    if (tratamiento.retroactivoCerrado) {
-      return {
-        ok: false,
-        mensaje: 'El historial retroactivo inicial ya fue sellado y es inmutable.'
-      };
-    }
 
     const hoyISO = getHoyISO();
+    const esHistorial =
+      tratamiento?.modoTemporal === 'historial' || Boolean(tratamiento?.esHistorialExpediente);
     const todo = AdherenciaService.getTodoHistorial();
     let totalAplicadas = 0;
 
@@ -226,8 +293,10 @@ export const AdherenciaService = {
       const fechaISO = clave.slice(0, sepIdx);
       const horaProgramada = clave.slice(sepIdx + 1);
 
-      // Seguridad clínica: solo días estrictamente anteriores a hoy
-      if (!fechaISO || fechaISO >= hoyISO || !horaProgramada) return;
+      // Seguridad clínica: solo días anteriores a hoy (o hasta hoy si es un historial finalizado)
+      if (!fechaISO || !horaProgramada) return;
+      if (!esHistorial && fechaISO >= hoyISO) return;
+      if (esHistorial && fechaISO > hoyISO) return;
 
       if (!todo[fechaISO]) todo[fechaISO] = {};
       const keyRegistro = `${tratamiento.id}_${horaProgramada}`;
@@ -253,6 +322,8 @@ export const AdherenciaService = {
           timestamp: new Date().toISOString()
         };
         totalAplicadas++;
+      } else if (estado === 'previo_app' || estado === null) {
+        delete todo[fechaISO][keyRegistro];
       }
     });
 
@@ -260,9 +331,59 @@ export const AdherenciaService = {
     return { ok: true, totalAplicadas };
   },
 
+  // Permite completar o corregir manualmente casillas previas al alta en la app o de expedientes históricos
+  actualizarTomaPreviaApp: (tratamiento, fechaISO, horaProgramada, nuevoEstado) => {
+    if (!tratamiento?.id || !fechaISO || !horaProgramada) {
+      return { ok: false, mensaje: 'Datos incompletos para actualizar toma previa.' };
+    }
+
+    const hoyISO = getHoyISO();
+    const esHistorial =
+      tratamiento?.modoTemporal === 'historial' || Boolean(tratamiento?.esHistorialExpediente);
+    const fechaAltaAppISO = resolverFechaAltaAppISO(tratamiento);
+    const esEditableComoPrevio = esHistorial || fechaISO < fechaAltaAppISO;
+
+    if (!esEditableComoPrevio || (!esHistorial && fechaISO >= hoyISO)) {
+      return {
+        ok: false,
+        mensaje: 'Los registros activos dentro de la app son inmutables.'
+      };
+    }
+
+    const todo = AdherenciaService.getTodoHistorial();
+    if (!todo[fechaISO]) todo[fechaISO] = {};
+    const keyRegistro = `${tratamiento.id}_${horaProgramada}`;
+
+    if (nuevoEstado === 'cumplida') {
+      todo[fechaISO][keyRegistro] = {
+        cumplida: true,
+        noCumplida: false,
+        puntual: true,
+        retrasoMin: 0,
+        horaReal: horaProgramada,
+        retroactivoInicial: true,
+        timestamp: new Date().toISOString()
+      };
+    } else if (nuevoEstado === 'no_cumplida') {
+      todo[fechaISO][keyRegistro] = {
+        cumplida: false,
+        noCumplida: true,
+        puntual: false,
+        horaReal: null,
+        retroactivoInicial: true,
+        timestamp: new Date().toISOString()
+      };
+    } else {
+      delete todo[fechaISO][keyRegistro];
+    }
+
+    AdherenciaService.setTodoHistorial(todo);
+    return { ok: true };
+  },
+
   // Marca una toma puntual del día respetando regla de 5 minutos (Verde <= +5m, Amarillo > +5m)
   toggleToma: (tratamientoId, horaProgramada, fechaISO = getHoyISO()) => {
-    // Inmutabilidad: días pasados no son editables
+    // Inmutabilidad: días pasados no son editables desde el flujo diario
     if (fechaISO !== getHoyISO()) {
       return {
         ok: false,
@@ -389,11 +510,18 @@ export const AdherenciaService = {
     let totalProgramadas = 0;
     let totalCumplidas = 0;
 
+    const tratamientosHistorial = tratamientos.filter(
+      (t) => obtenerProgresoVigencia(t, fechaISO).finalizado
+    );
+
     const detallePorTratamiento = tratamientos
-      .filter((t) => Array.isArray(t.horasCalculadas) && t.horasCalculadas.length > 0)
       .filter((t) => esTratamientoActivoEnFecha(t, fechaISO))
-      .map((t) => {
-        const horasOrdenadas = [...t.horasCalculadas].sort((a, b) => horaAMinutos(a) - horaAMinutos(b));
+      .map((t) => ({
+        tratamiento: t,
+        horasOrdenadas: resolverHorasTratamiento(t)
+      }))
+      .filter((item) => item.horasOrdenadas.length > 0)
+      .map(({ tratamiento: t, horasOrdenadas }) => {
         let cumplidasTrat = 0;
         let siguienteEncontrada = false;
 
@@ -491,19 +619,22 @@ export const AdherenciaService = {
       totalProgramadas,
       totalCumplidas,
       porcentaje,
-      detallePorTratamiento
+      detallePorTratamiento,
+      tratamientosHistorial
     };
   },
 
   // Genera la Matriz Tipo Excel Inmutable (Días x Tomas) y métricas históricas hasta hoy
+  // Diferencia en GRIS NEUTRO las tomas anteriores al alta en la app para evitar falsos negativos en rojo
   generarMatrizTratamiento: (tratamiento) => {
     const hoyISO = getHoyISO();
     const minutosAhora = horaAMinutos(getHoraActualHHMM());
     const todo = AdherenciaService.getTodoHistorial();
     const vigencia = obtenerProgresoVigencia(tratamiento, hoyISO);
-    const horasOrdenadas = Array.isArray(tratamiento.horasCalculadas)
-      ? [...tratamiento.horasCalculadas].sort((a, b) => horaAMinutos(a) - horaAMinutos(b))
-      : [];
+    const esHistorial =
+      tratamiento?.modoTemporal === 'historial' || Boolean(tratamiento?.esHistorialExpediente);
+    const fechaAltaAppISO = resolverFechaAltaAppISO(tratamiento);
+    const horasOrdenadas = resolverHorasTratamiento(tratamiento);
 
     const inicioDate = parseISODate(vigencia.inicioISO) || new Date();
     const limiteISO =
@@ -516,6 +647,7 @@ export const AdherenciaService = {
     let verdes = 0;
     let amarillas = 0;
     let rojas = 0;
+    let grises = 0;
     let pendientesHoy = 0;
 
     if (horasOrdenadas.length > 0) {
@@ -539,6 +671,7 @@ export const AdherenciaService = {
         if (aplicaDia) {
           const regDia = todo[iso] || {};
           const esHoy = iso === hoyISO;
+          const esPrevioApp = esHistorial || iso < fechaAltaAppISO;
 
           const celdas = horasOrdenadas.map((hora) => {
             const key = `${tratamiento.id}_${hora}`;
@@ -549,15 +682,17 @@ export const AdherenciaService = {
             if (reg?.noCumplida) {
               rojas++;
               return {
+                fechaISO: iso,
                 hora,
                 estado: 'rojo',
                 etiqueta: 'No cumplida',
                 horaReal: reg.horaReal || null,
-                notaContexto: reg.notaContexto || ''
+                notaContexto: reg.notaContexto || '',
+                esPrevioApp
               };
             }
 
-            // 2. Marcado como Cumplido -> VERDE (<= +5 min) o AMARILLO (> +5 min)
+            // 2. Marcado como Cumplido -> VERDE (<= +5 min o retroactivo) o AMARILLO (> +5 min)
             if (reg?.cumplida) {
               const esPuntual =
                 reg.puntual !== undefined
@@ -567,11 +702,13 @@ export const AdherenciaService = {
               if (esPuntual) {
                 verdes++;
                 return {
+                  fechaISO: iso,
                   hora,
                   estado: 'verde',
                   etiqueta: reg.horaReal || hora,
                   horaReal: reg.horaReal || hora,
-                  notaContexto: ''
+                  notaContexto: '',
+                  esPrevioApp
                 };
               } else {
                 amarillas++;
@@ -581,26 +718,43 @@ export const AdherenciaService = {
                   estado: 'amarillo',
                   etiqueta: reg.horaReal ? `Tarde (${reg.horaReal})` : 'Fuera de hora',
                   horaReal: reg.horaReal || null,
-                  notaContexto: reg.notaContexto || ''
+                  notaContexto: reg.notaContexto || '',
+                  esPrevioApp
                 };
                 etiquetasAmarillas.push(celdaAmarilla);
                 return celdaAmarilla;
               }
             }
 
-            // 3. Sin marcar en un día pasado -> ROJO automático (Inmutable)
+            // 3. Sin marcar en fecha previa al registro en la app o en expediente histórico -> GRIS NEUTRO
+            if (esPrevioApp) {
+              grises++;
+              return {
+                fechaISO: iso,
+                hora,
+                estado: 'gris',
+                etiqueta: 'Previo a la app',
+                horaReal: null,
+                notaContexto: '',
+                esPrevioApp: true
+              };
+            }
+
+            // 4. Sin marcar en un día pasado ya monitoreado en la app -> ROJO automático (Inmutable)
             if (!esHoy) {
               rojas++;
               return {
+                fechaISO: iso,
                 hora,
                 estado: 'rojo',
                 etiqueta: 'Omitida',
                 horaReal: null,
-                notaContexto: ''
+                notaContexto: '',
+                esPrevioApp: false
               };
             }
 
-            // 4. Sin marcar HOY: si ya pasaron > 5 min -> AMARILLO automático
+            // 5. Sin marcar HOY: si ya pasaron > 5 min -> AMARILLO automático
             if (minutosAhora - minToma > TOLERANCIA_PUNTUAL_MIN) {
               amarillas++;
               const celdaAtrasada = {
@@ -609,20 +763,23 @@ export const AdherenciaService = {
                 estado: 'amarillo',
                 etiqueta: '+5m atraso',
                 horaReal: null,
-                notaContexto: reg?.notaContexto || ''
+                notaContexto: reg?.notaContexto || '',
+                esPrevioApp: false
               };
               etiquetasAmarillas.push(celdaAtrasada);
               return celdaAtrasada;
             }
 
-            // 5. Pendiente del día de hoy (aún dentro de hora)
+            // 6. Pendiente del día de hoy (aún dentro de hora)
             pendientesHoy++;
             return {
+              fechaISO: iso,
               hora,
               estado: 'pendiente',
               etiqueta: 'En curso',
               horaReal: null,
-              notaContexto: ''
+              notaContexto: '',
+              esPrevioApp: false
             };
           });
 
@@ -631,6 +788,7 @@ export const AdherenciaService = {
             fechaISO: iso,
             fechaCorta: cursor.toLocaleDateString('es-VE', { day: '2-digit', month: 'short' }),
             esHoy,
+            esPrevioApp,
             celdas
           });
         }
@@ -641,13 +799,16 @@ export const AdherenciaService = {
     }
 
     const evaluadas = verdes + amarillas + rojas;
-    // Verde = 100%, Amarillo (fuera de tiempo) = 50% de peso, Rojo = 0%
+    const totalProgramadas = evaluadas + grises + pendientesHoy;
+    // Verde = 100%, Amarillo (fuera de tiempo) = 50% de peso, Rojo = 0% (Gris previo no penaliza)
     const porcentajeCumplimiento =
-      evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 100;
+      evaluadas > 0 ? Math.round(((verdes + amarillas * 0.5) / evaluadas) * 100) : 0;
 
     return {
       tratamiento,
       vigencia,
+      fechaAltaAppISO,
+      esHistorial,
       horas: horasOrdenadas,
       filas,
       etiquetasAmarillas,
@@ -655,9 +816,13 @@ export const AdherenciaService = {
         verdes,
         amarillas,
         rojas,
+        grises,
         pendientesHoy,
         evaluadas,
+        totalProgramadas,
         faltantes: rojas + amarillas,
+        sinMetricasEvaluables: evaluadas === 0,
+        tieneDiasPreviosApp: grises > 0,
         porcentajeCumplimiento
       }
     };

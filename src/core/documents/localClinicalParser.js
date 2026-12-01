@@ -53,7 +53,7 @@ const REGEX_INTERVALO =
   /\b(?:cada|c\/)\s*(\d+(?:[.,]\d+)?)\s*(horas?|hrs?|h|minutos?|mins?|min)\b/i;
 
 const REGEX_FRECUENCIA_TEXTO =
-  /\b(?:cada\s+\d+(?:[.,]\d+)?\s*(?:horas?|hrs?|h|minutos?|mins?)|c\/\s*\d+\s*h(?:rs)?|\d+\s*(?:veces|vez)\s+al\s+d[ií]a|una\s+vez\s+al\s+d[ií]a|dos\s+veces\s+al\s+d[ií]a|tres\s+veces\s+al\s+d[ií]a|en\s+ayunas|antes\s+de\s+(?:dormir|acostarse|desayunar|almorzar|cenar)|con\s+(?:las\s+)?comidas|mañana\s+y\s+noche|diario|interdiario)\b/i;
+  /\b(?:cada\s+\d+(?:[.,]\d+)?\s*(?:horas?|hrs?|h|minutos?|mins?)|c\/\s*\d+\s*h(?:rs)?|\d+\s*(?:veces|vez|tabletas?|tabs?|cápsulas?|caps?|comprimidos?|gotas?|cucharadas?|sobres?)\s+al\s+d[ií]a|una\s+vez\s+al\s+d[ií]a|dos\s+veces\s+al\s+d[ií]a|tres\s+veces\s+al\s+d[ií]a|en\s+ayunas|antes\s+de\s+(?:dormir|acostarse|desayunar|almorzar|cenar)|con\s+(?:las\s+)?comidas|mañana\s+y\s+noche|diario|interdiario)\b/i;
 
 const REGEX_DURACION =
   /\b(?:por|durante|x)\s*(\d+)\s*(d[ií]as?|semanas?|mes(?:es)?)\b/i;
@@ -159,10 +159,45 @@ function parsearIntervaloHoras(texto) {
       return val <= 24 ? val : null;
     }
   }
-  if (/\b(?:una\s+vez\s+al\s+d[ií]a|1\s+vez\s+al\s+d[ií]a|diario)\b/i.test(texto)) return 24;
+  if (
+    /\b(?:una\s+vez\s+al\s+d[ií]a|1\s+vez\s+al\s+d[ií]a|1\s+(?:tableta|tab|cápsula|caps|comprimido|gota|cucharada|sobre)\s+al\s+d[ií]a|diario|en\s+ayunas|antes\s+de\s+(?:dormir|acostarse))\b/i.test(
+      texto
+    )
+  ) {
+    return 24;
+  }
   if (/\b(?:dos\s+veces\s+al\s+d[ií]a|2\s+veces\s+al\s+d[ií]a|mañana\s+y\s+noche)\b/i.test(texto))
     return 12;
   if (/\b(?:tres\s+veces\s+al\s+d[ií]a|3\s+veces\s+al\s+d[ií]a)\b/i.test(texto)) return 8;
+  return null;
+}
+
+function extraerHoraInicio24h(texto) {
+  const matchExplicita = texto.match(
+    /\b(?:a\s+las\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|de\s+la\s+mañana|de\s+la\s+tarde|de\s+la\s+noche)\b/i
+  );
+  if (matchExplicita) {
+    let h = parseInt(matchExplicita[1], 10);
+    const m = matchExplicita[2] ? parseInt(matchExplicita[2], 10) : 0;
+    const sufijo = matchExplicita[3].toLowerCase();
+    if (!Number.isNaN(h) && h >= 0 && h <= 23 && m <= 59) {
+      if (sufijo.includes('p') || sufijo.includes('tarde') || sufijo.includes('noche')) {
+        if (h < 12) h += 12;
+      } else if (sufijo.includes('a') || sufijo.includes('mañana')) {
+        if (h === 12) h = 0;
+      }
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+  }
+
+  const match24h = texto.match(/\b(?:a\s+las\s+)([01]?\d|2[0-3]):([0-5]\d)\b/i);
+  if (match24h) {
+    return `${match24h[1].padStart(2, '0')}:${match24h[2]}`;
+  }
+
+  if (/\ben\s+ayunas\b/i.test(texto)) return '07:00';
+  if (/\bantes\s+de\s+(?:dormir|acostarse)\b/i.test(texto)) return '21:00';
+
   return null;
 }
 
@@ -270,6 +305,17 @@ export function parsearTextoClinicoLocal(textoCrudo) {
       const matchFrec = bloqueCombinado.match(REGEX_FRECUENCIA_TEXTO);
       const intervaloHoras = parsearIntervaloHoras(bloqueCombinado);
       const duracionDias = parsearDuracionDias(bloqueCombinado);
+      const horaExplicita = extraerHoraInicio24h(bloqueCombinado);
+      // Garantiza hora explícita por defecto (08:00) si la pauta es diaria o periódica sin hora escrita
+      const horaInicio = horaExplicita || (intervaloHoras ? '08:00' : null);
+
+      const frecuenciaTexto = matchFrec
+        ? matchFrec[0].trim()
+        : intervaloHoras === 24
+          ? '1 vez al día'
+          : intervaloHoras
+            ? `Cada ${intervaloHoras} horas`
+            : null;
 
       const keyMed = `${nombreMed.toLowerCase()}_${(dosisDetectada || '').toLowerCase()}`;
       if (!vistosTrat.has(keyMed)) {
@@ -277,13 +323,15 @@ export function parsearTextoClinicoLocal(textoCrudo) {
         tratamientos.push({
           medicamento: nombreMed,
           dosis: dosisDetectada,
-          frecuencia: matchFrec ? matchFrec[0].trim() : null,
+          frecuencia: frecuenciaTexto,
           intervalo_horas: intervaloHoras,
+          hora_inicio: horaInicio,
+          hora_sugerida_defecto: Boolean(!horaExplicita && horaInicio),
           duracion_dias: duracionDias,
           indicaciones: null,
-          legible: Boolean(nombreMed && (dosisDetectada || matchFrec)),
+          legible: Boolean(nombreMed && (dosisDetectada || frecuenciaTexto)),
           motivo_duda:
-            !dosisDetectada && !matchFrec
+            !dosisDetectada && !frecuenciaTexto
               ? 'Verifica la dosis y frecuencia en el documento original'
               : null
         });

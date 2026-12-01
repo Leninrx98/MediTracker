@@ -15,18 +15,21 @@ export function GraficoCumplimientoFicha({
   const radio = compacto ? 16 : 22;
   const circunferencia = 2 * Math.PI * radio;
 
-  const arcoVerde = (stats.pctVerde / 100) * circunferencia;
-  const arcoAmarillo = (stats.pctAmarillo / 100) * circunferencia;
-  const arcoRojo = (stats.pctRojo / 100) * circunferencia;
+  const tieneGrises = (stats.grises || 0) > 0;
+  const sinEvaluables = stats.evaluadas === 0;
 
-  const colorPrincipal =
-    stats.evaluadas === 0
-      ? 'text-stone-400'
-      : stats.porcentajeCumplimiento >= 80
-        ? 'text-emerald-600 dark:text-emerald-400'
-        : stats.porcentajeCumplimiento >= 50
-          ? 'text-amber-600 dark:text-amber-400'
-          : 'text-red-600 dark:text-red-400';
+  const arcoVerde = sinEvaluables ? 0 : (stats.pctVerde / 100) * circunferencia;
+  const arcoAmarillo = sinEvaluables ? 0 : (stats.pctAmarillo / 100) * circunferencia;
+  const arcoRojo = sinEvaluables ? 0 : (stats.pctRojo / 100) * circunferencia;
+  const arcoGrisSolo = sinEvaluables && tieneGrises ? circunferencia : 0;
+
+  const colorPrincipal = sinEvaluables
+    ? 'text-stone-500 dark:text-stone-400'
+    : stats.porcentajeCumplimiento >= 80
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : stats.porcentajeCumplimiento >= 50
+        ? 'text-amber-600 dark:text-amber-400'
+        : 'text-red-600 dark:text-red-400';
 
   return (
     <div
@@ -39,7 +42,11 @@ export function GraficoCumplimientoFicha({
           {titulo}
         </span>
         <span className={`text-xs font-black shrink-0 ${colorPrincipal}`}>
-          {stats.evaluadas > 0 ? `${stats.porcentajeCumplimiento}%` : 'Sin evaluar'}
+          {!sinEvaluables
+            ? `${stats.porcentajeCumplimiento}%`
+            : tieneGrises
+              ? 'Previo a la app'
+              : 'Sin evaluar'}
         </span>
       </div>
 
@@ -60,7 +67,19 @@ export function GraficoCumplimientoFicha({
               strokeWidth={compacto ? 4.5 : 6}
               className="text-stone-200 dark:text-stone-800"
             />
-            {stats.evaluadas > 0 && (
+            {sinEvaluables && tieneGrises && (
+              <circle
+                cx={compacto ? 21 : 28}
+                cy={compacto ? 21 : 28}
+                r={radio}
+                fill="transparent"
+                stroke="#78716c"
+                strokeWidth={compacto ? 4.5 : 6}
+                strokeDasharray={`${arcoGrisSolo} ${circunferencia}`}
+                strokeDashoffset={0}
+              />
+            )}
+            {!sinEvaluables && (
               <>
                 <circle
                   cx={compacto ? 21 : 28}
@@ -96,7 +115,7 @@ export function GraficoCumplimientoFicha({
             )}
           </svg>
           <span className="absolute text-[9px] font-black text-stone-800 dark:text-stone-100">
-            {stats.evaluadas > 0 ? `${stats.porcentajeCumplimiento}%` : '—'}
+            {!sinEvaluables ? `${stats.porcentajeCumplimiento}%` : '—'}
           </span>
         </div>
 
@@ -145,8 +164,31 @@ export function GraficoCumplimientoFicha({
               />
             </div>
           </div>
+
+          {tieneGrises && (
+            <div className="space-y-0.5 pt-0.5">
+              <div className="flex justify-between text-[9px] font-bold">
+                <span className="text-stone-500 dark:text-stone-400">Previo a la app</span>
+                <span className="text-stone-500 dark:text-stone-400">
+                  {stats.pctGris ?? 100}% ({stats.grises})
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                <div
+                  className="h-full bg-stone-400 dark:bg-stone-500 rounded-full transition-all duration-300"
+                  style={{ width: `${stats.pctGris ?? 100}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {sinEvaluables && tieneGrises && (
+        <p className="text-[10px] text-stone-500 dark:text-stone-400 leading-snug pt-0.5">
+          Tomas anteriores al registro en la app (estado neutro; no cuentan como omitidas).
+        </p>
+      )}
     </div>
   );
 }
@@ -160,7 +202,8 @@ export default function RegistroTratamientosMap({
   onAbrirSemanaDetalle,
   onAbrirResumenFinal,
   onCerrarResumenFinal,
-  onEditarContextoAmarillo
+  onEditarContextoAmarillo,
+  onActualizarTomaPrevia
 }) {
   const [indiceCarruselFichas, setIndiceCarruselFichas] = useState(0);
   const carruselFichasRef = useRef(null);
@@ -189,9 +232,32 @@ export default function RegistroTratamientosMap({
         return 'bg-amber-400/25 border-amber-500/60 text-amber-800 dark:text-amber-300 cursor-pointer hover:bg-amber-400/40 active:scale-95';
       case 'rojo':
         return 'bg-red-500/20 border-red-500/50 text-red-700 dark:text-red-300';
+      case 'gris':
+        return 'bg-stone-300/70 dark:bg-stone-800 border-stone-400/70 dark:border-stone-600 text-stone-700 dark:text-stone-300 cursor-pointer hover:border-amber-400 active:scale-95';
       default:
         return 'bg-stone-200/70 dark:bg-stone-800/70 border-stone-300/70 dark:border-stone-700 text-stone-400 dark:text-stone-500';
     }
+  };
+
+  const manejarClicCeldaPrevia = (tratamiento, dia, celda) => {
+    if (!onActualizarTomaPrevia || !dia?.esPrevioApp) return;
+    const siguienteEstado =
+      celda.estado === 'gris'
+        ? 'cumplida'
+        : celda.estado === 'verde'
+          ? 'no_cumplida'
+          : 'previo_app';
+    onActualizarTomaPrevia(tratamiento, dia.fechaISO, celda.hora, siguienteEstado);
+  };
+
+  const renderDetallePautaResumen = (item) => {
+    const dosis = item?.tratamiento?.dosis || 'Dosis indicada';
+    const horas = Array.isArray(item?.horas) ? item.horas : [];
+    const frec = item?.tratamiento?.frecuencia || '';
+    if (horas.length > 0) {
+      return `${dosis} • ${horas.join(', ')}`;
+    }
+    return frec ? `${dosis} • ${frec}` : dosis;
   };
 
   return (
@@ -222,14 +288,14 @@ export default function RegistroTratamientosMap({
                 <div className="py-2 flex justify-between gap-2">
                   <span className="text-stone-500 dark:text-stone-400">Pauta</span>
                   <span className="font-bold text-stone-800 dark:text-stone-100 truncate">
-                    {resumenFinalItem.tratamiento.dosis || 'Dosis indicada'}
+                    {renderDetallePautaResumen(resumenFinalItem)}
                   </span>
                 </div>
                 <div className="pt-2 flex justify-between gap-2">
                   <span className="text-stone-500 dark:text-stone-400">Duración</span>
                   <span className="font-bold text-stone-800 dark:text-stone-100">
                     {resumenFinalItem.totalSemanas} semana(s) •{' '}
-                    {resumenFinalItem.stats.evaluadas} tomas
+                    {resumenFinalItem.stats.totalConPrevios ?? resumenFinalItem.stats.evaluadas} tomas
                   </span>
                 </div>
               </div>
@@ -274,7 +340,7 @@ export default function RegistroTratamientosMap({
             className="flex-1 min-h-0 max-h-[275px] landscape:max-h-[210px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
           >
             {fichasResumenDashboard.map((ficha) => {
-              const { tratamiento: t, vigencia, stats, numero } = ficha;
+              const { tratamiento: t, vigencia, stats, numero, esHistorial } = ficha;
 
               return (
                 <div
@@ -290,21 +356,26 @@ export default function RegistroTratamientosMap({
                   <div className="w-full min-h-0 flex-1 flex flex-col">
                     <div
                       className={`shrink-0 px-3.5 py-2.5 landscape:py-1.5 text-center border-b-2 ${
-                        vigencia.finalizado
-                          ? 'bg-emerald-600 border-emerald-700 text-white'
-                          : 'bg-amber-500 border-amber-600 text-stone-950'
+                        esHistorial
+                          ? 'bg-stone-700 border-stone-600 text-stone-100'
+                          : vigencia.finalizado
+                            ? 'bg-emerald-600 border-emerald-700 text-white'
+                            : 'bg-amber-500 border-amber-600 text-stone-950'
                       }`}
                     >
                       <span className="text-[9px] font-black uppercase tracking-widest block opacity-85 truncate">
                         TRATAMIENTO Nº {numero} •{' '}
-                        {vigencia.finalizado ? 'COMPLETADO' : 'FICHA RESUMEN'}
+                        {esHistorial
+                          ? 'HISTORIAL / EXPEDIENTE'
+                          : vigencia.finalizado
+                            ? 'COMPLETADO'
+                            : 'FICHA RESUMEN'}
                       </span>
                       <h3 className="text-base landscape:text-sm font-black leading-tight truncate mt-0.5">
                         {t.medicamento}
                       </h3>
                     </div>
 
-                    {/* Datos esenciales bien centrados verticalmente, sin gráfico recortado */}
                     <div className="px-4 py-3 landscape:py-2 flex-1 min-h-0 flex flex-col justify-center">
                       <div className="divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
                         <div className="pb-2.5 landscape:pb-1.5 flex items-center justify-between gap-2">
@@ -323,7 +394,7 @@ export default function RegistroTratamientosMap({
                           <span className="font-bold text-stone-800 dark:text-stone-100 truncate">
                             {t.dosis || 'Indicada'} •{' '}
                             {ficha.horas.length > 0
-                              ? `${ficha.horas.length}/día`
+                              ? ficha.horas.join(', ')
                               : t.frecuencia || 'Pauta'}
                           </span>
                         </div>
@@ -352,6 +423,7 @@ export default function RegistroTratamientosMap({
                         onAbrirResumenFinal({
                           tratamiento: t,
                           vigencia,
+                          horas: ficha.horas,
                           stats,
                           totalSemanas: ficha.semanas.length
                         });
@@ -366,7 +438,6 @@ export default function RegistroTratamientosMap({
             })}
           </div>
 
-          {/* Indicadores de página (dots) */}
           {fichasResumenDashboard.length > 1 && (
             <div className="shrink-0 flex items-center justify-center gap-1.5 pt-0.5">
               {fichasResumenDashboard.map((f, idx) => (
@@ -404,7 +475,6 @@ export default function RegistroTratamientosMap({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto landscape:overflow-hidden no-scrollbar space-y-2.5 landscape:space-y-0 py-1 landscape:py-0 landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:items-stretch">
-            
             {/* COLUMNA IZQUIERDA (EN LANDSCAPE) / NODO PADRE SUPERIOR (EN PORTRAIT) */}
             <div className="landscape:col-span-5 landscape:overflow-y-auto no-scrollbar flex flex-col items-center landscape:justify-between gap-2">
               <div className="w-full flex flex-col items-center">
@@ -419,9 +489,11 @@ export default function RegistroTratamientosMap({
                 >
                   <div
                     className={`px-3.5 py-2 text-center border-b-2 ${
-                      fichaSeleccionada.vigencia.finalizado
-                        ? 'bg-emerald-600 border-emerald-700 text-white'
-                        : 'bg-amber-500 border-amber-600 text-stone-950'
+                      fichaSeleccionada.esHistorial
+                        ? 'bg-stone-700 border-stone-600 text-stone-100'
+                        : fichaSeleccionada.vigencia.finalizado
+                          ? 'bg-emerald-600 border-emerald-700 text-white'
+                          : 'bg-amber-500 border-amber-600 text-stone-950'
                     }`}
                   >
                     <span className="text-[9px] font-black uppercase tracking-widest block opacity-85 truncate">
@@ -462,6 +534,7 @@ export default function RegistroTratamientosMap({
                       onAbrirResumenFinal({
                         tratamiento: fichaSeleccionada.tratamiento,
                         vigencia: fichaSeleccionada.vigencia,
+                        horas: fichaSeleccionada.horas,
                         stats: fichaSeleccionada.stats,
                         totalSemanas: fichaSeleccionada.semanas.length
                       })
@@ -509,17 +582,28 @@ export default function RegistroTratamientosMap({
                         <div className="w-full min-w-0">
                           <div
                             className={`px-2.5 py-2 text-center border-b-2 ${
-                              sem.esCompletada
-                                ? 'bg-amber-400 border-amber-500 text-stone-950'
-                                : 'bg-stone-800 border-stone-700 text-amber-400'
+                              sem.esTodaPreviaApp
+                                ? 'bg-stone-700 border-stone-600 text-stone-200'
+                                : sem.esCompletada
+                                  ? 'bg-amber-400 border-amber-500 text-stone-950'
+                                  : 'bg-stone-800 border-stone-700 text-amber-400'
                             }`}
                           >
                             <span
                               className={`text-[8px] font-black uppercase tracking-wider block truncate ${
-                                sem.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
+                                sem.esTodaPreviaApp
+                                  ? 'text-stone-300'
+                                  : sem.esCompletada
+                                    ? 'text-stone-900/80'
+                                    : 'text-stone-300'
                               }`}
                             >
-                              {sem.esCompletada ? 'COMPLETADA' : 'ACTIVA'} • {sem.rangoDias}
+                              {sem.esTodaPreviaApp
+                                ? 'PREVIO APP'
+                                : sem.esCompletada
+                                  ? 'COMPLETADA'
+                                  : 'ACTIVA'}{' '}
+                              • {sem.rangoDias}
                             </span>
                             <h5 className="text-xs font-black tracking-wide mt-0.5 truncate">
                               SEMANA Nº {sem.semanaNumero}
@@ -529,10 +613,16 @@ export default function RegistroTratamientosMap({
                           <div className="p-2.5 divide-y divide-stone-200/80 dark:divide-stone-800 text-[11px]">
                             <div className="pb-1.5 flex items-center justify-between gap-1">
                               <span className="text-stone-500 dark:text-stone-400">Cumplido:</span>
-                              <span className="font-black text-emerald-600 dark:text-emerald-400">
+                              <span
+                                className={`font-black ${
+                                  sem.stats.evaluadas > 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-stone-500 dark:text-stone-400'
+                                }`}
+                              >
                                 {sem.stats.evaluadas > 0
                                   ? `${sem.stats.porcentajeCumplimiento}%`
-                                  : '—'}
+                                  : 'Previo app'}
                               </span>
                             </div>
 
@@ -587,7 +677,11 @@ export default function RegistroTratamientosMap({
                                 : 'bg-white dark:bg-stone-800/90 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-stone-700'
                             }`}
                           >
-                            Semana Nº {s.semanaNumero} ({s.stats.porcentajeCumplimiento}%)
+                            Semana Nº {s.semanaNumero} (
+                            {s.stats.evaluadas > 0
+                              ? `${s.stats.porcentajeCumplimiento}%`
+                              : 'Previo app'}
+                            )
                           </button>
                         );
                       })}
@@ -598,19 +692,29 @@ export default function RegistroTratamientosMap({
                   <div className="rounded-2xl border-2 border-amber-500/80 bg-white dark:bg-stone-900 overflow-hidden shadow-xl">
                     <div
                       className={`px-4 py-2.5 flex items-center justify-between gap-2 border-b-2 ${
-                        semanaAmpliada.esCompletada
-                          ? 'bg-amber-400 border-amber-500 text-stone-950'
-                          : 'bg-stone-800 border-stone-700 text-amber-400'
+                        semanaAmpliada.esTodaPreviaApp
+                          ? 'bg-stone-700 border-stone-600 text-stone-100'
+                          : semanaAmpliada.esCompletada
+                            ? 'bg-amber-400 border-amber-500 text-stone-950'
+                            : 'bg-stone-800 border-stone-700 text-amber-400'
                       }`}
                     >
                       <div className="min-w-0">
                         <span
                           className={`text-[9px] font-black uppercase tracking-widest block truncate ${
-                            semanaAmpliada.esCompletada ? 'text-stone-900/80' : 'text-stone-300'
+                            semanaAmpliada.esTodaPreviaApp
+                              ? 'text-stone-300'
+                              : semanaAmpliada.esCompletada
+                                ? 'text-stone-900/80'
+                                : 'text-stone-300'
                           }`}
                         >
-                          {semanaAmpliada.esCompletada ? 'COMPLETADA' : 'ACTIVA EN CURSO'} •{' '}
-                          {semanaAmpliada.rangoFechas}
+                          {semanaAmpliada.esTodaPreviaApp
+                            ? 'PREVIO AL REGISTRO EN LA APP'
+                            : semanaAmpliada.esCompletada
+                              ? 'COMPLETADA'
+                              : 'ACTIVA EN CURSO'}{' '}
+                          • {semanaAmpliada.rangoFechas}
                         </span>
                         <h5 className="text-base font-black truncate">
                           SEMANA Nº {semanaAmpliada.semanaNumero}
@@ -664,9 +768,13 @@ export default function RegistroTratamientosMap({
                       {/* Cuadrícula transpuesta (Horas verticales / Días horizontales) */}
                       {fichaSeleccionada.horas.length > 0 && (
                         <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden">
-                          <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between text-[10px] font-bold text-stone-500 dark:text-stone-400">
+                          <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 text-[10px] font-bold text-stone-500 dark:text-stone-400">
                             <span>Cuadrícula Diaria</span>
-                            <span>Toca celda amarilla para nota</span>
+                            <span className="truncate">
+                              {semanaAmpliada.tieneDiasPrevios
+                                ? 'Toca celda gris para marcar opcional'
+                                : 'Toca celda amarilla para nota'}
+                            </span>
                           </div>
 
                           <div className="overflow-x-auto no-scrollbar">
@@ -713,6 +821,10 @@ export default function RegistroTratamientosMap({
                                         etiqueta: '—'
                                       };
                                       const esAmarilla = celda.estado === 'amarillo';
+                                      const esPreviaEditable =
+                                        Boolean(dia.esPrevioApp) &&
+                                        Boolean(onActualizarTomaPrevia) &&
+                                        ['gris', 'verde', 'rojo'].includes(celda.estado);
 
                                       return (
                                         <td
@@ -721,7 +833,7 @@ export default function RegistroTratamientosMap({
                                         >
                                           <button
                                             type="button"
-                                            disabled={!esAmarilla}
+                                            disabled={!esAmarilla && !esPreviaEditable}
                                             onClick={() => {
                                               if (esAmarilla) {
                                                 onEditarContextoAmarillo({
@@ -734,11 +846,22 @@ export default function RegistroTratamientosMap({
                                                   hora: celda.hora,
                                                   texto: celda.notaContexto || ''
                                                 });
+                                              } else if (esPreviaEditable) {
+                                                manejarClicCeldaPrevia(
+                                                  fichaSeleccionada.tratamiento,
+                                                  dia,
+                                                  celda
+                                                );
                                               }
                                             }}
+                                            title={
+                                              esPreviaEditable
+                                                ? 'Toca para alternar estado previo (Previo app / Cumplida / No cumplida)'
+                                                : undefined
+                                            }
                                             className={`w-full px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
                                               celda.estado
-                                            )}`}
+                                            )} ${esPreviaEditable ? 'cursor-pointer' : ''}`}
                                           >
                                             <span>{celda.etiqueta}</span>
                                             {esAmarilla && (
@@ -799,6 +922,7 @@ export default function RegistroTratamientosMap({
                         onAbrirResumenFinal({
                           tratamiento: fichaSeleccionada.tratamiento,
                           vigencia: fichaSeleccionada.vigencia,
+                          horas: fichaSeleccionada.horas,
                           stats: fichaSeleccionada.stats,
                           totalSemanas: fichaSeleccionada.semanas.length
                         })
