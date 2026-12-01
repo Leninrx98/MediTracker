@@ -1,217 +1,255 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Clock, Check, X } from 'lucide-react';
 
-const HORAS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-const MINUTOS_RAPIDOS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+function parsear24hA12h(valor24) {
+  const [hStr = '08', mStr = '00'] = (valor24 || '08:00').split(':');
+  let h = parseInt(hStr, 10);
+  const m = String(parseInt(mStr, 10) || 0).padStart(2, '0');
+  if (Number.isNaN(h) || h < 0 || h > 23) h = 8;
 
-const normalizarNumero = (valor, max) => {
-  const soloDigitos = String(valor || '').replace(/\D/g, '').slice(0, 2);
-  if (!soloDigitos) return '';
-  const num = Math.min(max, Math.max(0, parseInt(soloDigitos, 10)));
-  return String(num).padStart(2, '0');
-};
+  const periodo = h >= 12 ? 'PM' : 'AM';
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+
+  return {
+    hora12: String(h12).padStart(2, '0'),
+    minuto: m,
+    periodo
+  };
+}
+
+function convertir12hA24h(hora12Str, minutoStr, periodo) {
+  let h = parseInt(hora12Str, 10);
+  if (Number.isNaN(h) || h < 1) h = 12;
+  if (h > 12) h = 12;
+
+  let m = parseInt(minutoStr, 10);
+  if (Number.isNaN(m) || m < 0) m = 0;
+  if (m > 59) m = 59;
+
+  let h24 = h % 12;
+  if (periodo === 'PM') h24 += 12;
+
+  return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function formatearHora12h(valor24) {
+  if (!valor24 || !valor24.includes(':')) return '--:--';
+  const { hora12, minuto, periodo } = parsear24hA12h(valor24);
+  return `${hora12}:${minuto} ${periodo}`;
+}
+
+const HORAS_RAPIDAS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+const MINUTOS_RAPIDOS = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
 
 export default function SelectorHoraTactil({
   value = '08:00',
   onChange,
-  label,
-  placeholder = '08:00',
-  permitirLimpiar = false,
-  required = false
+  disabled = false,
+  className = ''
 }) {
   const [abierto, setAbierto] = useState(false);
   const [horaInput, setHoraInput] = useState('08');
-  const [minInput, setMinInput] = useState('00');
-  const minInputRef = useRef(null);
+  const [minutoInput, setMinutoInput] = useState('00');
+  const [periodo, setPeriodo] = useState('AM');
 
   useEffect(() => {
-    if (value && value.includes(':')) {
-      const [h, m] = value.split(':');
-      setHoraInput(normalizarNumero(h, 23) || '08');
-      setMinInput(normalizarNumero(m, 59) || '00');
-    } else {
-      setHoraInput('08');
-      setMinInput('00');
-    }
+    const parsed = parsear24hA12h(value);
+    setHoraInput(parsed.hora12);
+    setMinutoInput(parsed.minuto);
+    setPeriodo(parsed.periodo);
   }, [value, abierto]);
 
-  const handleHoraTyping = (e) => {
-    const limpio = e.target.value.replace(/\D/g, '').slice(0, 2);
-    if (limpio.length === 2) {
-      const ajustada = normalizarNumero(limpio, 23);
-      setHoraInput(ajustada);
-      minInputRef.current?.focus();
-      minInputRef.current?.select();
-    } else {
-      setHoraInput(limpio);
-    }
+  const abrirModal = () => {
+    if (disabled) return;
+    setAbierto(true);
   };
 
-  const handleMinTyping = (e) => {
-    const limpio = e.target.value.replace(/\D/g, '').slice(0, 2);
-    if (limpio.length === 2) {
-      setMinInput(normalizarNumero(limpio, 59));
-    } else {
-      setMinInput(limpio);
-    }
+  const handleCambioHoraTexto = (raw) => {
+    const soloDigitos = raw.replace(/\D/g, '').slice(0, 2);
+    setHoraInput(soloDigitos);
   };
 
-  const horaFinal = normalizarNumero(horaInput, 23) || '00';
-  const minFinal = normalizarNumero(minInput, 59) || '00';
+  const handleCambioMinutoTexto = (raw) => {
+    const soloDigitos = raw.replace(/\D/g, '').slice(0, 2);
+    setMinutoInput(soloDigitos);
+  };
 
-  const confirmar = () => {
-    onChange?.(`${horaFinal}:${minFinal}`);
+  const confirmarHora = () => {
+    const valorFinal24 = convertir12hA24h(horaInput, minutoInput, periodo);
+    onChange?.(valorFinal24);
     setAbierto(false);
   };
 
   return (
-    <div className="w-full">
-      {label && (
-        <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-          {label} {required && <span className="text-red-500">*</span>}
-        </label>
-      )}
-
+    <>
       <button
         type="button"
-        onClick={() => setAbierto(true)}
-        className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-left text-xs transition active:scale-[0.99] focus:outline-none focus:border-blue-500"
+        disabled={disabled}
+        onClick={abrirModal}
+        className={`w-full px-2.5 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs font-bold bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 flex items-center justify-between gap-1.5 hover:border-amber-500 transition disabled:opacity-40 ${className}`}
       >
-        <span className={value ? 'font-bold text-gray-800 dark:text-gray-100' : 'text-gray-400'}>
-          {value || placeholder}
-        </span>
-        <Clock size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />
+        <span className="truncate">{formatearHora12h(value)}</span>
+        <Clock size={14} className="text-amber-500 shrink-0" />
       </button>
 
       {abierto && (
         <div
+          className="fixed inset-0 bg-stone-950/80 backdrop-blur-[1px] z-[95] flex items-center justify-center p-4"
           onClick={() => setAbierto(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-50 flex items-end sm:items-center justify-center p-3"
         >
           <div
+            className="bg-white dark:bg-stone-900 w-full max-w-[320px] rounded-2xl p-4 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-2xl border border-gray-100 dark:border-gray-700 space-y-3"
           >
+            {/* Cabecera */}
             <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-bold text-gray-800 dark:text-gray-100">Seleccionar Hora</h4>
-                <p className="text-[11px] text-gray-400">Escribe la hora exacta o toca un atajo</p>
-              </div>
+              <span className="text-xs font-extrabold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
+                <Clock size={15} className="text-amber-500" />
+                <span>Seleccionar Hora</span>
+              </span>
               <button
                 type="button"
                 onClick={() => setAbierto(false)}
-                className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="p-1 text-stone-400 hover:text-stone-200"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
 
-            {/* Entrada Manual Directa (Permite cualquier minuto exacto como 08:36) */}
-            <div className="flex items-center justify-center gap-2 bg-blue-50/70 dark:bg-gray-900/70 p-2.5 rounded-xl border border-blue-100 dark:border-gray-700">
-              <div className="flex flex-col items-center">
+            {/* Entrada Numérica Directa (Escribe o ajusta) */}
+            <div className="p-3 rounded-2xl bg-stone-100 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 flex items-center justify-center gap-2">
+              <div className="text-center">
                 <input
                   type="text"
                   inputMode="numeric"
                   aria-label="Hora"
                   value={horaInput}
                   onFocus={(e) => e.target.select()}
-                  onChange={handleHoraTyping}
-                  onBlur={() => setHoraInput(horaFinal)}
-                  className="w-16 h-11 text-center text-lg font-extrabold rounded-xl bg-white dark:bg-gray-800 border border-blue-300 dark:border-blue-600 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => handleCambioHoraTexto(e.target.value)}
+                  onBlur={() => {
+                    let h = parseInt(horaInput, 10);
+                    if (Number.isNaN(h) || h < 1) h = 12;
+                    if (h > 12) h = 12;
+                    setHoraInput(String(h).padStart(2, '0'));
+                  }}
+                  className="w-16 py-2 rounded-xl bg-white dark:bg-stone-800 border-2 border-amber-500/70 text-center text-xl font-black text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-400"
                 />
-                <span className="text-[9px] font-bold uppercase text-gray-400 mt-1">Hora</span>
+                <span className="block text-[9px] font-bold text-stone-400 mt-0.5">HORA</span>
               </div>
 
-              <span className="text-xl font-extrabold text-blue-600 dark:text-blue-400 pb-3">:</span>
+              <span className="text-2xl font-black text-amber-500 pb-3">:</span>
 
-              <div className="flex flex-col items-center">
+              <div className="text-center">
                 <input
-                  ref={minInputRef}
                   type="text"
                   inputMode="numeric"
                   aria-label="Minutos"
-                  value={minInput}
+                  value={minutoInput}
                   onFocus={(e) => e.target.select()}
-                  onChange={handleMinTyping}
-                  onBlur={() => setMinInput(minFinal)}
-                  className="w-16 h-11 text-center text-lg font-extrabold rounded-xl bg-white dark:bg-gray-800 border border-blue-300 dark:border-blue-600 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => handleCambioMinutoTexto(e.target.value)}
+                  onBlur={() => {
+                    let m = parseInt(minutoInput, 10);
+                    if (Number.isNaN(m) || m < 0) m = 0;
+                    if (m > 59) m = 59;
+                    setMinutoInput(String(m).padStart(2, '0'));
+                  }}
+                  className="w-16 py-2 rounded-xl bg-white dark:bg-stone-800 border-2 border-stone-300 dark:border-stone-700 text-center text-xl font-black text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
                 />
-                <span className="text-[9px] font-bold uppercase text-gray-400 mt-1">Minutos</span>
+                <span className="block text-[9px] font-bold text-stone-400 mt-0.5">MIN</span>
+              </div>
+
+              <div className="flex flex-col gap-1 pb-3 pl-1">
+                {['AM', 'PM'].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPeriodo(p)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition ${
+                      periodo === p
+                        ? 'bg-amber-500 text-stone-950 shadow-xs'
+                        : 'bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Cuadrículas Rápidas Táctiles */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1.5 text-center">
-                  Atajo Hora (24h)
-                </span>
-                <div className="h-40 overflow-y-auto grid grid-cols-3 gap-1 pr-1 no-scrollbar">
-                  {HORAS_24.map((h) => (
+            {/* Cuadrícula Táctil de Horas */}
+            <div>
+              <span className="block text-[10px] font-bold text-stone-400 uppercase mb-1">
+                Toque rápido — Hora
+              </span>
+              <div className="grid grid-cols-6 gap-1">
+                {HORAS_RAPIDAS.map((h) => {
+                  const activa = horaInput.padStart(2, '0') === h;
+                  return (
                     <button
                       key={h}
                       type="button"
                       onClick={() => setHoraInput(h)}
-                      className={`py-1.5 rounded-lg text-xs font-bold transition ${
-                        horaFinal === h
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-gray-50 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 hover:bg-gray-100'
+                      className={`py-1.5 rounded-lg text-xs font-extrabold transition ${
+                        activa
+                          ? 'bg-amber-500 text-stone-950'
+                          : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:border-amber-400'
                       }`}
                     >
                       {h}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
+            </div>
 
-              <div>
-                <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1.5 text-center">
-                  Atajo Minutos
-                </span>
-                <div className="h-40 overflow-y-auto grid grid-cols-2 gap-1 pr-1 no-scrollbar">
-                  {MINUTOS_RAPIDOS.map((m) => (
+            {/* Cuadrícula Táctil de Minutos */}
+            <div>
+              <span className="block text-[10px] font-bold text-stone-400 uppercase mb-1">
+                Toque rápido — Minutos
+              </span>
+              <div className="grid grid-cols-6 gap-1">
+                {MINUTOS_RAPIDOS.map((m) => {
+                  const activo = minutoInput.padStart(2, '0') === m;
+                  return (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMinInput(m)}
-                      className={`py-1.5 rounded-lg text-xs font-bold transition ${
-                        minFinal === m
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-gray-50 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 hover:bg-gray-100'
+                      onClick={() => setMinutoInput(m)}
+                      className={`py-1.5 rounded-lg text-xs font-extrabold transition ${
+                        activo
+                          ? 'bg-amber-500 text-stone-950'
+                          : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:border-amber-400'
                       }`}
                     >
                       :{m}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {permitirLimpiar && value && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange?.('');
-                    setAbierto(false);
-                  }}
-                  className="px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs font-semibold"
-                >
-                  Limpiar
-                </button>
-              )}
+            {/* Acciones */}
+            <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={confirmar}
-                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition"
+                onClick={() => setAbierto(false)}
+                className="flex-1 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-600 dark:text-stone-300"
               >
-                <Check size={15} />
-                <span>Confirmar {horaFinal}:{minFinal}</span>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarHora}
+                className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-extrabold flex items-center justify-center gap-1 shadow-sm"
+              >
+                <Check size={14} />
+                <span>Aplicar</span>
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

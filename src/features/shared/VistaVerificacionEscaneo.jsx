@@ -18,6 +18,8 @@ import {
   Clock,
   Calendar
 } from 'lucide-react';
+import SelectorHoraTactil from './SelectorHoraTactil';
+import SelectorFechaTactil from './SelectorFechaTactil';
 
 const MESES_LARGOS = [
   'enero',
@@ -56,8 +58,7 @@ export function formatearFechaLargaVE(fechaISO) {
   const [y, m, d] = fechaISO.split('-');
   const diaNum = parseInt(d, 10);
   const mesNombre = MESES_LARGOS[parseInt(m, 10) - 1] || m;
-  const anioCorto = y.slice(-2);
-  return `${diaNum} de ${mesNombre} de ${anioCorto}`;
+  return `${diaNum} de ${mesNombre} de ${y}`;
 }
 
 function obtenerHoyLocalISO() {
@@ -101,7 +102,6 @@ export default function VistaVerificacionEscaneo({
   const [paginaActiva, setPaginaActiva] = useState(0);
   const [zoom, setZoom] = useState(1);
 
-  // Estado temporal elegido explícitamente por el usuario antes de importar
   const [modoTemporal, setModoTemporal] = useState(
     datosIniciales?.modo_temporal || 'nuevo'
   );
@@ -112,13 +112,9 @@ export default function VistaVerificacionEscaneo({
   );
   const [medicoLegible, setMedicoLegible] = useState(Boolean(datosIniciales?.medico?.legible));
 
-  // Fecha desglosada en Día -> Mes -> Año abreviado (formato venezolano)
-  const fechaInicialISO = datosIniciales?.fecha_documento?.valor_iso || obtenerHoyLocalISO();
-  const [anioDoc, setAnioDoc] = useState(() => fechaInicialISO.split('-')[0] || '2026');
-  const [mesDoc, setMesDoc] = useState(() => fechaInicialISO.split('-')[1] || '01');
-  const [diaDoc, setDiaDoc] = useState(() => fechaInicialISO.split('-')[2] || '01');
-
-  const fechaDocISO = `${anioDoc}-${mesDoc}-${diaDoc}`;
+  const [fechaDocISO, setFechaDocISO] = useState(
+    datosIniciales?.fecha_documento?.valor_iso || obtenerHoyLocalISO()
+  );
 
   const [tratamientos, setTratamientos] = useState(() =>
     (datosIniciales?.tratamientos_detectados || []).map((t, idx) => {
@@ -291,8 +287,6 @@ export default function VistaVerificacionEscaneo({
     tratamientos.filter((t) => !t.legible || !t.medicamento.trim()).length +
     examenes.filter((e) => !e.legible || !e.nombre_estudio.trim()).length;
 
-  const aniosDisponibles = ['2024', '2025', '2026', '2027', '2028'];
-
   return (
     <div className="fixed inset-0 bg-stone-950 z-[70] flex flex-col overflow-hidden">
       {/* Barra Superior Fija */}
@@ -460,7 +454,7 @@ export default function VistaVerificacionEscaneo({
             </div>
           )}
 
-          {/* Selector Explícito de Estado del Tratamiento (Nuevo / En curso / Historial) */}
+          {/* Selector Explícito de Estado del Tratamiento */}
           <div className="p-3 rounded-2xl bg-white dark:bg-stone-800/90 border border-amber-400/50 space-y-1.5">
             <span className="block text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
               ¿Cómo deseas registrar este tratamiento?
@@ -489,7 +483,7 @@ export default function VistaVerificacionEscaneo({
             </p>
           </div>
 
-          {/* Bloque 1: Especialista y Fecha del Documento (Formato Día / Mes / Año 26) */}
+          {/* Bloque 1: Especialista y Fecha del Documento (Responsivo + Escritura Directa) */}
           <div
             className={`p-3 rounded-2xl border space-y-2.5 ${
               !medicoLegible && !medicoNombre
@@ -541,58 +535,20 @@ export default function VistaVerificacionEscaneo({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="text-[10px] font-bold text-stone-500 dark:text-stone-400 flex items-center gap-1">
                   <Calendar size={11} className="text-amber-500" />
-                  <span>Fecha de Emisión (Día / Mes / Año)</span>
+                  <span>Fecha de Emisión</span>
                 </label>
                 <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
                   {formatearFechaLargaVE(fechaDocISO)}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                <select
-                  value={diaDoc}
-                  onChange={(e) => setDiaDoc(e.target.value)}
-                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
-                >
-                  {Array.from({ length: 31 }, (_, i) => {
-                    const dStr = String(i + 1).padStart(2, '0');
-                    return (
-                      <option key={dStr} value={dStr}>
-                        {i + 1}
-                      </option>
-                    );
-                  })}
-                </select>
-
-                <select
-                  value={mesDoc}
-                  onChange={(e) => setMesDoc(e.target.value)}
-                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100 capitalize"
-                >
-                  {MESES_LARGOS.map((nombre, idx) => {
-                    const mStr = String(idx + 1).padStart(2, '0');
-                    return (
-                      <option key={mStr} value={mStr}>
-                        {nombre}
-                      </option>
-                    );
-                  })}
-                </select>
-
-                <select
-                  value={anioDoc}
-                  onChange={(e) => setAnioDoc(e.target.value)}
-                  className="px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100"
-                >
-                  {aniosDisponibles.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr.slice(-2)}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectorFechaTactil
+                value={fechaDocISO}
+                onChange={(nuevaFecha) => setFechaDocISO(nuevaFecha)}
+                permitirLimpiar={false}
+              />
             </div>
           </div>
 
@@ -663,7 +619,7 @@ export default function VistaVerificacionEscaneo({
                       </p>
                     )}
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
                           Medicamento *
@@ -689,7 +645,7 @@ export default function VistaVerificacionEscaneo({
                         </label>
                         <input
                           type="text"
-                          placeholder="Ej. 500 mg / 1 tab"
+                          placeholder="Ej. 1000 mg / 1 tab"
                           value={item.dosis}
                           onChange={(e) =>
                             actualizarTratamiento(item.idTemp, 'dosis', e.target.value)
@@ -707,7 +663,7 @@ export default function VistaVerificacionEscaneo({
                           onChange={(e) =>
                             actualizarTratamiento(item.idTemp, 'intervalo_horas', e.target.value)
                           }
-                          className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                          className="w-full px-2 py-2 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
                         >
                           {OPCIONES_INTERVALO.map((op) => (
                             <option key={op.value} value={op.value}>
@@ -717,28 +673,27 @@ export default function VistaVerificacionEscaneo({
                         </select>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div>
+                      <div className="grid grid-cols-12 gap-1.5">
+                        <div className="col-span-8">
                           <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5 flex items-center gap-0.5">
                             <Clock size={10} className="text-amber-500" />
-                            <span>Hora día</span>
+                            <span>Hora del día</span>
                           </label>
-                          <input
-                            type="time"
+                          <SelectorHoraTactil
                             disabled={!item.intervalo_horas || modoTemporal === 'historial'}
                             value={item.hora_inicio || '08:00'}
-                            onChange={(e) =>
-                              actualizarTratamiento(item.idTemp, 'hora_inicio', e.target.value)
+                            onChange={(nuevaHora) =>
+                              actualizarTratamiento(item.idTemp, 'hora_inicio', nuevaHora)
                             }
-                            className="w-full px-1.5 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-100 disabled:opacity-40"
                           />
                         </div>
-                        <div>
+                        <div className="col-span-4">
                           <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 mb-0.5">
                             Días
                           </label>
                           <input
                             type="number"
+                            inputMode="numeric"
                             min="1"
                             max="365"
                             placeholder="Cont."
@@ -746,7 +701,7 @@ export default function VistaVerificacionEscaneo({
                             onChange={(e) =>
                               actualizarTratamiento(item.idTemp, 'duracion_dias', e.target.value)
                             }
-                            className="w-full px-2 py-1.5 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                            className="w-full px-2 py-2 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-xs font-bold text-center text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
                           />
                         </div>
                       </div>
