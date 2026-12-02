@@ -211,7 +211,7 @@ export default function RegistroTratamientosMap({
   const handleScrollCarrusel = () => {
     const el = carruselFichasRef.current;
     if (!el) return;
-    const anchoPaso = (el.firstElementChild?.clientWidth || 288) + 12;
+    const anchoPaso = (el.firstElementChild?.clientWidth || 300) + 12;
     const idx = Math.round(el.scrollLeft / anchoPaso);
     setIndiceCarruselFichas(Math.max(0, idx));
   };
@@ -219,7 +219,7 @@ export default function RegistroTratamientosMap({
   const irASlideFicha = (idx) => {
     const el = carruselFichasRef.current;
     if (!el) return;
-    const anchoPaso = (el.firstElementChild?.clientWidth || 288) + 12;
+    const anchoPaso = (el.firstElementChild?.clientWidth || 300) + 12;
     el.scrollTo({ left: idx * anchoPaso, behavior: 'smooth' });
     setIndiceCarruselFichas(idx);
   };
@@ -259,6 +259,8 @@ export default function RegistroTratamientosMap({
     }
     return frec ? `${dosis} • ${frec}` : dosis;
   };
+
+  const esUnicaFicha = fichasResumenDashboard.length === 1;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
@@ -323,7 +325,6 @@ export default function RegistroTratamientosMap({
           </p>
         </div>
       ) : !fichaSeleccionada ? (
-        /* ESTADO INICIAL DEL MÓDULO: FICHAS RESUMEN LIMPIAS Y CENTRADAS EN CARRUSEL */
         <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
           <div className="shrink-0 flex items-center justify-between px-0.5">
             <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 truncate">
@@ -337,7 +338,9 @@ export default function RegistroTratamientosMap({
           <div
             ref={carruselFichasRef}
             onScroll={handleScrollCarrusel}
-            className="flex-1 min-h-0 max-h-[275px] landscape:max-h-[210px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
+            className={`flex-1 min-h-0 max-h-[295px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch ${
+              esUnicaFicha ? 'justify-center px-1' : 'px-4'
+            }`}
           >
             {fichasResumenDashboard.map((ficha) => {
               const { tratamiento: t, vigencia, stats, numero, esHistorial } = ficha;
@@ -351,7 +354,11 @@ export default function RegistroTratamientosMap({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') onSeleccionarFicha(t.id);
                   }}
-                  className="snap-center shrink-0 w-72 landscape:w-80 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900"
+                  className={`snap-center shrink-0 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
+                    esUnicaFicha
+                      ? 'w-full max-w-sm'
+                      : 'w-[84%] max-w-[310px] landscape:w-80'
+                  }`}
                 >
                   <div className="w-full min-h-0 flex-1 flex flex-col">
                     <div
@@ -376,9 +383,9 @@ export default function RegistroTratamientosMap({
                       </h3>
                     </div>
 
-                    <div className="px-4 py-3 landscape:py-2 flex-1 min-h-0 flex flex-col justify-center">
+                    <div className="px-4 py-2.5 landscape:py-1.5 flex-1 min-h-0 flex flex-col justify-center">
                       <div className="divide-y divide-stone-200/80 dark:divide-stone-800 text-xs">
-                        <div className="pb-2.5 landscape:pb-1.5 flex items-center justify-between gap-2">
+                        <div className="pb-2 landscape:pb-1 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">
                             Especialista
                           </span>
@@ -387,7 +394,7 @@ export default function RegistroTratamientosMap({
                           </span>
                         </div>
 
-                        <div className="py-2.5 landscape:py-1.5 flex items-center justify-between gap-2">
+                        <div className="py-2 landscape:py-1 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">
                             Dosis / Pauta
                           </span>
@@ -399,7 +406,7 @@ export default function RegistroTratamientosMap({
                           </span>
                         </div>
 
-                        <div className="pt-2.5 landscape:pt-1.5 flex items-center justify-between gap-2">
+                        <div className="pt-2 landscape:pt-1 flex items-center justify-between gap-2">
                           <span className="text-stone-500 dark:text-stone-400">Progreso</span>
                           <span className="font-extrabold text-amber-600 dark:text-amber-400">
                             {vigencia.diasTotales
@@ -457,7 +464,6 @@ export default function RegistroTratamientosMap({
           )}
         </section>
       ) : (
-        /* MODO ENFOQUE AISLADO: MAPA CONCEPTUAL (PORTRAIT) / 2 COLUMNAS EQUILIBRADAS (LANDSCAPE) */
         <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
           <div className="shrink-0 flex items-center justify-between">
             <button
@@ -475,7 +481,6 @@ export default function RegistroTratamientosMap({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto landscape:overflow-hidden no-scrollbar space-y-2.5 landscape:space-y-0 py-1 landscape:py-0 landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:items-stretch">
-            {/* COLUMNA IZQUIERDA (EN LANDSCAPE) / NODO PADRE SUPERIOR (EN PORTRAIT) */}
             <div className="landscape:col-span-5 landscape:overflow-y-auto no-scrollbar flex flex-col items-center landscape:justify-between gap-2">
               <div className="w-full flex flex-col items-center">
                 <div
@@ -485,7 +490,7 @@ export default function RegistroTratamientosMap({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') onSeleccionarFicha(null);
                   }}
-                  className="animate-enfocar-carta w-full max-w-[270px] landscape:max-w-none rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg cursor-pointer overflow-hidden bg-white dark:bg-stone-900"
+                  className="animate-enfocar-carta w-full max-w-[300px] landscape:max-w-none rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg cursor-pointer overflow-hidden bg-white dark:bg-stone-900"
                 >
                   <div
                     className={`px-3.5 py-2 text-center border-b-2 ${
@@ -515,14 +520,12 @@ export default function RegistroTratamientosMap({
                   </div>
                 </div>
 
-                {/* Conector animado en T (Portrait) */}
                 <div className="animate-conector-t flex flex-col items-center landscape:hidden">
                   <div className="w-0.5 h-3 bg-amber-500/80" />
                   <div className="w-40 h-0.5 bg-amber-500/60 rounded-full" />
                 </div>
               </div>
 
-              {/* Balance Consolidado visible en columna izquierda en modo horizontal */}
               <div className="hidden landscape:block w-full bg-white dark:bg-stone-900 rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md overflow-hidden">
                 <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700 flex items-center justify-between">
                   <span className="text-[9px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">
@@ -554,7 +557,6 @@ export default function RegistroTratamientosMap({
               </div>
             </div>
 
-            {/* COLUMNA DERECHA (EN LANDSCAPE) / NODOS HIJOS SEMANALES (EN PORTRAIT) */}
             <div className="landscape:col-span-7 landscape:overflow-y-auto no-scrollbar space-y-2.5">
               {!semanaAmpliada ? (
                 <div
@@ -650,7 +652,6 @@ export default function RegistroTratamientosMap({
                   })}
                 </div>
               ) : (
-                /* Vista Ampliada de la Semana Seleccionada */
                 <div className="animate-enfocar-carta space-y-2.5">
                   {fichaSeleccionada.semanas.length > 1 && (
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -688,7 +689,6 @@ export default function RegistroTratamientosMap({
                     </div>
                   )}
 
-                  {/* Ficha Ampliada de la Semana */}
                   <div className="rounded-2xl border-2 border-amber-500/80 bg-white dark:bg-stone-900 overflow-hidden shadow-xl">
                     <div
                       className={`px-4 py-2.5 flex items-center justify-between gap-2 border-b-2 ${
@@ -765,7 +765,6 @@ export default function RegistroTratamientosMap({
                         )}
                       </div>
 
-                      {/* Cuadrícula transpuesta (Horas verticales / Días horizontales) */}
                       {fichaSeleccionada.horas.length > 0 && (
                         <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden">
                           <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 text-[10px] font-bold text-stone-500 dark:text-stone-400">
@@ -883,7 +882,6 @@ export default function RegistroTratamientosMap({
                 </div>
               )}
 
-              {/* Resumen Cumplimiento Total en la parte inferior (Portrait) */}
               <div className="landscape:hidden bg-white dark:bg-stone-900 rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md overflow-hidden">
                 <div className="px-4 py-2 bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700 flex items-center justify-between">
                   <div>

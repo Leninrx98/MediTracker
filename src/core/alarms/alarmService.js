@@ -1,4 +1,7 @@
-// Servicio de cálculo de cronograma de tomas y exportación de alarmas (.ics) para MediTracker
+// Servicio de cronograma de tomas, Notificaciones Nativas Android (@capacitor/local-notifications)
+// y exportación de alarmas (.ics) con fallback compatible para navegador web.
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 const DIAS_MAP = [
   { key: 'LU', label: 'Lun', jsDay: 1 },
@@ -10,8 +13,345 @@ const DIAS_MAP = [
   { key: 'DO', label: 'Dom', jsDay: 0 }
 ];
 
+const CANAL_ID = 'meditracker_tomas_criticas';
+const ACTION_TYPE_ID = 'MEDITRACKER_TOMA_INTERACTIVA';
+const ACCION_MARCAR_TOMADA = 'MARCAR_TOMADA';
+const ACCION_POSPONER_15 = 'POSPONER_15';
+const PREFIJO_ID_NOTIF = 410000000;
+
+let listenerNativoRegistrado = false;
+let callbackAccionUI = null;
+
+const esPlataformaNativa = () => {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+};
+
+const formatearFechaISO = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+// Genera un ID entero positivo de 32 bits determinista para cada toma programada
+const generarIdNotificacion = (username, tratamientoId, fechaISO, hora) => {
+  const semilla = `${username}|${tratamientoId}|${fechaISO}|${hora}`;
+  let hash = 0;
+  for (let i = 0; i < semilla.length; i++) {
+    hash = (hash * 31 + semilla.charCodeAt(i)) | 0;
+  }
+  const positivo = Math.abs(hash) % 1500000000;
+  return PREFIJO_ID_NOTIF + (positivo || 1);
+};
+
+const programarPosponer15Min = async (extra = {}) => {
+  const en15Min = new Date(Date.now() + 15 * 60 * 1000);
+  const medicamento = extra.medicamento || 'Medicamento';
+  const dosis = extra.dosis ? ` (${extra.dosis})` : '';
+  const horaOrig = extra.horaProgramada || '';
+
+  if (!esPlataformaNativa()) {
+    return { ok: true, nativo: false, reprogramadaPara: en15Min.toISOString() };
+  }
+
+  const idPospuesto = PREFIJO_ID_NOTIF + (Math.floor(Date.now() / 1000) % 1500000000);
+
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: idPospuesto,
+        title: `⏰ Recordatorio pospuesto: ${medicamento}`,
+        body: `Toma programada ${horaOrig}${dosis}. Toca para registrar.`,
+        schedule: {
+          at: en15Min,
+          allowWhileIdle: true
+        },
+        channelId: CANAL_ID,
+        actionTypeId: ACTION_TYPE_ID,
+        smallIcon: 'ic_launcher',
+        extra: {
+          ...extra,
+          pospuesta: true
+        }
+      }
+    ]
+  });
+
+  return { ok: true, nativo: true, reprogramadaPara: en15Min.toISOString() };
+};
+
 export const AlarmService = {
   DIAS_SEMANA: DIAS_MAP,
+  CANAL_ID,
+  ACTION_TYPE_ID,
+  ACCION_MARCAR_TOMADA,
+  ACCION_POSPONER_15,
+  esPlataformaNativa,
+
+  // Inicializa canal de alta importancia (importance: 5), acciones interactivas y listener en segundo plano
+  inicializarNotificacionesNativas: async ({ onAccionEjecutada } = {}) => {
+    if (typeof onAccionEjecutada === 'function') {
+      callbackAccionUI = onAccionEjecutada;
+    }
+
+    if (!esPlataformaNativa()) {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        try {
+          await Notification.requestPermission();
+        } catch {
+          // Ignorar si el navegador requiere gesto explícito
+        }
+      }
+      return { ok: true, nativo: false };
+    }
+
+    try {
+      const permisos = await LocalNotifications.checkPermissions();
+      if (permisos.display !== 'granted') {
+        const solicitado = await LocalNotifications.requestPermissions();
+        if (solicitado.display !== 'granted') {
+          return { ok: false, nativo: true, error: 'Permiso de notificaciones denegado en Android.' };
+        }
+      }
+
+      // Canal de alta importancia para evitar que Android silencie alertas médicas
+      await LocalNotifications.createChannel({
+        id: CANAL_ID,
+        name: 'Recordatorios de Medicamentos',
+        description: 'Alertas críticas de tomas médicas programadas en MediTracker',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        lights: true
+      });
+
+      // Botones interactivos directamente en la notificación del sistema
+      await LocalNotifications.registerActionTypes({
+        types: [
+          {
+            id: ACTION_TYPE_ID,
+            actions: [
+              {
+                id: ACCION_MARCAR_TOMADA,
+                title: 'Marcar tomada'
+              },
+              {
+                id: ACCION_POSPONER_15,
+                title: 'Posponer 15 min'
+              }
+            ]
+          }
+        ]
+      });
+
+      if (!listenerNativoRegistrado) {
+        listenerNativoRegistrado = true;
+        await LocalNotifications.addListener('localNotificationActionPerformed', async (event) => {
+          try {
+            const actionId = event?.actionId;
+            const extra = event?.notification?.extra || {};
+
+            if (actionId === ACCION_MARCAR_TOMADA && extra.tratamientoId && extra.horaProgramada) {
+              const { AdherenciaService } = await import('../db/adherenciaService');
+              const resultado = AdherenciaService.marcarTomaDesdeNotificacion(
+                extra.tratamientoId,
+                extra.horaProgramada,
+                extra.fechaISO,
+                extra.username
+              );
+              if (callbackAccionUI) {
+                callbackAccionUI({ tipo: ACCION_MARCAR_TOMADA, extra, resultado });
+              }
+            } else if (actionId === ACCION_POSPONER_15) {
+              const resultado = await programarPosponer15Min(extra);
+              if (callbackAccionUI) {
+                callbackAccionUI({ tipo: ACCION_POSPONER_15, extra, resultado });
+              }
+            }
+          } catch (err) {
+            console.error('Error procesando acción de notificación:', err);
+          }
+        });
+      }
+
+      return { ok: true, nativo: true };
+    } catch (error) {
+      console.error('Error inicializando notificaciones nativas:', error);
+      return { ok: false, nativo: true, error: 'No se pudo configurar el motor de notificaciones.' };
+    }
+  },
+
+  // Programa las tomas activas de las próximas 48 horas con allowWhileIdle: true
+  programarNotificacionesProximas48h: async (tratamientos = [], username = 'default') => {
+    const ahora = new Date();
+    const limite48h = new Date(ahora.getTime() + 48 * 60 * 60 * 1000);
+    const userNorm = (username || 'default').toLowerCase().trim();
+
+    let registrosAdherencia = {};
+    try {
+      const rawAdh = localStorage.getItem(`meditracker_adherencia_${userNorm}`);
+      registrosAdherencia = rawAdh ? JSON.parse(rawAdh) : {};
+    } catch {
+      registrosAdherencia = {};
+    }
+
+    const notificacionesAProgramar = [];
+
+    // Evaluar día 0 (hoy), día 1 (+24h) y día 2 (+48h)
+    for (let offsetDias = 0; offsetDias <= 2; offsetDias++) {
+      const fechaDia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + offsetDias);
+      const fechaISO = formatearFechaISO(fechaDia);
+      const diaObj = DIAS_MAP.find((d) => d.jsDay === fechaDia.getDay());
+      const diaKey = diaObj?.key;
+
+      tratamientos.forEach((t) => {
+        if (!t || t.modoTemporal === 'historial' || t.esHistorialExpediente) return;
+        if (t.fechaInicioISO && fechaISO < t.fechaInicioISO) return;
+        if (t.fechaFinISO && fechaISO > t.fechaFinISO) return;
+
+        if (Array.isArray(t.diasSemana) && t.diasSemana.length > 0 && diaKey) {
+          if (!t.diasSemana.includes(diaKey)) return;
+        }
+
+        const horas =
+          Array.isArray(t.horasCalculadas) && t.horasCalculadas.length > 0
+            ? t.horasCalculadas
+            : t.horaInicio && t.intervaloHoras
+              ? AlarmService.calcularHorasToma(t.horaInicio, t.intervaloHoras)
+              : t.horaInicio
+                ? [t.horaInicio]
+                : [];
+
+        horas.forEach((hora) => {
+          const [hh, mm] = hora.split(':').map(Number);
+          if (Number.isNaN(hh) || Number.isNaN(mm)) return;
+
+          const fechaDisparo = new Date(
+            fechaDia.getFullYear(),
+            fechaDia.getMonth(),
+            fechaDia.getDate(),
+            hh,
+            mm,
+            0,
+            0
+          );
+
+          // Solo programar tomas futuras dentro de la ventana de 48 horas
+          if (fechaDisparo <= ahora || fechaDisparo > limite48h) return;
+
+          // Omitir si ya fue marcada como cumplida o no cumplida
+          const regToma = registrosAdherencia?.[fechaISO]?.[`${t.id}_${hora}`];
+          if (regToma?.cumplida || regToma?.noCumplida) return;
+
+          const notifId = generarIdNotificacion(userNorm, t.id, fechaISO, hora);
+          const titulo = `💊 Hora de toma: ${t.medicamento}`;
+          const cuerpo = [
+            t.dosis ? `Dosis: ${t.dosis}` : null,
+            `Horario: ${hora}`,
+            t.medico && t.medico !== 'General / Sin Médico' ? `Dr(a). ${t.medico}` : null
+          ]
+            .filter(Boolean)
+            .join(' • ');
+
+          notificacionesAProgramar.push({
+            id: notifId,
+            title: titulo,
+            body: cuerpo,
+            schedule: {
+              at: fechaDisparo,
+              allowWhileIdle: true
+            },
+            channelId: CANAL_ID,
+            actionTypeId: ACTION_TYPE_ID,
+            smallIcon: 'ic_launcher',
+            extra: {
+              tratamientoId: t.id,
+              horaProgramada: hora,
+              fechaISO,
+              username: userNorm,
+              medicamento: t.medicamento,
+              dosis: t.dosis || ''
+            }
+          });
+        });
+      });
+    }
+
+    if (!esPlataformaNativa()) {
+      return {
+        ok: true,
+        nativo: false,
+        programadas: notificacionesAProgramar.length
+      };
+    }
+
+    try {
+      const pendientes = await LocalNotifications.getPending();
+      if (pendientes?.notifications?.length > 0) {
+        await LocalNotifications.cancel({
+          notifications: pendientes.notifications.map((n) => ({ id: n.id }))
+        });
+      }
+
+      if (notificacionesAProgramar.length > 0) {
+        await LocalNotifications.schedule({
+          notifications: notificacionesAProgramar
+        });
+      }
+
+      return {
+        ok: true,
+        nativo: true,
+        programadas: notificacionesAProgramar.length
+      };
+    } catch (error) {
+      console.error('Error programando notificaciones 48h:', error);
+      return { ok: false, nativo: true, error: 'Error al programar alarmas en Android.' };
+    }
+  },
+
+  // Dispara una notificación inmediata (nativa en Android o Web Notification en navegador)
+  mostrarNotificacionInmediata: async ({ titulo, cuerpo, extra = {} }) => {
+    if (esPlataformaNativa()) {
+      try {
+        const idInmediato = PREFIJO_ID_NOTIF + (Math.floor(Date.now() / 100) % 1500000000);
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: idInmediato,
+              title: titulo,
+              body: cuerpo,
+              schedule: {
+                at: new Date(Date.now() + 500),
+                allowWhileIdle: true
+              },
+              channelId: CANAL_ID,
+              actionTypeId: ACTION_TYPE_ID,
+              smallIcon: 'ic_launcher',
+              extra
+            }
+          ]
+        });
+        return { ok: true, nativo: true };
+      } catch {
+        return { ok: false, nativo: true };
+      }
+    }
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(titulo, { body: cuerpo });
+        return { ok: true, nativo: false };
+      } catch {
+        return { ok: false, nativo: false };
+      }
+    }
+    return { ok: false, nativo: false };
+  },
 
   // Calcular lista ordenada de horas ["08:00", "08:30", ...] según hora inicio e intervalo (0.5h a 24h)
   calcularHorasToma: (horaInicio = '08:00', intervaloHoras = 8) => {
@@ -77,7 +417,6 @@ export const AlarmService = {
         ? tratamiento.diasSemana
         : ['LU', 'MA', 'MI', 'JU', 'VI', 'SA', 'DO'];
 
-    // Mapear códigos internos a estándar RFC 5545 (MO, TU, WE, TH, FR, SA, SU)
     const rfcDaysMap = { LU: 'MO', MA: 'TU', MI: 'WE', JU: 'TH', VI: 'FR', SA: 'SA', DO: 'SU' };
     const byDay = dias.map((d) => rfcDaysMap[d]).filter(Boolean).join(',');
 

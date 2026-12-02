@@ -83,20 +83,15 @@ export default function Dashboard({ usuario }) {
   const [tickAdherencia, setTickAdherencia] = useState(0);
   const [avisoTomaBloqueada, setAvisoTomaBloqueada] = useState(null);
 
-  // Doctor enfocado (Nivel 1 -> Nivel 2)
   const [doctorActivoKey, setDoctorActivoKey] = useState(null);
-  // Tratamiento ampliado dentro del doctor enfocado
   const [tratamientoEnfocadoId, setTratamientoEnfocadoId] = useState(null);
-  // Estadística acumulada bajo demanda (reemplaza contenido sin apilar scroll)
   const [estadisticaAbiertaId, setEstadisticaAbiertaId] = useState(null);
 
-  // Índices activos de carrusel horizontal con indicadores de página
   const [indiceCarruselDoctores, setIndiceCarruselDoctores] = useState(0);
   const [indiceCarruselHijas, setIndiceCarruselHijas] = useState(0);
   const carruselDoctoresRef = useRef(null);
   const carruselHijasRef = useRef(null);
 
-  // Nota de contexto inline cuando una toma se marca en ámbar (con retraso)
   const [notaRetrasoInline, setNotaRetrasoInline] = useState(null);
 
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
@@ -107,7 +102,6 @@ export default function Dashboard({ usuario }) {
   const [valorTemp, setValorTemp] = useState('');
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
 
-  // Cargar datos aislados del perfil activo
   useEffect(() => {
     setTratamientos(StorageService.getTratamientos());
     setConsultas(ConsultasStorageService.getConsultas());
@@ -122,7 +116,6 @@ export default function Dashboard({ usuario }) {
     }
   }, [usuario?.username]);
 
-  // Pre-enfoque directo desde menú lateral (?doctor=...) o auto-contracción al tocar Inicio
   useEffect(() => {
     const doctorQuery = searchParams.get('doctor');
     if (doctorQuery) {
@@ -198,7 +191,6 @@ export default function Dashboard({ usuario }) {
       return;
     }
 
-    // Si se marcó con retraso (>5m -> ámbar), ofrecer nota de contexto inline sin salir de la tarjeta
     if (res?.ok && res.cumplida && !res.puntual) {
       const regActual = AdherenciaService.getRegistrosFecha(getHoyISO())[`${tratamiento.id}_${hora}`];
       setNotaRetrasoInline({
@@ -257,15 +249,15 @@ export default function Dashboard({ usuario }) {
   const handleScrollCarrusel = (ref, setIndice) => {
     const el = ref.current;
     if (!el) return;
-    const anchoPaso = el.firstElementChild?.clientWidth || 260;
-    const idx = Math.round(el.scrollLeft / (anchoPaso + 12));
+    const anchoPaso = (el.firstElementChild?.clientWidth || 280) + 12;
+    const idx = Math.round(el.scrollLeft / anchoPaso);
     setIndice(Math.max(0, idx));
   };
 
   const irASlide = (ref, idx, setIndice) => {
     const el = ref.current;
     if (!el) return;
-    const anchoPaso = (el.firstElementChild?.clientWidth || 260) + 12;
+    const anchoPaso = (el.firstElementChild?.clientWidth || 280) + 12;
     el.scrollTo({ left: idx * anchoPaso, behavior: 'smooth' });
     setIndice(idx);
   };
@@ -397,8 +389,10 @@ export default function Dashboard({ usuario }) {
   const nombreMostrar = usuario?.nombre || 'Usuario';
   const hoyISO = getHoyISO();
 
+  // Solo mostrar el banner verde para tratamientos activos cuyo ciclo finalizó en la app (no expedientes históricos)
   const tratamientosCompletados = useMemo(() => {
     return tratamientos
+      .filter((t) => !t.esHistorialExpediente && t.modoTemporal !== 'historial')
       .map((t) => ({
         tratamiento: t,
         vigencia: obtenerProgresoVigencia(t, hoyISO)
@@ -430,7 +424,6 @@ export default function Dashboard({ usuario }) {
       return mapa.get(key);
     };
 
-    // Solo tratamientos activos hoy con tomas programadas se incluyen en itemsHoy
     evaluacionHoy.detallePorTratamiento.forEach((itemHoy) => {
       const doc = obtenerOCrearDoctor(
         itemHoy.tratamiento.medico,
@@ -441,7 +434,6 @@ export default function Dashboard({ usuario }) {
       doc.totalHoy += itemHoy.total;
     });
 
-    // Los tratamientos finalizados o registrados como expediente histórico se contabilizan aparte
     tratamientos.forEach((t) => {
       const vig = obtenerProgresoVigencia(t, hoyISO);
       if (vig.finalizado) {
@@ -475,7 +467,6 @@ export default function Dashboard({ usuario }) {
           doc.totalHoy > 0 ? Math.round((doc.cumplidasHoy / doc.totalHoy) * 100) : 100;
         const completadoHoy = doc.totalHoy > 0 && doc.cumplidasHoy === doc.totalHoy;
 
-        // Toma activa o próxima del día de hoy ("Aquí y Ahora")
         const itemConAccion = doc.itemsHoy.find((i) => Boolean(i.tomaAccionable)) || null;
         const siguienteToma = itemConAccion
           ? {
@@ -484,7 +475,6 @@ export default function Dashboard({ usuario }) {
             }
           : null;
 
-        // Próxima celda bloqueada hoy si aún no entra en ventana de 45 min
         const itemFutura =
           !siguienteToma
             ? doc.itemsHoy.find((i) => i.celdas.some((c) => c.estado === 'futura'))
@@ -621,7 +611,6 @@ export default function Dashboard({ usuario }) {
             </div>
           </div>
 
-          {/* Reemplazo interno bajo demanda: Estadística vs Tomas de Hoy (sin apilar scroll) */}
           {statsAbierta && acumulada ? (
             <div className="animate-voltear-ficha p-3.5 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
@@ -706,7 +695,6 @@ export default function Dashboard({ usuario }) {
                 </span>
               </div>
 
-              {/* Botón de acción directa inmediato para la toma activa/próxima */}
               {item.tomaAccionable && (
                 <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -740,7 +728,6 @@ export default function Dashboard({ usuario }) {
                 </div>
               )}
 
-              {/* Nota inline cuando se confirma con retraso (Ámbar) sin salir de la tarjeta */}
               {tieneNotaRetrasoActiva && (
                 <form
                   onSubmit={handleGuardarNotaInline}
@@ -780,7 +767,6 @@ export default function Dashboard({ usuario }) {
                 </form>
               )}
 
-              {/* Cuadrícula de Tomas de Hoy */}
               <div className="space-y-1">
                 {item.celdas.length === 0 ? (
                   <p className="text-[11px] text-stone-400 italic">
@@ -854,11 +840,11 @@ export default function Dashboard({ usuario }) {
     );
   };
 
+  const esUnicoDoctor = fichasDoctores.length === 1;
+  const esUnicaHija = (doctorSeleccionado?.itemsHoy.length || 0) === 1;
+
   return (
     <div className="h-full min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
-      {/* =====================================================================
-          VISTA GENERAL INICIAL (1 Bloque = 1 Pantalla centrada, Aquí y Ahora)
-      ====================================================================== */}
       {!doctorSeleccionado && (
         <>
           <div className="shrink-0 space-y-1.5">
@@ -961,7 +947,6 @@ export default function Dashboard({ usuario }) {
               )}
             </div>
 
-            {/* Banner compacto si hay tratamiento completado */}
             {tratamientosCompletados.length > 0 && (
               <div className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-500/70 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0 text-emerald-800 dark:text-emerald-300">
@@ -987,7 +972,6 @@ export default function Dashboard({ usuario }) {
               </div>
             )}
 
-            {/* Nota inline rápida si se confirmó una toma atrasada desde la tarjeta */}
             {notaRetrasoInline && (
               <form
                 onSubmit={handleGuardarNotaInline}
@@ -1021,8 +1005,8 @@ export default function Dashboard({ usuario }) {
             )}
           </div>
 
-          {/* Carrusel de Fichas por Especialista centrado verticalmente */}
-          <section className="flex-1 min-h-0 flex flex-col justify-center gap-1.5">
+          {/* Carrusel de Fichas por Especialista centrado vertical y horizontalmente */}
+          <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
             <div className="shrink-0 flex items-center justify-between px-0.5">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100 truncate">
@@ -1055,7 +1039,9 @@ export default function Dashboard({ usuario }) {
                   onScroll={() =>
                     handleScrollCarrusel(carruselDoctoresRef, setIndiceCarruselDoctores)
                   }
-                  className="flex-1 min-h-0 max-h-[325px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
+                  className={`flex-1 min-h-0 max-h-[325px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch ${
+                    esUnicoDoctor ? 'justify-center px-1' : 'px-4'
+                  }`}
                 >
                   {fichasDoctores.map((doc) => (
                     <div
@@ -1066,7 +1052,11 @@ export default function Dashboard({ usuario }) {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') handleSeleccionarDoctor(doc.key);
                       }}
-                      className="snap-center shrink-0 w-64 landscape:w-72 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 text-left cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900"
+                      className={`snap-center shrink-0 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700/90 shadow-md hover:border-amber-500/70 text-left cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden bg-white dark:bg-stone-900 ${
+                        esUnicoDoctor
+                          ? 'w-full max-w-sm'
+                          : 'w-[82%] max-w-[300px] landscape:w-72'
+                      }`}
                     >
                       <div className="w-full min-h-0 flex-1 flex flex-col">
                         <div
@@ -1086,7 +1076,6 @@ export default function Dashboard({ usuario }) {
                           </h4>
                         </div>
 
-                        {/* Contenido esencial "Aquí y Ahora": progreso de hoy + toma activa con botón directo */}
                         <div className="p-3.5 landscape:p-2.5 flex-1 flex flex-col justify-between gap-2 text-xs overflow-hidden">
                           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-200/80 dark:border-stone-800">
                             <span className="text-stone-500 dark:text-stone-400 font-medium truncate">
@@ -1107,7 +1096,6 @@ export default function Dashboard({ usuario }) {
                             </span>
                           </div>
 
-                          {/* Bloque de Toma Activa / Próxima con Acción Directa */}
                           <div className="flex-1 flex flex-col justify-center">
                             {doc.siguienteToma ? (
                               <div className="p-2.5 landscape:p-2 rounded-xl bg-stone-50 dark:bg-stone-800/90 border border-amber-400/50 space-y-2">
@@ -1196,7 +1184,6 @@ export default function Dashboard({ usuario }) {
                   ))}
                 </div>
 
-                {/* Indicadores de página del carrusel */}
                 {fichasDoctores.length > 1 && (
                   <div className="shrink-0 flex items-center justify-center gap-1.5 pt-0.5">
                     {fichasDoctores.map((doc, idx) => (
@@ -1222,12 +1209,8 @@ export default function Dashboard({ usuario }) {
         </>
       )}
 
-      {/* =====================================================================
-          MODO ENFOQUE AISLADO: MAPA CONCEPTUAL (PORTRAIT) / 2 COLUMNAS (LANDSCAPE)
-      ====================================================================== */}
       {doctorSeleccionado && (
         <section className="h-full min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
-          {/* Barra superior mínima de regreso */}
           <div className="shrink-0 flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1250,9 +1233,7 @@ export default function Dashboard({ usuario }) {
             </div>
           )}
 
-          {/* Escenario Central: 1 columna vertical en Portrait | 2 columnas equilibradas en Landscape */}
           <div className="flex-1 min-h-0 overflow-hidden flex flex-col landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:items-center justify-center">
-            {/* COLUMNA IZQUIERDA (EN LANDSCAPE) / NODO PADRE SUPERIOR (EN PORTRAIT) */}
             <div className="shrink-0 landscape:col-span-5 flex flex-col items-center justify-center">
               <div
                 onClick={() => handleSeleccionarDoctor(doctorSeleccionado.key)}
@@ -1262,7 +1243,7 @@ export default function Dashboard({ usuario }) {
                   if (e.key === 'Enter' || e.key === ' ')
                     handleSeleccionarDoctor(doctorSeleccionado.key);
                 }}
-                className="animate-enfocar-carta w-full max-w-[275px] landscape:max-w-none rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg text-left overflow-hidden bg-white dark:bg-stone-900 cursor-pointer transition-transform active:scale-[0.99]"
+                className="animate-enfocar-carta w-full max-w-[300px] landscape:max-w-none rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg text-left overflow-hidden bg-white dark:bg-stone-900 cursor-pointer transition-transform active:scale-[0.99]"
               >
                 <div
                   className={`px-3.5 py-2 text-center border-b-2 ${
@@ -1291,7 +1272,6 @@ export default function Dashboard({ usuario }) {
                     </span>
                   </div>
 
-                  {/* Acción directa visible en la ficha padre en modo horizontal */}
                   {doctorSeleccionado.siguienteToma && (
                     <div className="hidden landscape:flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-amber-500/40">
                       <div className="min-w-0">
@@ -1321,17 +1301,15 @@ export default function Dashboard({ usuario }) {
                 </div>
               </div>
 
-              {/* Conector en T animado desde detrás de la ficha padre (Portrait) */}
               <div className="animate-conector-t flex flex-col items-center landscape:hidden">
                 <div className="w-0.5 h-3.5 bg-amber-500/80" />
                 <div className="w-44 h-0.5 bg-amber-500/65 rounded-full" />
               </div>
             </div>
 
-            {/* COLUMNA DERECHA (EN LANDSCAPE) / NODOS HIJOS DESPLEGADOS (EN PORTRAIT) */}
             <div className="flex-1 min-h-0 landscape:col-span-7 landscape:h-full flex flex-col justify-center overflow-hidden pt-2 landscape:pt-0">
               {doctorSeleccionado.itemsHoy.length === 0 ? (
-                <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-2 max-w-xs mx-auto">
+                <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-2 max-w-sm w-full mx-auto">
                   <p className="text-xs font-bold text-stone-700 dark:text-stone-200">
                     Sin tratamientos activos hoy
                   </p>
@@ -1379,7 +1357,6 @@ export default function Dashboard({ usuario }) {
                   </div>
                 </div>
               ) : !itemAmpliado ? (
-                /* Carrusel horizontal scroll-snap-x de tarjetas hijas con indicadores de página */
                 <div
                   key={`${doctorSeleccionado.key}_carrusel`}
                   className="animate-emerger-carta flex flex-col justify-center gap-2 h-full max-h-[255px]"
@@ -1389,7 +1366,9 @@ export default function Dashboard({ usuario }) {
                     onScroll={() =>
                       handleScrollCarrusel(carruselHijasRef, setIndiceCarruselHijas)
                     }
-                    className="flex-1 min-h-0 flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-1"
+                    className={`flex-1 min-h-0 flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch ${
+                      esUnicaHija ? 'justify-center px-1' : 'px-4'
+                    }`}
                   >
                     {doctorSeleccionado.itemsHoy.map((item) => {
                       const t = item.tratamiento;
@@ -1404,7 +1383,9 @@ export default function Dashboard({ usuario }) {
                             if (e.key === 'Enter' || e.key === ' ')
                               handleSeleccionarTratamiento(t.id);
                           }}
-                          className="snap-center shrink-0 w-60 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700 hover:border-amber-500 bg-white dark:bg-stone-900 shadow-md text-left cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden"
+                          className={`snap-center shrink-0 h-full rounded-2xl border-2 border-stone-300 dark:border-stone-700 hover:border-amber-500 bg-white dark:bg-stone-900 shadow-md text-left cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between overflow-hidden ${
+                            esUnicaHija ? 'w-full max-w-xs' : 'w-[78%] max-w-[270px]'
+                          }`}
                         >
                           <div className="w-full min-w-0">
                             <div
@@ -1483,7 +1464,6 @@ export default function Dashboard({ usuario }) {
                     })}
                   </div>
 
-                  {/* Indicadores de página de tarjetas hijas */}
                   {doctorSeleccionado.itemsHoy.length > 1 && (
                     <div className="shrink-0 flex items-center justify-center gap-1.5">
                       {doctorSeleccionado.itemsHoy.map((it, idx) => (

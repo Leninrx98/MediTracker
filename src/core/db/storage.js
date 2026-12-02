@@ -1,10 +1,15 @@
 // Servicio de almacenamiento local aislado por usuario para MediTracker
 import { AuthService } from '../auth/auth';
 
+const getScopedKeyForUser = (username, baseKey) => {
+  const userNorm = username ? username.toLowerCase().trim() : 'default';
+  return `meditracker_${userNorm}_${baseKey}`;
+};
+
 const getScopedKey = (baseKey) => {
   const user = AuthService.getCurrentUser();
   const username = user?.username ? user.username.toLowerCase() : 'default';
-  const scopedKey = `meditracker_${username}_${baseKey}`;
+  const scopedKey = getScopedKeyForUser(username, baseKey);
 
   // Migración automática de datos globales previos al primer usuario que entre
   const legacyKey = `meditracker_${baseKey}`;
@@ -17,6 +22,12 @@ const getScopedKey = (baseKey) => {
   return scopedKey;
 };
 
+const emitirCambioDatos = () => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('meditracker:datos-actualizados'));
+  }
+};
+
 export const StorageService = {
   // Obtener tratamientos activos
   getTratamientos: () => {
@@ -24,7 +35,7 @@ export const StorageService = {
       const data = localStorage.getItem(getScopedKey('tratamientos'));
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error("Error al leer tratamientos:", error);
+      console.error('Error al leer tratamientos:', error);
       return [];
     }
   },
@@ -55,6 +66,7 @@ export const StorageService = {
           ...historial
         ];
         localStorage.setItem(keyHistorial, JSON.stringify(nuevoHistorial));
+        emitirCambioDatos();
         return {
           tratamientos: StorageService.getTratamientos(),
           historial: nuevoHistorial,
@@ -66,37 +78,93 @@ export const StorageService = {
       const tratamientos = StorageService.getTratamientos();
       const tratamientosActualizados = [registroBase, ...tratamientos];
       localStorage.setItem(key, JSON.stringify(tratamientosActualizados));
+      emitirCambioDatos();
       return {
         tratamientos: tratamientosActualizados,
         registroGuardado: registroBase
       };
     } catch (error) {
-      console.error("Error al guardar tratamiento:", error);
+      console.error('Error al guardar tratamiento:', error);
       return null;
     }
   },
 
-  // Actualizar tratamiento existente
+  // Actualizar tratamiento existente y auditar cambios de dosis/pauta en bitácora clínica
   actualizarTratamiento: (id, datosActualizados) => {
     try {
       const key = getScopedKey('tratamientos');
       const tratamientos = StorageService.getTratamientos();
-      const actualizados = tratamientos.map(t =>
+      const previo = tratamientos.find((t) => t.id === id);
+
+      const actualizados = tratamientos.map((t) =>
         t.id === id ? { ...t, ...datosActualizados } : t
       );
       localStorage.setItem(key, JSON.stringify(actualizados));
+
+      // Registrar hito cronológico automático si cambió dosis, frecuencia o intervalo
+      if (previo) {
+        const dosisAnterior = (previo.dosis || '').trim();
+        const dosisNueva =
+          datosActualizados.dosis !== undefined ? (datosActualizados.dosis || '').trim() : dosisAnterior;
+        const frecAnterior = (previo.frecuencia || '').trim();
+        const frecNueva =
+          datosActualizados.frecuencia !== undefined
+            ? (datosActualizados.frecuencia || '').trim()
+            : frecAnterior;
+        const intervAnterior = previo.intervaloHoras ?? null;
+        const intervNuevo =
+          datosActualizados.intervaloHoras !== undefined
+            ? datosActualizados.intervaloHoras
+            : intervAnterior;
+
+        const huboCambioPosologia =
+          dosisAnterior !== dosisNueva ||
+          frecAnterior !== frecNueva ||
+          intervAnterior !== intervNuevo;
+
+        if (huboCambioPosologia) {
+          const detallesCambio = [];
+          if (dosisAnterior !== dosisNueva) {
+            detallesCambio.push(`Dosis: "${dosisAnterior || 'Sin dosis'}" → "${dosisNueva || 'Sin dosis'}"`);
+          }
+          if (frecAnterior !== frecNueva) {
+            detallesCambio.push(`Pauta: "${frecAnterior || 'Sin pauta'}" → "${frecNueva || 'Sin pauta'}"`);
+          } else if (intervAnterior !== intervNuevo) {
+            detallesCambio.push(`Intervalo: c/${intervAnterior || '?'}h → c/${intervNuevo || '?'}h`);
+          }
+
+          const keyBitacora = getScopedKey('bitacora');
+          const bitacora = StorageService.getBitacora();
+          const eventoCambio = {
+            id: Date.now() + Math.floor(Math.random() * 100),
+            fecha: new Date().toISOString(),
+            categoria: 'Cambio de Dosis',
+            esEventoSistema: true,
+            tratamientoId: previo.id,
+            medicamento: datosActualizados.medicamento || previo.medicamento,
+            medico: datosActualizados.medico || previo.medico,
+            especialidad: datosActualizados.especialidad || previo.especialidad,
+            titulo: `Ajuste de tratamiento: ${datosActualizados.medicamento || previo.medicamento}`,
+            descripcion: detallesCambio.join(' • ')
+          };
+          localStorage.setItem(keyBitacora, JSON.stringify([eventoCambio, ...bitacora]));
+        }
+      }
+
+      emitirCambioDatos();
       return actualizados;
     } catch (error) {
-      console.error("Error al actualizar tratamiento:", error);
+      console.error('Error al actualizar tratamiento:', error);
       return [];
     }
   },
 
   // Configurar o reponer el inventario (stock) de un tratamiento
   establecerStockTratamiento: (id, { stockActual, stockMinimo = 3, unidadStock = 'unidades' }) => {
-    const numActual = stockActual === '' || stockActual === null || stockActual === undefined
-      ? null
-      : Math.max(0, Number(stockActual) || 0);
+    const numActual =
+      stockActual === '' || stockActual === null || stockActual === undefined
+        ? null
+        : Math.max(0, Number(stockActual) || 0);
     const numMinimo = Math.max(0, Number(stockMinimo) || 0);
 
     return StorageService.actualizarTratamiento(id, {
@@ -106,23 +174,38 @@ export const StorageService = {
     });
   },
 
-  // Incrementar o descontar unidades del stock actual
-  ajustarStockTratamiento: (id, delta = -1) => {
+  // Incrementar o descontar unidades del stock actual para un usuario específico (soporta segundo plano)
+  ajustarStockTratamientoPorUsuario: (username, id, delta = -1) => {
     try {
-      const key = getScopedKey('tratamientos');
-      const tratamientos = StorageService.getTratamientos();
+      const key = getScopedKeyForUser(username, 'tratamientos');
+      const raw = localStorage.getItem(key);
+      const tratamientos = raw ? JSON.parse(raw) : [];
+      let huboCambio = false;
+
       const actualizados = tratamientos.map((t) => {
-        if (t.id !== id) return t;
-        if (t.stockActual === null || t.stockActual === undefined) return t;
+        if (String(t.id) !== String(id)) return t;
+        if (t.stockActual === null || t.stockActual === undefined || t.stockActual === '') return t;
         const nuevoStock = Math.max(0, Number(t.stockActual) + delta);
+        huboCambio = true;
         return { ...t, stockActual: nuevoStock };
       });
-      localStorage.setItem(key, JSON.stringify(actualizados));
+
+      if (huboCambio) {
+        localStorage.setItem(key, JSON.stringify(actualizados));
+        emitirCambioDatos();
+      }
       return actualizados;
     } catch (error) {
-      console.error("Error al ajustar stock:", error);
+      console.error('Error al ajustar stock por usuario:', error);
       return [];
     }
+  },
+
+  // Incrementar o descontar unidades del stock actual del perfil activo
+  ajustarStockTratamiento: (id, delta = -1) => {
+    const user = AuthService.getCurrentUser();
+    const username = user?.username ? user.username.toLowerCase() : 'default';
+    return StorageService.ajustarStockTratamientoPorUsuario(username, id, delta);
   },
 
   // Mover un tratamiento al historial (completado o eliminado) con estatus
@@ -132,11 +215,11 @@ export const StorageService = {
       const keyHistorial = getScopedKey('historial');
 
       const tratamientos = StorageService.getTratamientos();
-      const aArchivar = tratamientos.find(t => t.id === id);
+      const aArchivar = tratamientos.find((t) => t.id === id);
 
       if (!aArchivar) return;
 
-      const nuevosTratamientos = tratamientos.filter(t => t.id !== id);
+      const nuevosTratamientos = tratamientos.filter((t) => t.id !== id);
       localStorage.setItem(keyTratamientos, JSON.stringify(nuevosTratamientos));
 
       const historial = StorageService.getHistorial();
@@ -145,8 +228,9 @@ export const StorageService = {
         ...historial
       ];
       localStorage.setItem(keyHistorial, JSON.stringify(nuevoHistorial));
+      emitirCambioDatos();
     } catch (error) {
-      console.error("Error al archivar tratamiento:", error);
+      console.error('Error al archivar tratamiento:', error);
     }
   },
 
@@ -156,7 +240,7 @@ export const StorageService = {
       const data = localStorage.getItem(getScopedKey('historial'));
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error("Error al leer historial:", error);
+      console.error('Error al leer historial:', error);
       return [];
     }
   },
@@ -167,7 +251,7 @@ export const StorageService = {
       const data = localStorage.getItem(getScopedKey('bitacora'));
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error("Error al leer bitácora:", error);
+      console.error('Error al leer bitácora:', error);
       return [];
     }
   },
@@ -180,11 +264,15 @@ export const StorageService = {
     try {
       const key = getScopedKey('bitacora');
       const bitacora = StorageService.getBitacora();
-      const nuevaBitacora = [{ id: Date.now(), fecha: new Date().toISOString(), ...nota }, ...bitacora];
+      const nuevaBitacora = [
+        { id: Date.now() + Math.floor(Math.random() * 100), fecha: new Date().toISOString(), ...nota },
+        ...bitacora
+      ];
       localStorage.setItem(key, JSON.stringify(nuevaBitacora));
+      emitirCambioDatos();
       return nuevaBitacora;
     } catch (error) {
-      console.error("Error al guardar nota:", error);
+      console.error('Error al guardar nota:', error);
       return null;
     }
   }
