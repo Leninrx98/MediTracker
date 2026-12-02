@@ -22,7 +22,8 @@ import {
   Minimize2,
   CheckCircle2,
   MessageSquarePlus,
-  Send
+  Send,
+  Package
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
 import { ConsultasStorageService } from '../../core/db/consultasStorage';
@@ -30,6 +31,7 @@ import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CatalogoService } from '../../core/db/catalogoService';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
+import { InventarioService } from '../../core/inventory/inventarioService';
 import { AdherenciaService, obtenerProgresoVigencia } from '../../core/db/adherenciaService';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import ModalDetalleGastos from './ModalDetalleGastos';
@@ -94,6 +96,7 @@ export default function Dashboard({ usuario }) {
 
   const [notaRetrasoInline, setNotaRetrasoInline] = useState(null);
 
+  // Carga síncrona desde el primer render para evitar parpadeo en 0,00
   const [tasas, setTasas] = useState(() => CurrencyService.getTasas());
   const [sincronizandoTasa, setSincronizandoTasa] = useState(false);
   const [mensajeTasa, setMensajeTasa] = useState(null);
@@ -103,9 +106,14 @@ export default function Dashboard({ usuario }) {
   const [isDetalleGastosOpen, setIsDetalleGastosOpen] = useState(false);
 
   useEffect(() => {
-    setTratamientos(StorageService.getTratamientos());
-    setConsultas(ConsultasStorageService.getConsultas());
-    setExamenes(ExamenesStorageService.getExamenes());
+    const recargarTodo = () => {
+      setTratamientos(StorageService.getTratamientos());
+      setConsultas(ConsultasStorageService.getConsultas());
+      setExamenes(ExamenesStorageService.getExamenes());
+    };
+
+    recargarTodo();
+    window.addEventListener('meditracker:datos-actualizados', recargarTodo);
 
     if (CurrencyService.necesitaSincronizacionHoy('USD_BCV')) {
       CurrencyService.sincronizarTasas().then((res) => {
@@ -114,6 +122,8 @@ export default function Dashboard({ usuario }) {
         }
       });
     }
+
+    return () => window.removeEventListener('meditracker:datos-actualizados', recargarTodo);
   }, [usuario?.username]);
 
   useEffect(() => {
@@ -204,6 +214,7 @@ export default function Dashboard({ usuario }) {
       setNotaRetrasoInline(null);
     }
 
+    setTratamientos(StorageService.getTratamientos());
     setTickAdherencia((n) => n + 1);
   };
 
@@ -213,6 +224,7 @@ export default function Dashboard({ usuario }) {
     if (notaRetrasoInline?.tratamientoId === tratamientoId) {
       setNotaRetrasoInline(null);
     }
+    setTratamientos(StorageService.getTratamientos());
     setTickAdherencia((n) => n + 1);
   };
 
@@ -389,7 +401,6 @@ export default function Dashboard({ usuario }) {
   const nombreMostrar = usuario?.nombre || 'Usuario';
   const hoyISO = getHoyISO();
 
-  // Solo mostrar el banner verde para tratamientos activos cuyo ciclo finalizó en la app (no expedientes históricos)
   const tratamientosCompletados = useMemo(() => {
     return tratamientos
       .filter((t) => !t.esHistorialExpediente && t.modoTemporal !== 'historial')
@@ -418,7 +429,8 @@ export default function Dashboard({ usuario }) {
           citas: [],
           examenesCount: 0,
           cumplidasHoy: 0,
-          totalHoy: 0
+          totalHoy: 0,
+          alertasStockCount: 0
         });
       }
       return mapa.get(key);
@@ -429,7 +441,11 @@ export default function Dashboard({ usuario }) {
         itemHoy.tratamiento.medico,
         itemHoy.tratamiento.especialidad
       );
-      doc.itemsHoy.push(itemHoy);
+      const runway = InventarioService.calcularRunwayMedicamento(itemHoy.tratamiento, tasas);
+      if (runway.tieneControlStock && (runway.esBajoStock || runway.agotado)) {
+        doc.alertasStockCount += 1;
+      }
+      doc.itemsHoy.push({ ...itemHoy, runway });
       doc.cumplidasHoy += itemHoy.cumplidas;
       doc.totalHoy += itemHoy.total;
     });
@@ -491,7 +507,7 @@ export default function Dashboard({ usuario }) {
           proximaFuturaHora
         };
       });
-  }, [tratamientos, consultas, examenes, evaluacionHoy, hoyISO]);
+  }, [tratamientos, consultas, examenes, evaluacionHoy, hoyISO, tasas]);
 
   const doctorSeleccionado = useMemo(
     () => fichasDoctores.find((d) => d.key === doctorActivoKey) || null,
@@ -562,6 +578,7 @@ export default function Dashboard({ usuario }) {
 
   const renderTarjetaTratamientoAmpliada = (item, mostrarBotonReducir = false) => {
     const t = item.tratamiento;
+    const runway = item.runway;
     const statsAbierta = estadisticaAbiertaId === t.id;
     const acumulada = statsAbierta ? calcularEstadisticaAcumulada(t) : null;
     const tieneNotaRetrasoActiva = notaRetrasoInline?.tratamientoId === t.id;
@@ -589,6 +606,22 @@ export default function Dashboard({ usuario }) {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {runway?.tieneControlStock && (
+                <span
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 ${
+                    runway.agotado || runway.esBajoStock
+                      ? 'bg-red-500 text-white'
+                      : 'bg-black/25 text-stone-100'
+                  }`}
+                >
+                  <Package size={11} />
+                  <span>
+                    {runway.stockActual}
+                    {runway.diasRestantes !== null ? ` (~${runway.diasRestantes}d)` : ''}
+                  </span>
+                </span>
+              )}
+
               <button
                 type="button"
                 onClick={() => AlarmService.descargarAlarmasICS(t)}
@@ -862,7 +895,7 @@ export default function Dashboard({ usuario }) {
               </div>
             </div>
 
-            {/* Barra delgada de tasas BCV */}
+            {/* Barra delgada de tasas BCV con lectura síncrona inmediata */}
             <div className="bg-white dark:bg-stone-800/90 rounded-xl border border-stone-200 dark:border-stone-700/70 shadow-xs overflow-hidden transition-colors">
               <div
                 onClick={() => setBcvExpandido((prev) => !prev)}
@@ -1005,7 +1038,7 @@ export default function Dashboard({ usuario }) {
             )}
           </div>
 
-          {/* Carrusel de Fichas por Especialista centrado vertical y horizontalmente */}
+          {/* Carrusel de Fichas Monopoly por Especialista centrado vertical y horizontalmente */}
           <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
             <div className="shrink-0 flex items-center justify-between px-0.5">
               <div className="min-w-0">
@@ -1019,18 +1052,22 @@ export default function Dashboard({ usuario }) {
             </div>
 
             {fichasDoctores.length === 0 ? (
-              <div className="bg-white dark:bg-stone-800/90 p-6 rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 text-center space-y-2 my-auto">
-                <Stethoscope size={26} className="mx-auto text-amber-500" />
-                <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Aún no tienes especialistas con tratamientos o citas activas en este perfil.
-                </p>
-                <Link
-                  to="/tratamientos"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
-                >
-                  <span>Registrar primer tratamiento</span>
-                  <ArrowRight size={13} />
-                </Link>
+              <div className="flex-1 flex items-center justify-center px-2">
+                <div className="w-full max-w-sm bg-white dark:bg-stone-800/90 p-6 rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 text-center space-y-2.5 shadow-xs">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+                    <Stethoscope size={24} />
+                  </div>
+                  <p className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                    Aún no tienes especialistas con tratamientos o citas activas en este perfil.
+                  </p>
+                  <Link
+                    to="/tratamientos"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500/15 text-xs font-extrabold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    <span>Registrar primer tratamiento</span>
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
               </div>
             ) : (
               <>
@@ -1039,7 +1076,7 @@ export default function Dashboard({ usuario }) {
                   onScroll={() =>
                     handleScrollCarrusel(carruselDoctoresRef, setIndiceCarruselDoctores)
                   }
-                  className={`flex-1 min-h-0 max-h-[325px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch ${
+                  className={`flex-1 min-h-0 max-h-[330px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch ${
                     esUnicoDoctor ? 'justify-center px-1' : 'px-4'
                   }`}
                 >
@@ -1081,19 +1118,30 @@ export default function Dashboard({ usuario }) {
                             <span className="text-stone-500 dark:text-stone-400 font-medium truncate">
                               Dosis de Hoy
                             </span>
-                            <span
-                              className={`font-black text-sm shrink-0 ${
-                                doc.completadoHoy
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : doc.totalHoy > 0
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-stone-500 dark:text-stone-400'
-                              }`}
-                            >
-                              {doc.totalHoy > 0
-                                ? `${doc.cumplidasHoy} / ${doc.totalHoy}`
-                                : 'Sin tomas'}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {doc.alertasStockCount > 0 && (
+                                <span
+                                  title="Medicamento con stock bajo o agotado"
+                                  className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400 text-[9px] font-extrabold inline-flex items-center gap-0.5"
+                                >
+                                  <Package size={10} />
+                                  <span>{doc.alertasStockCount}</span>
+                                </span>
+                              )}
+                              <span
+                                className={`font-black text-sm ${
+                                  doc.completadoHoy
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : doc.totalHoy > 0
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-stone-500 dark:text-stone-400'
+                                }`}
+                              >
+                                {doc.totalHoy > 0
+                                  ? `${doc.cumplidasHoy} / ${doc.totalHoy}`
+                                  : 'Sin tomas'}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="flex-1 flex flex-col justify-center">

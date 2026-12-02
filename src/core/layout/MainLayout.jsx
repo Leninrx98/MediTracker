@@ -209,9 +209,9 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           />
         )}
 
-        {/* Drawer Lateral Izquierdo */}
+        {/* Drawer Lateral Izquierdo con Safe Areas superior, lateral e inferior */}
         <aside
-          className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between ${
+          className={`absolute top-0 left-0 h-full w-72 max-w-[86vw] bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ${
             drawerAbierto ? 'translate-x-0' : '-translate-x-full'
           }`}
           aria-label="Menú lateral de perfiles, especialistas y copia de seguridad"
@@ -604,8 +604,8 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           onClose={() => setDocumentoLegalAbierto(null)}
         />
 
-        {/* Header Principal Unificado (Compactado en orientación horizontal) */}
-        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 px-4 py-2.5 landscape:py-1.5 shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
+        {/* Header Principal Unificado con Safe Area superior y lateral (Notch / StatusBar / Cámara frontal) */}
+        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 landscape:pt-[max(0.375rem,env(safe-area-inset-top))] landscape:pb-1.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -649,8 +649,8 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           </div>
         </header>
 
-        {/* Escenario Fijo 100dvh: Área útil exacta entre Header y BottomNav */}
-        <main className="flex-1 min-h-0 overflow-hidden flex flex-col px-3.5 py-2 landscape:px-4 landscape:py-1.5 text-stone-800 dark:text-stone-100">
+        {/* Escenario Fijo 100dvh: Área útil exacta entre Header y BottomNav respetando recortes laterales en horizontal */}
+        <main className="flex-1 min-h-0 overflow-hidden flex flex-col py-2 landscape:py-1.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] text-stone-800 dark:text-stone-100">
           <Outlet /> 
         </main>
 

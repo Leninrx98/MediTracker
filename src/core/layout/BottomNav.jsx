@@ -11,7 +11,7 @@ export default function BottomNav() {
   ];
 
   return (
-    <nav className="w-full bg-white/95 dark:bg-stone-900/95 backdrop-blur-xs border-t border-stone-200 dark:border-stone-800 pb-[env(safe-area-inset-bottom)] transition-colors">
+    <nav className="w-full bg-white/95 dark:bg-stone-900/95 backdrop-blur-xs border-t border-stone-200 dark:border-stone-800 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-colors">
       <div className="flex justify-around items-center h-15 landscape:h-10">
         {navItems.map((item) => {
           const Icon = item.icon;
