@@ -6,6 +6,8 @@ import { RespaldoZipService } from '../backup/respaldoZipService';
 import { CatalogoService } from '../db/catalogoService';
 import { FichaClinicaService } from '../reports/fichaClinicaService';
 import { ThemeService } from '../theme/themeService';
+import { sanitizeText, FIELD_LIMITS } from '../security/sanitizer';
+import LegalInfoModal from '../../features/legal/LegalInfoModal';
 import {
   LogOut,
   Menu,
@@ -24,7 +26,10 @@ import {
   Check,
   Stethoscope,
   ArrowRight,
-  Users
+  Users,
+  Scale,
+  Lock,
+  FileText
 } from 'lucide-react';
 
 export default function MainLayout({ onLogout, onSwitchUser, user }) {
@@ -36,6 +41,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
     RespaldoZipService.obtenerFechaUltimoRespaldo()
   );
   const [temaPreferido, setTemaPreferido] = useState(() => ThemeService.getPreferencia());
+  const [documentoLegalAbierto, setDocumentoLegalAbierto] = useState(null);
   const fileInputRef = useRef(null);
 
   // Estados del selector multi-perfil en el drawer
@@ -89,14 +95,15 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
     e.preventDefault();
     setErrorPerfil(null);
 
-    const nombreTrim = nuevoNombrePerfil.trim();
+    const nombreTrim = sanitizeText(nuevoNombrePerfil, FIELD_LIMITS.nombre);
     if (!nombreTrim) {
-      setErrorPerfil('Escribe el nombre del perfil.');
+      setErrorPerfil('Escribe un nombre válido para el perfil.');
       return;
     }
 
+    const userInputSanitizado = sanitizeText(nuevoUsernamePerfil, 40);
     const baseUser =
-      nuevoUsernamePerfil.trim() ||
+      userInputSanitizado ||
       nombreTrim
         .toLowerCase()
         .normalize('NFD')
@@ -544,7 +551,41 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
             </div>
           </div>
 
-          <div className="shrink-0 p-3.5 border-t border-stone-200 dark:border-stone-800">
+          {/* Pie del Drawer: Sección Legal Permanente + Cerrar Sesión */}
+          <div className="shrink-0 p-3 border-t border-stone-200 dark:border-stone-800 space-y-2 bg-stone-50/70 dark:bg-stone-900">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 px-1 text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
+                <Scale size={11} className="text-amber-500" />
+                <span>Legal y Privacidad</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDocumentoLegalAbierto('aviso_medico')}
+                  className="py-1.5 px-1.5 rounded-lg bg-white dark:bg-stone-800 hover:border-amber-500/60 border border-stone-200 dark:border-stone-700/80 text-[10px] font-bold text-stone-700 dark:text-stone-300 flex flex-col items-center justify-center gap-0.5 transition"
+                >
+                  <ShieldCheck size={12} className="text-amber-600 dark:text-amber-400" />
+                  <span className="truncate max-w-full">Aviso Médico</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocumentoLegalAbierto('privacidad')}
+                  className="py-1.5 px-1.5 rounded-lg bg-white dark:bg-stone-800 hover:border-amber-500/60 border border-stone-200 dark:border-stone-700/80 text-[10px] font-bold text-stone-700 dark:text-stone-300 flex flex-col items-center justify-center gap-0.5 transition"
+                >
+                  <Lock size={12} className="text-amber-600 dark:text-amber-400" />
+                  <span className="truncate max-w-full">Privacidad</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocumentoLegalAbierto('terminos')}
+                  className="py-1.5 px-1.5 rounded-lg bg-white dark:bg-stone-800 hover:border-amber-500/60 border border-stone-200 dark:border-stone-700/80 text-[10px] font-bold text-stone-700 dark:text-stone-300 flex flex-col items-center justify-center gap-0.5 transition"
+                >
+                  <FileText size={12} className="text-amber-600 dark:text-amber-400" />
+                  <span className="truncate max-w-full">Términos</span>
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={handleLogoutClick}
@@ -555,6 +596,13 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
             </button>
           </div>
         </aside>
+
+        {/* Modal de Información Legal (Aviso Médico / Privacidad Offline / Términos de Uso) */}
+        <LegalInfoModal
+          documentoId={documentoLegalAbierto}
+          onSelectDocumento={setDocumentoLegalAbierto}
+          onClose={() => setDocumentoLegalAbierto(null)}
+        />
 
         {/* Header Principal Unificado (Compactado en orientación horizontal) */}
         <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 px-4 py-2.5 landscape:py-1.5 shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
@@ -613,5 +661,4 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
       </div>
     </div>
   );
-  
 }

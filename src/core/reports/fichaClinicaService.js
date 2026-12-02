@@ -1,18 +1,21 @@
 // Generador de Ficha Médica Imprimible / PDF para el Especialista
-// Redactado en lenguaje clínico claro para consulta médica, sin tecnicismos informáticos.
+// Redactado en lenguaje clínico claro para consulta médica, con sanitización XSS y pie legal obligatorio.
 import { StorageService } from '../db/storage';
 import { AdherenciaService, obtenerProgresoVigencia } from '../db/adherenciaService';
 import { ExamenesStorageService } from '../db/examenesStorage';
 import { InventarioService } from '../inventory/inventarioService';
 import { CurrencyService } from '../currency/currencyService';
+import { sanitizeMultilineText, FIELD_LIMITS } from '../security/sanitizer';
+import { FICHA_CLINICA_LEGAL_FOOTER } from '../legal/legalTexts';
 
 const escaparHtml = (valor) => {
-  return String(valor ?? '')
+  const limpio = sanitizeMultilineText(valor, FIELD_LIMITS.textoLargo);
+  return limpio
     .replace(/&/g, '&')
     .replace(/</g, '<')
     .replace(/>/g, '>')
     .replace(/"/g, '"')
-    .replace(/'/g, "'");
+    .replace(/'/g, ''');
 };
 
 const formatearFechaCorta = (iso) => {
@@ -368,12 +371,15 @@ export const FichaClinicaService = {
               margin-bottom: 4px;
             }
             .pie {
-              margin-top: 18px;
-              padding-top: 8px;
-              border-top: 1px solid #e7e5e4;
+              margin-top: 20px;
+              padding: 9px 12px;
+              border-top: 1px solid #d6d3d1;
+              background: #fafaf9;
+              border-radius: 6px;
               font-size: 9.5px;
-              color: #78716c;
+              color: #57534e;
               text-align: center;
+              page-break-inside: avoid;
             }
           </style>
         </head>
@@ -431,7 +437,7 @@ export const FichaClinicaService = {
           ${seccionNotasHistorialHtml}
 
           <div class="pie">
-            Documento generado desde MediTracker para apoyo en consulta médica.
+            ${escaparHtml(FICHA_CLINICA_LEGAL_FOOTER)}
           </div>
         </body>
         </html>

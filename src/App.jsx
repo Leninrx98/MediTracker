@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { APP_MODULES } from './modules.config';
 import { AuthService } from './core/auth/auth';
 import { ThemeService } from './core/theme/themeService';
+import { hasAcceptedCurrentLegalTerms } from './core/legal/legalTexts';
 
 // 1. Núcleo (Core Layout)
 import MainLayout from './core/layout/MainLayout';
@@ -15,11 +16,15 @@ import Consultas from './features/consultas/Consultas';
 import Casos from './features/casos/Casos';
 import Examenes from './features/examenes/Examenes';
 import BannerAlarmaViva from './features/shared/BannerAlarmaViva';
+import LegalDisclaimerModal from './features/legal/LegalDisclaimerModal';
 
 export default function App() {
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const [terminosAceptados, setTerminosAceptados] = useState(() =>
+    hasAcceptedCurrentLegalTerms()
+  );
   const coldStartEjecutadoRef = useRef(false);
 
   useEffect(() => {
@@ -63,6 +68,10 @@ export default function App() {
   };
 
   if (cargando) return null;
+
+  if (!terminosAceptados) {
+    return <LegalDisclaimerModal onAceptar={() => setTerminosAceptados(true)} />;
+  }
 
   if (!usuario) {
     return <Login onLogin={handleLogin} />;
