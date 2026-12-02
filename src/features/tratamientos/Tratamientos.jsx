@@ -30,6 +30,7 @@ import { ExamenesStorageService } from '../../core/db/examenesStorage';
 import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
 import { AlarmService } from '../../core/alarms/alarmService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
+import { InventarioService } from '../../core/inventory/inventarioService';
 import {
   AdherenciaService,
   obtenerProgresoVigencia,
@@ -206,6 +207,7 @@ export default function Tratamientos() {
   const [tratamientos, setTratamientos] = useState([]);
   const [historial, setHistorial] = useState([]);
   const [bitacora, setBitacora] = useState([]);
+  const [tasasActuales, setTasasActuales] = useState(() => CurrencyService.getTasas());
 
   const [submodulo, setSubmodulo] = useState(() => searchParams.get('tab') || 'dashboard');
   const [filtroMedico, setFiltroMedico] = useState(() => searchParams.get('medico') || 'TODOS');
@@ -243,11 +245,21 @@ export default function Tratamientos() {
     setTratamientos(StorageService.getTratamientos());
     setHistorial(StorageService.getHistorial());
     setBitacora(StorageService.getBitacora());
+    setTasasActuales(CurrencyService.getTasas());
     setTickMatrices((n) => n + 1);
   };
 
   useEffect(() => {
     cargarDatos();
+
+    const handleSyncExterno = () => cargarDatos();
+    window.addEventListener('meditracker:datos-actualizados', handleSyncExterno);
+    window.addEventListener('meditracker:adherencia-actualizada', handleSyncExterno);
+
+    return () => {
+      window.removeEventListener('meditracker:datos-actualizados', handleSyncExterno);
+      window.removeEventListener('meditracker:adherencia-actualizada', handleSyncExterno);
+    };
   }, []);
 
   useEffect(() => {
@@ -995,6 +1007,11 @@ export default function Tratamientos() {
               Object.keys(gruposActivos).map((key) => {
                 const grupo = gruposActivos[key];
                 const estaExpandido = grupoActivoKey === key;
+                const alertasGrupo = grupo.items.filter(
+                  (item) =>
+                    InventarioService.calcularRunwayMedicamento(item, tasasActuales)
+                      .alertaReposicion
+                ).length;
 
                 return (
                   <div
@@ -1005,14 +1022,21 @@ export default function Tratamientos() {
                       onClick={() => toggleGrupo(key)}
                       className="bg-stone-50 dark:bg-stone-800 p-3 flex justify-between items-center cursor-pointer hover:bg-stone-100 dark:hover:bg-stone-700/70 transition"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-xl bg-amber-100/80 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-2 rounded-xl bg-amber-100/80 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0">
                           <Stethoscope size={17} />
                         </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100 leading-tight capitalize">
-                            {grupo.medico}
-                          </h3>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100 leading-tight capitalize truncate">
+                              {grupo.medico}
+                            </h3>
+                            {alertasGrupo > 0 && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-700 dark:text-orange-300 text-[9px] font-extrabold shrink-0">
+                                <AlertTriangle size={10} /> {alertasGrupo} por reponer
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-stone-500 dark:text-stone-400 font-medium">
                             {grupo.especialidad} •{' '}
                             <span className="text-amber-700 dark:text-amber-400 font-bold">
@@ -1022,18 +1046,21 @@ export default function Tratamientos() {
                         </div>
                       </div>
                       {estaExpandido ? (
-                        <ChevronUp size={18} className="text-stone-400" />
+                        <ChevronUp size={18} className="text-stone-400 shrink-0" />
                       ) : (
-                        <ChevronDown size={18} className="text-stone-400" />
+                        <ChevronDown size={18} className="text-stone-400 shrink-0" />
                       )}
                     </div>
 
                     {estaExpandido && (
                       <div className="animate-emerger-carta p-3 space-y-3 border-t border-stone-100 dark:border-stone-700/70">
                         {grupo.items.map((t) => {
-                          const tieneStock = t.stockActual !== null && t.stockActual !== undefined;
-                          const stockBajo =
-                            tieneStock && Number(t.stockActual) <= Number(t.stockMinimo ?? 3);
+                          const runway = InventarioService.calcularRunwayMedicamento(
+                            t,
+                            tasasActuales
+                          );
+                          const tieneStock = runway.tieneControlStock;
+                          const stockBajo = runway.alertaReposicion;
                           const notasTratamiento = bitacora.filter((n) => n.tratamientoId === t.id);
                           const vig = obtenerProgresoVigencia(t);
                           const horasEfectivas = AdherenciaService.resolverHorasTratamiento(t);
@@ -1152,25 +1179,44 @@ export default function Tratamientos() {
                                 )}
                               </ul>
 
-                              <div className="p-2 rounded-xl bg-white dark:bg-stone-800/90 border border-stone-200/80 dark:border-stone-700/70 space-y-2">
+                              {/* Bloque de Inventario y Proyección Runway BCV */}
+                              <div
+                                className={`p-2 rounded-xl bg-white dark:bg-stone-800/90 border space-y-2 ${
+                                  stockBajo
+                                    ? 'border-orange-300 dark:border-orange-700/70'
+                                    : 'border-stone-200/80 dark:border-stone-700/70'
+                                }`}
+                              >
                                 <div className="flex items-center justify-between gap-2">
                                   <button
                                     type="button"
                                     onClick={() => abrirConfigStock(t)}
-                                    className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700 dark:text-stone-200 hover:text-amber-600 dark:hover:text-amber-400 transition"
+                                    className="flex items-center gap-1.5 text-[11px] font-bold text-stone-700 dark:text-stone-200 hover:text-amber-600 dark:hover:text-amber-400 transition text-left min-w-0"
                                   >
                                     <Package
                                       size={14}
-                                      className={stockBajo ? 'text-orange-500' : 'text-emerald-500'}
+                                      className={`shrink-0 ${
+                                        stockBajo ? 'text-orange-500' : 'text-emerald-500'
+                                      }`}
                                     />
                                     {tieneStock ? (
-                                      <span className="flex items-center gap-1.5">
+                                      <span className="flex items-center gap-1.5 flex-wrap">
                                         <span>
-                                          Stock: {t.stockActual} {t.unidadStock || 'unidades'}
+                                          Stock: {runway.stockActual} {runway.unidadStock}
                                         </span>
-                                        {stockBajo && (
-                                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 text-[9px] font-extrabold">
-                                            <AlertTriangle size={10} /> Reponer
+                                        {runway.diasRestantes !== null && (
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                                              runway.agotado
+                                                ? 'bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300'
+                                                : stockBajo
+                                                  ? 'bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300'
+                                                  : 'bg-emerald-100/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                                            }`}
+                                          >
+                                            {runway.agotado
+                                              ? 'Agotado (0d)'
+                                              : `${runway.diasRestantes} día(s) cob.`}
                                           </span>
                                         )}
                                       </span>
@@ -1182,7 +1228,7 @@ export default function Tratamientos() {
                                   </button>
 
                                   {tieneStock && (
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex items-center gap-1 shrink-0">
                                       <button
                                         type="button"
                                         onClick={() => handleAjustarStock(t.id, -1)}
@@ -1202,6 +1248,36 @@ export default function Tratamientos() {
                                     </div>
                                   )}
                                 </div>
+
+                                {/* Alerta de Reposición <= 3 días con proyección de costo BCV */}
+                                {tieneStock && stockBajo && (
+                                  <div className="px-2.5 py-1.5 rounded-lg bg-orange-50 dark:bg-orange-950/50 border border-orange-200/80 dark:border-orange-800/60 flex items-center justify-between gap-2 text-[10px]">
+                                    <span className="inline-flex items-center gap-1 font-extrabold text-orange-700 dark:text-orange-300">
+                                      <AlertTriangle size={12} className="shrink-0" />
+                                      <span>
+                                        {runway.agotado
+                                          ? 'Stock agotado • Reponer hoy'
+                                          : `Reponer pronto (${runway.diasRestantes}d)`}
+                                      </span>
+                                    </span>
+
+                                    {runway.reposicion?.tienePrecio ? (
+                                      <span className="font-extrabold text-emerald-700 dark:text-emerald-300 text-right">
+                                        Est. Bs. {runway.reposicion.costoEstimadoVesFormateado}
+                                        {runway.reposicion.montoDivisa > 0 && (
+                                          <span className="font-semibold opacity-80 ml-1">
+                                            ({runway.reposicion.simboloDivisa}{' '}
+                                            {runway.reposicion.montoDivisa.toFixed(2)})
+                                          </span>
+                                        )}
+                                      </span>
+                                    ) : (
+                                      <span className="text-stone-500 dark:text-stone-400 italic">
+                                        Sin precio BCV
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
 
                                 {stockEditandoId === t.id && (
                                   <form
