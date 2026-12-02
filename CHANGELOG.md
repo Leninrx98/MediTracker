@@ -1,20 +1,10 @@
-﻿## [Bloque 3 Completado] - 2026-11-30
+﻿## [0.4.1-bloque4] - 2026-12-01
 
 ### Agregado
-- **Lectura Clínica 100% Local y Offline:** Procesamiento nativo de PDFs digitales (pdfjs-dist), OCR en español para documentos impresos (Tesseract.js) y analizador determinista (localClinicalParser.js) sin servidores externos ni claves API.
-- **Vista Dividida de Verificación (VistaVerificacionEscaneo.jsx):** Revisión lado a lado del documento original contra los datos extraídos, con selector explícito de estado (Nuevo, En curso, Historial), configuración directa de tomas de 1 vez al día (24h) con hora y aviso preventivo para documentos digitales/impresos.
-- **Escáner Prioritario y Registro Express:** Autocompletado de múltiples medicamentos y órdenes en ModalNuevoTratamiento, ModalNuevoExamen, Consultas y Tratamientos, más cuadrícula de llenado inicial retroactivo para tratamientos en curso.
+- **Notificaciones Nativas en Segundo Plano (`src/core/alarms/alarmService.js`):** Integración de `@capacitor/local-notifications` (v8) con canal de alta importancia (`importance: 5`), acciones interactivas (*"Marcar tomada"* y *"Posponer 15 min"*), programación automática de tomas a 48 horas con `allowWhileIdle: true` y fallback compatible con navegador web.
+- **Proyección de Inventario / Runway BCV (`src/core/inventory/inventarioService.js`):** Nuevo servicio puro para calcular los días reales de cobertura de cada fármaco activo (`diasRestantes = Math.floor(stockActual / dosisPorDia)`), alertas de reposición ($\le 3$ días) y costo estimado en Bolívares multiplicando el último precio USD/EUR registrado por la tasa BCV vigente.
+- **Permisos Nativos Android (`android/app/src/main/AndroidManifest.xml`):** Incorporación de `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `VIBRATE` y `WAKE_LOCK` para disparar recordatorios médicos con pantalla bloqueada.
+- **Dependencias Nativas y Compresión (`package.json`):** Instalación de `jszip`, `@capacitor/local-notifications@^8.0.0`, `@capacitor/filesystem@^8.0.0` y `@capacitor/share@^8.0.0` alineados con `@capacitor/core@^8.6.2`.
 
-### Corregido y Mejorado
-- **Selectores Táctiles Responsivos (SelectorHoraTactil.jsx y SelectorFechaTactil.jsx):** Modales centrados adaptados a pantallas móviles con escritura numérica directa, reloj 12h (AM/PM) y calendario en formato venezolano (DD/MM/AAAA y año completo 2026).
-
----
-## [v1.3.0] - 2026-11-29
-
-### âœ¨ Novedades y Mejoras de Interfaz (UX / Mobile-First)
-- **Sistema de Mapa Conceptual y Carruseles con Indicadores (`dots`):** UnificaciÃ³n visual en los mÃ³dulos principales (**Inicio**, **Tratamientos**, **Consultas**, **ExÃ¡menes** y **Casos**), sustituyendo listas largas con scroll infinito por carruseles horizontales centrados (`snap-x`) con indicadores de pÃ¡gina y navegaciÃ³n jerÃ¡rquica mediante conectores animados en `T`.
-- **Soporte Nativo en OrientaciÃ³n Horizontal (`Landscape`):** DistribuciÃ³n responsiva en 2 columnas equilibradas (`grid-cols-12`) al girar el dispositivo en las vistas de enfoque de **Tratamientos**, **Consultas**, **ExÃ¡menes** y **Casos**, manteniendo la ficha padre fija a la izquierda y el detalle desplegable a la derecha dentro del alto fijo `100dvh`.
-- **Tarjetas Resumen Limpias en Tratamientos (`RegistroTratamientosMap.jsx`):** ModularizaciÃ³n del submÃ³dulo *Registro* y simplificaciÃ³n de las tarjetas del carrusel principal mostrando Ãºnicamente los datos esenciales (**Especialista**, **Dosis / Pauta** y **Progreso**) centrados verticalmente, delegando los grÃ¡ficos circulares y el desglose estadÃ­stico al acceso bajo demanda **Resumen Final** para evitar recortes visuales.
-- **Consultas y MÃ©dicos (`Consultas.jsx`):** AgrupaciÃ³n por especialista con vista rÃ¡pida de prÃ³ximas citas agendadas, historial cronolÃ³gico desplegable y conversiÃ³n dual de honorarios (`Bs.` / `USD` / `EUR` BCV y Binance).
-- **ExÃ¡menes y Estudios (`Examenes.jsx`):** Resumen financiero acumulado en cabecera, carrusel de estudios paraclÃ­nicos y vista de enfoque con acceso directo a documentos PDF y transcripciÃ³n/ediciÃ³n de texto OCR.
-- **Casos y BitÃ¡cora (`Casos.jsx`):** Filtros rÃ¡pidos por categorÃ­a clÃ­nica (*SÃ­ntomas*, *Efectos Sec.*, *Indicaciones*, *General*) y lectura enfocada de notas de evoluciÃ³n con vÃ­nculos a medicamentos y especialistas.
+### Mejorado
+- **Auditoría Clínica y Control de Stock Multi-Perfil (`src/core/db/storage.js`):** Soporte para descuento/ajuste de inventario aislado por usuario desde acciones en segundo plano, registro automático de cambios de dosis/pauta en la bitácora clínica y emisión de eventos reactivos (`meditracker:datos-actualizados`).
