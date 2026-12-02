@@ -182,8 +182,8 @@ export default function ModalEscanerPdf({
   const contienePdf = paginas.some((p) => p.esPdf);
 
   return (
-    <div className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5 max-h-[92vh] overflow-y-auto no-scrollbar transition-colors">
+    <div className="fixed inset-0 h-dvh max-h-dvh bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center safe-area-modal overflow-hidden">
+      <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5 max-h-full overflow-y-auto no-scrollbar transition-colors">
         <div className="flex justify-between items-start gap-2">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-stone-800 dark:text-stone-100 truncate">

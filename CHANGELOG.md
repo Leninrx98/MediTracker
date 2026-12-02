@@ -1,4 +1,11 @@
-﻿## [Bloque 5 — Blindaje Legal (Salud) y Seguridad de Datos] - 02/12/2026
+﻿## [Bloque 5] - 2026-12-02
+### Agregado y Mejorado
+- **Safe Areas Nativas y StatusBar Android:** Configuración automática de `@capacitor/status-bar` en `src/main.jsx` sincronizada con el tema claro/oscuro, más utilidades `.safe-area-header` y `.safe-area-modal` en `src/index.css` para evitar colisiones con la barra de estado, notch, cámara frontal en horizontal y barra de gestos.
+- **Escenario Fijo 100dvh en Layout y Modales:** Ajuste de `MainLayout.jsx`, `LegalDisclaimerModal.jsx` y `ModalEscanerPdf.jsx` dentro de `100dvh` sin scroll global ni desbordes verticales u horizontales.
+- **Inicio Tipo Monopoly y Tasas BCV Síncronas:** Lectura síncrona inmediata de tasas USD/EUR BCV desde caché e historial local (sin parpadeo en `0,00`), tarjetas centradas por especialista con toma directa (verde/ámbar/rojo), despliegue tipo mapa conceptual y estadísticas acumuladas bajo demanda.
+- **Cuadrícula Semanal de 7 Días:** Visualización por ciclos semanales (`SEMANA Nº 1`, `SEMANA Nº 2`, etc.) con columna fija de horarios, notas de contexto en retrasos y balance consolidado.
+
+## [Bloque 5 — Blindaje Legal (Salud) y Seguridad de Datos] - 02/12/2026
 
 ### Agregado
 - **Capa Centralizada de Sanitización y Seguridad (`src/core/security/sanitizer.js`):** Sanitización preventiva contra inyección XSS (eliminación de etiquetas HTML/scripts, manejadores de eventos inline y caracteres de control invisibles con límites de longitud por campo), bloqueo recursivo de *Prototype Pollution* (`__proto__`, `constructor`, `prototype`), validación anti *Zip-Slip* en rutas de archivos comprimidos e inspección de firma binaria (*magic bytes* y tamaño máximo) para documentos PDF e imágenes.

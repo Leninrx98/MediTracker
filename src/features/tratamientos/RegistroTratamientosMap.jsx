@@ -768,7 +768,7 @@ export default function RegistroTratamientosMap({
                       {fichaSeleccionada.horas.length > 0 && (
                         <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden">
                           <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 text-[10px] font-bold text-stone-500 dark:text-stone-400">
-                            <span>Cuadrícula Diaria</span>
+                            <span>Cuadrícula Diaria (7 días)</span>
                             <span className="truncate">
                               {semanaAmpliada.tieneDiasPrevios
                                 ? 'Toca celda gris para marcar opcional'
@@ -786,7 +786,7 @@ export default function RegistroTratamientosMap({
                                   {semanaAmpliada.dias.map((dia) => (
                                     <th
                                       key={dia.diaNumero}
-                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[78px] ${
+                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[74px] ${
                                         dia.esHoy
                                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                           : ''
@@ -858,7 +858,7 @@ export default function RegistroTratamientosMap({
                                                 ? 'Toca para alternar estado previo (Previo app / Cumplida / No cumplida)'
                                                 : undefined
                                             }
-                                            className={`w-full px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
+                                            className={`w-full min-h-[30px] px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
                                               celda.estado
                                             )} ${esPreviaEditable ? 'cursor-pointer' : ''}`}
                                           >

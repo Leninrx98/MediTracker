@@ -114,6 +114,7 @@ export default function Dashboard({ usuario }) {
 
     recargarTodo();
     window.addEventListener('meditracker:datos-actualizados', recargarTodo);
+    window.addEventListener('meditracker:adherencia-actualizada', recargarTodo);
 
     if (CurrencyService.necesitaSincronizacionHoy('USD_BCV')) {
       CurrencyService.sincronizarTasas().then((res) => {
@@ -123,7 +124,10 @@ export default function Dashboard({ usuario }) {
       });
     }
 
-    return () => window.removeEventListener('meditracker:datos-actualizados', recargarTodo);
+    return () => {
+      window.removeEventListener('meditracker:datos-actualizados', recargarTodo);
+      window.removeEventListener('meditracker:adherencia-actualizada', recargarTodo);
+    };
   }, [usuario?.username]);
 
   useEffect(() => {
@@ -645,7 +649,7 @@ export default function Dashboard({ usuario }) {
           </div>
 
           {statsAbierta && acumulada ? (
-            <div className="animate-voltear-ficha p-3.5 space-y-2.5 text-xs">
+            <div className="animate-voltear-ficha p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-500">
                   Cumplimiento Acumulado
@@ -712,8 +716,8 @@ export default function Dashboard({ usuario }) {
               </button>
             </div>
           ) : (
-            <div className="p-3 space-y-2 text-xs">
-              <div className="flex items-center justify-between pb-1.5 border-b border-stone-200/80 dark:border-stone-800 gap-2">
+            <div className="p-2.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between pb-1 border-b border-stone-200/80 dark:border-stone-800 gap-2">
                 <span className="text-stone-500 dark:text-stone-400 truncate">
                   {t.dosis || t.frecuencia || 'Según indicación'}
                 </span>
@@ -787,7 +791,7 @@ export default function Dashboard({ usuario }) {
                       onChange={(e) =>
                         setNotaRetrasoInline((prev) => ({ ...prev, texto: e.target.value }))
                       }
-                      className="flex-1 px-2 py-1 rounded-lg bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-700 text-[11px] text-stone-800 dark:text-stone-100 focus:outline-none"
+                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-700 text-[11px] text-stone-800 dark:text-stone-100 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -817,7 +821,7 @@ export default function Dashboard({ usuario }) {
                           type="button"
                           aria-disabled={celda.bloqueada}
                           onClick={(e) => handleToggleToma(t, celda.hora, celda.bloqueada, e)}
-                          className={`w-full p-2 rounded-xl border text-left transition ${
+                          className={`w-full min-h-[44px] p-2 rounded-xl border text-left transition ${
                             celda.bloqueada ? '' : 'active:scale-95'
                           } ${estilo.contenedor}`}
                         >
@@ -883,7 +887,7 @@ export default function Dashboard({ usuario }) {
           <div className="shrink-0 space-y-1.5">
             <div className="flex justify-between items-center gap-2">
               <div className="min-w-0">
-                <h2 className="text-lg landscape:text-base font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors truncate">
+                <h2 className="text-base sm:text-lg landscape:text-base font-bold text-stone-800 dark:text-stone-100 leading-tight transition-colors truncate">
                   Aquí y Ahora • {nombreMostrar}
                 </h2>
                 <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
@@ -1294,7 +1298,7 @@ export default function Dashboard({ usuario }) {
                 className="animate-enfocar-carta w-full max-w-[300px] landscape:max-w-none rounded-2xl border-2 border-amber-500 ring-4 ring-amber-400/20 shadow-lg text-left overflow-hidden bg-white dark:bg-stone-900 cursor-pointer transition-transform active:scale-[0.99]"
               >
                 <div
-                  className={`px-3.5 py-2 text-center border-b-2 ${
+                  className={`px-3.5 py-2 landscape:py-1.5 text-center border-b-2 ${
                     doctorSeleccionado.completadoHoy
                       ? 'bg-emerald-600 border-emerald-700 text-white'
                       : doctorSeleccionado.totalHoy === 0
@@ -1305,12 +1309,12 @@ export default function Dashboard({ usuario }) {
                   <span className="block text-[9px] font-black uppercase tracking-widest opacity-85 truncate">
                     {doctorSeleccionado.especialidad}
                   </span>
-                  <h3 className="text-base font-black leading-tight truncate mt-0.5">
+                  <h3 className="text-base landscape:text-sm font-black leading-tight truncate mt-0.5">
                     {doctorSeleccionado.medico}
                   </h3>
                 </div>
 
-                <div className="p-3 space-y-2 text-xs">
+                <div className="p-2.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-stone-500 dark:text-stone-400 font-medium">
                       Cumplimiento Hoy:
@@ -1350,12 +1354,12 @@ export default function Dashboard({ usuario }) {
               </div>
 
               <div className="animate-conector-t flex flex-col items-center landscape:hidden">
-                <div className="w-0.5 h-3.5 bg-amber-500/80" />
+                <div className="w-0.5 h-3 bg-amber-500/80" />
                 <div className="w-44 h-0.5 bg-amber-500/65 rounded-full" />
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 landscape:col-span-7 landscape:h-full flex flex-col justify-center overflow-hidden pt-2 landscape:pt-0">
+            <div className="flex-1 min-h-0 landscape:col-span-7 landscape:h-full flex flex-col justify-center overflow-y-auto no-scrollbar pt-1.5 landscape:pt-0">
               {doctorSeleccionado.itemsHoy.length === 0 ? (
                 <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-700 text-center space-y-2 max-w-sm w-full mx-auto">
                   <p className="text-xs font-bold text-stone-700 dark:text-stone-200">
@@ -1533,7 +1537,7 @@ export default function Dashboard({ usuario }) {
                   )}
                 </div>
               ) : (
-                <div className="space-y-2 max-w-sm mx-auto w-full">
+                <div className="space-y-2 max-w-sm mx-auto w-full my-auto">
                   {doctorSeleccionado.itemsHoy.length > 1 && (
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                       <button
