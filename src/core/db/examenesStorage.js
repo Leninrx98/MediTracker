@@ -1,5 +1,6 @@
 // Servicio de almacenamiento local aislado por usuario para Exámenes y Estudios Médicos
 import { AuthService } from '../auth/auth';
+import { sanitizeExamen } from '../security/sanitizer';
 
 const getExamenesKey = () => {
   const user = AuthService.getCurrentUser();
@@ -22,7 +23,7 @@ export const ExamenesStorageService = {
       const data = localStorage.getItem(getExamenesKey());
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error("Error al obtener exámenes:", error);
+      console.error('Error al obtener exámenes:', error);
       return [];
     }
   },
@@ -31,14 +32,16 @@ export const ExamenesStorageService = {
     try {
       const key = getExamenesKey();
       const examenes = ExamenesStorageService.getExamenes();
-      const actualizados = [
-        { id: Date.now(), fechaRegistro: new Date().toLocaleDateString(), ...nuevoExamen },
-        ...examenes
-      ];
+      const examenLimpio = sanitizeExamen({
+        id: Date.now(),
+        fechaRegistro: new Date().toLocaleDateString(),
+        ...nuevoExamen
+      });
+      const actualizados = [examenLimpio, ...examenes];
       localStorage.setItem(key, JSON.stringify(actualizados));
       return actualizados;
     } catch (error) {
-      console.error("Error al guardar examen:", error);
+      console.error('Error al guardar examen:', error);
       return null;
     }
   },
@@ -47,13 +50,14 @@ export const ExamenesStorageService = {
     try {
       const key = getExamenesKey();
       const examenes = ExamenesStorageService.getExamenes();
-      const actualizados = examenes.map(e =>
-        e.id === id ? { ...e, ...datosActualizados } : e
+      const datosLimpios = sanitizeExamen(datosActualizados);
+      const actualizados = examenes.map((e) =>
+        e.id === id ? { ...e, ...datosLimpios } : e
       );
       localStorage.setItem(key, JSON.stringify(actualizados));
       return actualizados;
     } catch (error) {
-      console.error("Error al actualizar examen:", error);
+      console.error('Error al actualizar examen:', error);
       return [];
     }
   },
@@ -62,11 +66,11 @@ export const ExamenesStorageService = {
     try {
       const key = getExamenesKey();
       const examenes = ExamenesStorageService.getExamenes();
-      const filtrados = examenes.filter(e => e.id !== id);
+      const filtrados = examenes.filter((e) => e.id !== id);
       localStorage.setItem(key, JSON.stringify(filtrados));
       return filtrados;
     } catch (error) {
-      console.error("Error al eliminar examen:", error);
+      console.error('Error al eliminar examen:', error);
       return [];
     }
   }

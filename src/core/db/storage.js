@@ -1,5 +1,6 @@
 // Servicio de almacenamiento local aislado por usuario para MediTracker
 import { AuthService } from '../auth/auth';
+import { sanitizeTratamiento, sanitizeNotaBitacora } from '../security/sanitizer';
 
 const getScopedKeyForUser = (username, baseKey) => {
   const userNorm = username ? username.toLowerCase().trim() : 'default';
@@ -43,11 +44,12 @@ export const StorageService = {
   // Guardar un nuevo tratamiento (soporta modoTemporal: 'nuevo' | 'en_curso' | 'historial')
   saveTratamiento: (nuevoTratamiento) => {
     try {
-      const idGenerado = nuevoTratamiento.id || Date.now() + Math.floor(Math.random() * 1000);
+      const datosLimpios = sanitizeTratamiento(nuevoTratamiento);
+      const idGenerado = datosLimpios.id || Date.now() + Math.floor(Math.random() * 1000);
       const registroBase = {
         id: idGenerado,
         fechaInicio: new Date().toLocaleDateString(),
-        ...nuevoTratamiento
+        ...datosLimpios
       };
 
       // Modo 3: Historial médico finalizado (Expediente) -> va directo al archivo histórico sin activar alarmas
@@ -92,12 +94,13 @@ export const StorageService = {
   // Actualizar tratamiento existente y auditar cambios de dosis/pauta en bitácora clínica
   actualizarTratamiento: (id, datosActualizados) => {
     try {
+      const datosLimpios = sanitizeTratamiento(datosActualizados);
       const key = getScopedKey('tratamientos');
       const tratamientos = StorageService.getTratamientos();
       const previo = tratamientos.find((t) => t.id === id);
 
       const actualizados = tratamientos.map((t) =>
-        t.id === id ? { ...t, ...datosActualizados } : t
+        t.id === id ? { ...t, ...datosLimpios } : t
       );
       localStorage.setItem(key, JSON.stringify(actualizados));
 
@@ -105,16 +108,16 @@ export const StorageService = {
       if (previo) {
         const dosisAnterior = (previo.dosis || '').trim();
         const dosisNueva =
-          datosActualizados.dosis !== undefined ? (datosActualizados.dosis || '').trim() : dosisAnterior;
+          datosLimpios.dosis !== undefined ? (datosLimpios.dosis || '').trim() : dosisAnterior;
         const frecAnterior = (previo.frecuencia || '').trim();
         const frecNueva =
-          datosActualizados.frecuencia !== undefined
-            ? (datosActualizados.frecuencia || '').trim()
+          datosLimpios.frecuencia !== undefined
+            ? (datosLimpios.frecuencia || '').trim()
             : frecAnterior;
         const intervAnterior = previo.intervaloHoras ?? null;
         const intervNuevo =
-          datosActualizados.intervaloHoras !== undefined
-            ? datosActualizados.intervaloHoras
+          datosLimpios.intervaloHoras !== undefined
+            ? datosLimpios.intervaloHoras
             : intervAnterior;
 
         const huboCambioPosologia =
@@ -135,18 +138,18 @@ export const StorageService = {
 
           const keyBitacora = getScopedKey('bitacora');
           const bitacora = StorageService.getBitacora();
-          const eventoCambio = {
+          const eventoCambio = sanitizeNotaBitacora({
             id: Date.now() + Math.floor(Math.random() * 100),
             fecha: new Date().toISOString(),
             categoria: 'Cambio de Dosis',
             esEventoSistema: true,
             tratamientoId: previo.id,
-            medicamento: datosActualizados.medicamento || previo.medicamento,
-            medico: datosActualizados.medico || previo.medico,
-            especialidad: datosActualizados.especialidad || previo.especialidad,
-            titulo: `Ajuste de tratamiento: ${datosActualizados.medicamento || previo.medicamento}`,
+            medicamento: datosLimpios.medicamento || previo.medicamento,
+            medico: datosLimpios.medico || previo.medico,
+            especialidad: datosLimpios.especialidad || previo.especialidad,
+            titulo: `Ajuste de tratamiento: ${datosLimpios.medicamento || previo.medicamento}`,
             descripcion: detallesCambio.join(' • ')
-          };
+          });
           localStorage.setItem(keyBitacora, JSON.stringify([eventoCambio, ...bitacora]));
         }
       }
@@ -223,10 +226,12 @@ export const StorageService = {
       localStorage.setItem(keyTratamientos, JSON.stringify(nuevosTratamientos));
 
       const historial = StorageService.getHistorial();
-      const nuevoHistorial = [
-        { ...aArchivar, estatus, fechaCierre: new Date().toLocaleDateString() },
-        ...historial
-      ];
+      const registroArchivado = sanitizeTratamiento({
+        ...aArchivar,
+        estatus,
+        fechaCierre: new Date().toLocaleDateString()
+      });
+      const nuevoHistorial = [registroArchivado, ...historial];
       localStorage.setItem(keyHistorial, JSON.stringify(nuevoHistorial));
       emitirCambioDatos();
     } catch (error) {
@@ -264,10 +269,12 @@ export const StorageService = {
     try {
       const key = getScopedKey('bitacora');
       const bitacora = StorageService.getBitacora();
-      const nuevaBitacora = [
-        { id: Date.now() + Math.floor(Math.random() * 100), fecha: new Date().toISOString(), ...nota },
-        ...bitacora
-      ];
+      const notaLimpia = sanitizeNotaBitacora({
+        id: Date.now() + Math.floor(Math.random() * 100),
+        fecha: new Date().toISOString(),
+        ...nota
+      });
+      const nuevaBitacora = [notaLimpia, ...bitacora];
       localStorage.setItem(key, JSON.stringify(nuevaBitacora));
       emitirCambioDatos();
       return nuevaBitacora;

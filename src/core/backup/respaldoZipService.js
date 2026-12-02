@@ -1,18 +1,26 @@
 // Servicio Integral de Copia de Seguridad (.zip) para MediTracker
 // Empaqueta datos clínicos (localStorage) + documentos PDF/imágenes (IndexedDB)
-// y los comparte/guarda de forma nativa en Android o web sin exponer tecnicismos.
+// con validación anti Prototype Pollution, Zip-Slip y magic bytes.
 import JSZip from 'jszip';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AuthService } from '../auth/auth';
+import {
+  safeJsonParse,
+  isSafeZipEntryPath,
+  validateBackupPayload,
+  validateRestoredBinaryFile,
+  MAX_BACKUP_JSON_BYTES
+} from '../security/sanitizer';
 
 const PREFIJO_CLAVE_LEGACY = 'meditracker_';
 const CLAVES_GLOBALES_EXCLUIDAS = new Set([
   'meditracker_users',
   'meditracker_current_user',
   'meditracker_session',
-  'meditracker_theme'
+  'meditracker_theme',
+  'meditracker_legal_accepted'
 ]);
 
 const esPlataformaNativa = () => {
@@ -159,7 +167,6 @@ const leerTodosRegistrosDeDb = (dbName) => {
 
     let creadaNueva = false;
     req.onupgradeneeded = () => {
-      // Si la base no existía, abortamos para no dejar bases vacías huérfanas
       creadaNueva = true;
       try {
         req.transaction?.abort();
@@ -306,14 +313,12 @@ export const RespaldoZipService = {
       for (let i = 0; i < registrosDocs.length; i++) {
         const reg = registrosDocs[i];
         const val = reg.value;
-        const idDoc = String(reg.key ?? `doc_${i + 1}`);
         const nombreOriginal =
           val?.nombreArchivo || val?.fileName || val?.nombre || `documento_${i + 1}.pdf`;
         const nombreSeguro = `${i + 1}_${sanitizarNombreArchivo(
           nombreOriginal.replace(/\.[^.]+$/, '')
         )}.pdf`;
 
-        // Detectar dónde vive el contenido binario/base64 dentro del objeto guardado
         const candidatoArchivo =
           val?.blob || val?.archivo || val?.pdfData || val?.dataUrl || val?.contenido || val;
         const normalizado = await normalizarContenidoArchivo(candidatoArchivo);
@@ -325,7 +330,6 @@ export const RespaldoZipService = {
             carpetaDocs.file(nombreSeguro, normalizado.data);
           }
 
-          // Guardar metadatos sin duplicar el blob pesado dentro de database.json
           const metadatosLimpios =
             typeof val === 'object' && val !== null && !(val instanceof Blob)
               ? { ...val }
@@ -357,7 +361,6 @@ export const RespaldoZipService = {
             metadatos: metadatosLimpios
           });
         } else {
-          // Registro puramente estructurado en IndexedDB
           manifiestoDocs.push({
             dbName: reg.dbName,
             storeName: reg.storeName,
@@ -459,7 +462,7 @@ export const RespaldoZipService = {
     }
   },
 
-  // Restaura un respaldo .zip (o archivo .json antiguo) en el perfil activo
+  // Restaura un respaldo .zip (o archivo .json antiguo) validando esquema, rutas y firmas binarias
   restaurarCopiaSeguridad: async (archivo) => {
     if (!archivo) {
       return { ok: false, error: 'Selecciona un archivo de respaldo válido.' };
@@ -469,11 +472,25 @@ export const RespaldoZipService = {
       const { username } = obtenerUsuarioActivo();
       const nombreLower = (archivo.name || '').toLowerCase();
 
-      let payload = null;
+      let payloadCrudo = null;
       let zipCargado = null;
 
       if (nombreLower.endsWith('.zip')) {
         zipCargado = await JSZip.loadAsync(archivo);
+
+        // 1. Verificar que ninguna entrada del .zip contenga traversal (Zip-Slip)
+        const entradasZip = Object.keys(zipCargado.files);
+        for (const entryName of entradasZip) {
+          const entryObj = zipCargado.files[entryName];
+          if (entryObj?.dir && entryName === 'documentos/') continue;
+          if (!isSafeZipEntryPath(entryName)) {
+            return {
+              ok: false,
+              error: 'El archivo comprimido contiene rutas no válidas y fue bloqueado por seguridad.'
+            };
+          }
+        }
+
         const archivoDb = zipCargado.file('database.json');
         if (!archivoDb) {
           return {
@@ -481,107 +498,116 @@ export const RespaldoZipService = {
             error: 'El archivo seleccionado no contiene un respaldo válido de MediTracker.'
           };
         }
+
         const textoDb = await archivoDb.async('string');
-        payload = JSON.parse(textoDb);
+        payloadCrudo = safeJsonParse(textoDb);
       } else {
-        // Compatibilidad transparente con respaldos anteriores en texto
+        if (archivo.size > MAX_BACKUP_JSON_BYTES) {
+          return {
+            ok: false,
+            error: 'El archivo de respaldo supera el tamaño máximo permitido (10 MB).'
+          };
+        }
         const textoPlano = await archivo.text();
-        payload = JSON.parse(textoPlano);
+        payloadCrudo = safeJsonParse(textoPlano);
       }
 
-      if (!payload || typeof payload !== 'object') {
+      // 2. Validar esquema, tipos de datos y sanitizar XSS / Prototype Pollution
+      const validacion = validateBackupPayload(payloadCrudo);
+      if (!validacion.valid) {
         return {
           ok: false,
-          error: 'No se pudo leer el contenido del respaldo seleccionado.'
+          error: validacion.error
         };
       }
 
-      // 1. Restaurar registros clínicos en localStorage bajo el perfil activo
-      const datosPerfil = payload.datosPerfil || payload;
-      let clavesRestauradas = 0;
+      const { datosPerfil, manifiestoDocumentos } = validacion.sanitizedPayload;
 
-      Object.entries(datosPerfil).forEach(([subClave, valorSerializado]) => {
-        if (
-          ['app', 'versionEsquema', 'fechaCreacionISO', 'usuarioOrigen', 'manifiestoDocumentos'].includes(
-            subClave
-          )
-        ) {
-          return;
+      // 3. Validar integridad binaria (magic bytes y tamaño) de todos los documentos antes de escribir
+      const archivosBinariosVerificados = [];
+      if (zipCargado && manifiestoDocumentos.length > 0) {
+        for (const itemDoc of manifiestoDocumentos) {
+          if (!itemDoc.rutaZip) {
+            archivosBinariosVerificados.push({ itemDoc, buffer: null });
+            continue;
+          }
+
+          const entradaZip = zipCargado.file(itemDoc.rutaZip);
+          if (!entradaZip) continue;
+
+          const buffer = await entradaZip.async('arraybuffer');
+          const checkBinario = validateRestoredBinaryFile(buffer, itemDoc.mimeType);
+          if (!checkBinario.valid) {
+            return {
+              ok: false,
+              error: checkBinario.error
+            };
+          }
+
+          archivosBinariosVerificados.push({ itemDoc, buffer });
         }
+      }
+
+      // 4. Escribir registros clínicos sanitizados en localStorage bajo el perfil activo
+      let clavesRestauradas = 0;
+      Object.entries(datosPerfil).forEach(([subClave, valorSerializado]) => {
         if (valorSerializado === null || valorSerializado === undefined) return;
 
-        const valorFinal =
-          typeof valorSerializado === 'string'
-            ? valorSerializado
-            : JSON.stringify(valorSerializado);
-
         if (subClave === '__adherencia__') {
-          localStorage.setItem(`meditracker_adherencia_${username}`, valorFinal);
+          localStorage.setItem(`meditracker_adherencia_${username}`, valorSerializado);
           clavesRestauradas++;
         } else {
-          localStorage.setItem(`meditracker_${username}_${subClave}`, valorFinal);
+          localStorage.setItem(`meditracker_${username}_${subClave}`, valorSerializado);
           clavesRestauradas++;
         }
       });
 
-      // 2. Restaurar documentos adjuntos en IndexedDB si vienen en el paquete .zip
+      // 5. Restaurar documentos verificados en IndexedDB
       let documentosRestaurados = 0;
-      const manifiestoDocs = Array.isArray(payload.manifiestoDocumentos)
-        ? payload.manifiestoDocumentos
-        : [];
+      for (const { itemDoc, buffer } of archivosBinariosVerificados) {
+        if (buffer) {
+          const mime = itemDoc.mimeType || 'application/pdf';
+          const blobRestaurado = new Blob([buffer], { type: mime });
 
-      if (zipCargado && manifiestoDocs.length > 0) {
-        for (const itemDoc of manifiestoDocs) {
-          if (!itemDoc?.dbName || !itemDoc?.storeName) continue;
-
-          if (itemDoc.rutaZip) {
-            const entradaZip = zipCargado.file(itemDoc.rutaZip);
-            if (!entradaZip) continue;
-
-            const buffer = await entradaZip.async('arraybuffer');
-            const mime = itemDoc.mimeType || 'application/pdf';
-            const blobRestaurado = new Blob([buffer], { type: mime });
-
-            let valorARestaurar;
-            if (itemDoc.esBlobDirecto || itemDoc.campoOrigen === 'directo') {
-              valorARestaurar = blobRestaurado;
-            } else if (itemDoc.campoOrigen === 'dataUrl' || itemDoc.campoOrigen === 'pdfData') {
-              const b64 = arrayBufferABase64(buffer);
-              valorARestaurar = {
-                ...(itemDoc.metadatos || {}),
-                [itemDoc.campoOrigen]: `data:${mime};base64,${b64}`
-              };
-            } else {
-              const campo = itemDoc.campoOrigen || 'blob';
-              valorARestaurar = {
-                ...(itemDoc.metadatos || {}),
-                [campo]: blobRestaurado
-              };
-            }
-
-            const okDb = await escribirRegistroEnDb(
-              itemDoc.dbName,
-              itemDoc.storeName,
-              itemDoc.key,
-              valorARestaurar
-            );
-            if (okDb) documentosRestaurados++;
-          } else if (itemDoc.valorDirecto !== undefined) {
-            const okDb = await escribirRegistroEnDb(
-              itemDoc.dbName,
-              itemDoc.storeName,
-              itemDoc.key,
-              itemDoc.valorDirecto
-            );
-            if (okDb) documentosRestaurados++;
+          let valorARestaurar;
+          if (itemDoc.esBlobDirecto || itemDoc.campoOrigen === 'directo') {
+            valorARestaurar = blobRestaurado;
+          } else if (itemDoc.campoOrigen === 'dataUrl' || itemDoc.campoOrigen === 'pdfData') {
+            const b64 = arrayBufferABase64(buffer);
+            valorARestaurar = {
+              ...(itemDoc.metadatos || {}),
+              [itemDoc.campoOrigen]: `data:${mime};base64,${b64}`
+            };
+          } else {
+            const campo = itemDoc.campoOrigen || 'blob';
+            valorARestaurar = {
+              ...(itemDoc.metadatos || {}),
+              [campo]: blobRestaurado
+            };
           }
+
+          const okDb = await escribirRegistroEnDb(
+            itemDoc.dbName,
+            itemDoc.storeName,
+            itemDoc.key,
+            valorARestaurar
+          );
+          if (okDb) documentosRestaurados++;
+        } else if (itemDoc.valorDirecto !== undefined) {
+          const okDb = await escribirRegistroEnDb(
+            itemDoc.dbName,
+            itemDoc.storeName,
+            itemDoc.key,
+            itemDoc.valorDirecto
+          );
+          if (okDb) documentosRestaurados++;
         }
       }
 
       if (clavesRestauradas === 0 && documentosRestaurados === 0) {
         return {
           ok: false,
-          error: 'El archivo seleccionado no contenía registros médicos para restaurar.'
+          error: 'El archivo seleccionado no contenía registros médicos válidos para restaurar.'
         };
       }
 
@@ -597,14 +623,17 @@ export const RespaldoZipService = {
         documentosRestaurados,
         mensaje:
           documentosRestaurados > 0
-            ? `Tu historial y ${documentosRestaurados} documento(s) médico(s) se restauraron correctamente.`
-            : 'Tu historial clínico se restauró correctamente.'
+            ? `Tu historial y ${documentosRestaurados} documento(s) médico(s) se restauraron de forma segura.`
+            : 'Tu historial clínico se restauró de forma segura.'
       };
     } catch (error) {
       console.error('Error restaurando copia de seguridad:', error);
       return {
         ok: false,
-        error: 'El archivo está dañado o no corresponde a una copia de seguridad de MediTracker.'
+        error:
+          error?.message && error.message.includes('estructura no segura')
+            ? error.message
+            : 'El archivo está dañado o no corresponde a una copia de seguridad válida de MediTracker.'
       };
     }
   }

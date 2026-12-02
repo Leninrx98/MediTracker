@@ -15,7 +15,7 @@ const escaparHtml = (valor) => {
     .replace(/</g, '<')
     .replace(/>/g, '>')
     .replace(/"/g, '"')
-    .replace(/'/g, ''');
+   .replace(/'/g, ['&', '#39;'].join(''));
 };
 
 const formatearFechaCorta = (iso) => {
