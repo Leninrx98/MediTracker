@@ -22,7 +22,6 @@ import {
   Table2,
   GitCommitHorizontal,
   Layers,
-  CalendarRange,
   BrainCircuit
 } from 'lucide-react';
 import { StorageService } from '../../core/db/storage';
@@ -41,6 +40,7 @@ import ModalConfirmarBorrado from '../../shared/ui/ModalConfirmarBorrado';
 import ModalGenerarQR from '../../shared/ui/ModalGenerarQR';
 import ModalEscanerPdf from '../shared/ModalEscanerPdf';
 import RegistroTratamientosMap from './RegistroTratamientosMap';
+import LineaTiempoClinica from './LineaTiempoClinica';
 
 const DIAS_SEMANA_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -207,6 +207,7 @@ export default function Tratamientos() {
   const [tratamientos, setTratamientos] = useState([]);
   const [historial, setHistorial] = useState([]);
   const [bitacora, setBitacora] = useState([]);
+  const [examenes, setExamenes] = useState([]);
   const [tasasActuales, setTasasActuales] = useState(() => CurrencyService.getTasas());
 
   const [submodulo, setSubmodulo] = useState(() => searchParams.get('tab') || 'dashboard');
@@ -245,6 +246,9 @@ export default function Tratamientos() {
     setTratamientos(StorageService.getTratamientos());
     setHistorial(StorageService.getHistorial());
     setBitacora(StorageService.getBitacora());
+    setExamenes(
+      ExamenesStorageService?.getExamenes ? ExamenesStorageService.getExamenes() : []
+    );
     setTasasActuales(CurrencyService.getTasas());
     setTickMatrices((n) => n + 1);
   };
@@ -504,85 +508,6 @@ export default function Tratamientos() {
     );
   }, [fichaSeleccionada, semanaDetalleAbierta]);
 
-  const eventosTimeline = useMemo(() => {
-    const eventos = [];
-
-    tratamientosFiltrados.forEach((t) => {
-      const vig = obtenerProgresoVigencia(t);
-      const diaSemInicio = obtenerDiaSemanaCorto(vig.inicioISO);
-      eventos.push({
-        id: `inicio_${t.id}`,
-        fechaOrden: `${vig.inicioISO}T08:00:00`,
-        fechaEtiqueta: `${diaSemInicio ? `${diaSemInicio} ` : ''}${vig.inicioISO}`,
-        tipo: 'INICIO',
-        titulo: `Inicio: ${t.medicamento}`,
-        detalle: `${t.dosis || 'Dosis indicada'} • ${
-          vig.diasTotales
-            ? `Duración: ${vig.diasTotales} días (hasta ${vig.finISO})`
-            : 'Tratamiento continuo'
-        }`,
-        medico: t.medico,
-        especialidad: t.especialidad
-      });
-
-      if (vig.finISO) {
-        const diaSemFin = obtenerDiaSemanaCorto(vig.finISO);
-        eventos.push({
-          id: `fin_${t.id}`,
-          fechaOrden: `${vig.finISO}T23:59:00`,
-          fechaEtiqueta: `${diaSemFin ? `${diaSemFin} ` : ''}${vig.finISO}`,
-          tipo: vig.finalizado ? 'COMPLETADO' : 'META',
-          titulo: vig.finalizado
-            ? `Finalizado: ${t.medicamento}`
-            : `Cierre programado: ${t.medicamento}`,
-          detalle: `Día ${vig.diaActual} de ${vig.diasTotales} (${vig.porcentajeTiempo}% del calendario)`,
-          medico: t.medico,
-          especialidad: t.especialidad
-        });
-      }
-
-      const matriz = AdherenciaService.generarMatrizTratamiento(t);
-      matriz.etiquetasAmarillas.forEach((am, idx) => {
-        const diaSemAm = obtenerDiaSemanaCorto(am.fechaISO);
-        eventos.push({
-          id: `amarillo_${t.id}_${am.fechaISO}_${am.hora}_${idx}`,
-          fechaOrden: `${am.fechaISO}T${am.hora}:00`,
-          fechaEtiqueta: `${diaSemAm ? `${diaSemAm} ` : ''}${am.fechaISO} • ${am.hora}`,
-          tipo: 'AMARILLO',
-          titulo: `Toma fuera de hora (+5m): ${t.medicamento}`,
-          detalle: am.notaContexto || 'Sin nota de contexto registrada aún.',
-          medico: t.medico,
-          especialidad: t.especialidad
-        });
-      });
-    });
-
-    bitacora.forEach((nota) => {
-      const medNorm = (normalizarTexto(nota.medico) || '').toLowerCase();
-      if (filtroMedico !== 'TODOS' && medNorm !== filtroMedico) return;
-      eventos.push({
-        id: `nota_${nota.id}`,
-        fechaOrden: nota.fecha || '',
-        fechaEtiqueta: nota.fecha
-          ? new Date(nota.fecha).toLocaleDateString('es-VE', {
-              weekday: 'short',
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric'
-            })
-          : '',
-        tipo: 'OBSERVACION',
-        titulo:
-          nota.titulo || (nota.medicamento ? `Nota: ${nota.medicamento}` : 'Observación clínica'),
-        detalle: nota.descripcion || nota.texto || '',
-        medico: nota.medico,
-        especialidad: nota.especialidad
-      });
-    });
-
-    return eventos.sort((a, b) => (b.fechaOrden || '').localeCompare(a.fechaOrden || ''));
-  }, [tratamientosFiltrados, bitacora, filtroMedico, tickMatrices]);
-
   const handleGuardarContextoAmarillo = (e) => {
     e.preventDefault();
     if (!contextoEditando) return;
@@ -656,7 +581,7 @@ export default function Tratamientos() {
     const res = AlarmService.descargarAlarmasICS(tratamiento);
     if (res.ok) {
       setAlertaAlarma(
-        `Archivo de alarmas generado para ${tratamiento.medicamento}. Ábrelo para añadirlo al calendario/reloj de tu teléfono.`
+        `Recordatorios creados para ${tratamiento.medicamento}. Ábrelos para añadirlos al reloj de tu teléfono.`
       );
     } else {
       setAlertaAlarma(res.error);
@@ -931,68 +856,14 @@ export default function Tratamientos() {
         )}
 
         {submodulo === 'timeline' && (
-          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
-            <div className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl border border-stone-200 dark:border-stone-700/70 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100">
-                    Línea de Tiempo Clínica
-                  </h3>
-                  <p className="text-[11px] text-stone-400">
-                    {filtroMedico === 'TODOS'
-                      ? 'Evolución cronológica de todos los especialistas'
-                      : `Seguimiento con ${normalizarTexto(filtroMedico)}`}
-                  </p>
-                </div>
-                <CalendarRange size={18} className="text-amber-500" />
-              </div>
-
-              {eventosTimeline.length === 0 ? (
-                <p className="text-xs text-stone-400 text-center py-6">
-                  Aún no hay hitos registrados en la línea de tiempo.
-                </p>
-              ) : (
-                <div className="relative pl-5 border-l-2 border-amber-500/40 space-y-4 ml-1">
-                  {eventosTimeline.map((ev) => {
-                    const colorPunto =
-                      ev.tipo === 'INICIO'
-                        ? 'bg-emerald-500'
-                        : ev.tipo === 'AMARILLO'
-                          ? 'bg-amber-400'
-                          : ev.tipo === 'COMPLETADO'
-                            ? 'bg-emerald-400'
-                            : 'bg-stone-400';
-
-                    return (
-                      <div key={ev.id} className="relative">
-                        <span
-                          className={`absolute -left-[25px] top-1.5 w-3 h-3 rounded-full ring-4 ring-stone-100 dark:ring-stone-900 ${colorPunto}`}
-                        />
-                        <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700/70 space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-[10px]">
-                            <span className="font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                              {ev.fechaEtiqueta}
-                            </span>
-                            {ev.medico && (
-                              <span className="text-stone-400 font-semibold truncate">{ev.medico}</span>
-                            )}
-                          </div>
-                          <h4 className="text-xs font-bold text-stone-800 dark:text-stone-100">
-                            {ev.titulo}
-                          </h4>
-                          {ev.detalle && (
-                            <p className="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">
-                              {ev.detalle}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+          <LineaTiempoClinica
+            tratamientos={tratamientosFiltrados}
+            historial={historial}
+            bitacora={bitacora}
+            examenes={examenes}
+            filtroMedico={filtroMedico}
+            onEditarContextoAmarillo={setContextoEditando}
+          />
         )}
 
         {submodulo === 'fichas' && (
@@ -1104,7 +975,7 @@ export default function Tratamientos() {
                                     <button
                                       onClick={() => handleExportarAlarma(t)}
                                       className="text-amber-500 hover:bg-amber-500/10 p-1.5 rounded-lg transition"
-                                      title="Exportar alarmas al teléfono (.ics)"
+                                      title="Añadir recordatorios al reloj del teléfono"
                                     >
                                       <Bell size={15} />
                                     </button>
@@ -1487,7 +1358,7 @@ export default function Tratamientos() {
           >
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-500">
-                Etiqueta Amarilla • Contexto Clínico
+                Nota para el Especialista • Contexto de Toma
               </span>
               <h4 className="text-sm font-bold text-stone-800 dark:text-stone-100 mt-0.5">
                 {contextoEditando.medicamento} ({obtenerDiaSemanaCorto(contextoEditando.fechaISO)}{' '}
@@ -1498,7 +1369,7 @@ export default function Tratamientos() {
             <textarea
               rows={3}
               autoFocus
-              placeholder="Ej. Estaba en la calle sin el medicamento, lo apliqué 20 min después..."
+              placeholder="Ej. Estaba fuera de casa sin el medicamento, lo apliqué 20 min después..."
               value={contextoEditando.texto}
               onChange={(e) =>
                 setContextoEditando((prev) => ({ ...prev, texto: e.target.value }))
@@ -1518,7 +1389,7 @@ export default function Tratamientos() {
                 type="submit"
                 className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold"
               >
-                Guardar Contexto
+                Guardar Nota
               </button>
             </div>
           </form>
