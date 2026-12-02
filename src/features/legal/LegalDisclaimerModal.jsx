@@ -35,13 +35,13 @@ export default function LegalDisclaimerModal({ onAceptar }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-disclaimer-title"
-      className="fixed inset-0 z-[100] bg-stone-950/85 backdrop-blur-xs flex items-center justify-center p-3.5 overflow-y-auto"
+      className="fixed inset-0 z-[100] h-dvh max-h-dvh bg-stone-950/85 backdrop-blur-xs flex items-center justify-center safe-area-modal overflow-hidden"
     >
-      <div className="w-full max-w-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+      <div className="w-full max-w-md landscape:max-w-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-full">
         {/* Cabecera */}
-        <div className="bg-stone-100 dark:bg-stone-800/90 border-b border-stone-200 dark:border-stone-700/70 px-5 py-4 flex items-center gap-3 shrink-0">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500 text-stone-950 flex items-center justify-center shrink-0 shadow-xs">
-            <ShieldCheck size={22} />
+        <div className="bg-stone-100 dark:bg-stone-800/90 border-b border-stone-200 dark:border-stone-700/70 px-5 py-3.5 landscape:py-2.5 flex items-center gap-3 shrink-0">
+          <div className="w-10 h-10 landscape:w-8 landscape:h-8 rounded-2xl bg-amber-500 text-stone-950 flex items-center justify-center shrink-0 shadow-xs">
+            <ShieldCheck size={20} />
           </div>
           <div className="min-w-0">
             <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400">
@@ -49,7 +49,7 @@ export default function LegalDisclaimerModal({ onAceptar }) {
             </span>
             <h2
               id="legal-disclaimer-title"
-              className="text-base font-extrabold text-stone-800 dark:text-stone-100 leading-tight"
+              className="text-base landscape:text-sm font-extrabold text-stone-800 dark:text-stone-100 leading-tight truncate"
             >
               Antes de comenzar en MediTracker
             </h2>
@@ -57,13 +57,13 @@ export default function LegalDisclaimerModal({ onAceptar }) {
         </div>
 
         {/* Contenido desplazable */}
-        <div className="p-5 overflow-y-auto no-scrollbar space-y-3">
+        <div className="p-4 landscape:p-3 overflow-y-auto no-scrollbar space-y-2.5 flex-1 min-h-0">
           <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
             Para proteger tu bienestar y tu privacidad, lee y confirma estas condiciones básicas
             de uso antes de ingresar a tu expediente:
           </p>
 
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 landscape:grid-cols-2 gap-2.5">
             {LEGAL_CONSENT_POINTS.map((punto) => {
               const Icono = ICONOS_PUNTOS[punto.id] || ShieldCheck;
               const esAlerta = punto.id === 'no_diagnostico' || punto.id === 'no_emergencias';
@@ -71,7 +71,7 @@ export default function LegalDisclaimerModal({ onAceptar }) {
               return (
                 <div
                   key={punto.id}
-                  className={`p-3 rounded-2xl border flex items-start gap-2.5 ${
+                  className={`p-3 landscape:p-2.5 rounded-2xl border flex items-start gap-2.5 ${
                     esAlerta
                       ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200/80 dark:border-amber-800/50'
                       : 'bg-stone-50 dark:bg-stone-800/70 border-stone-200/80 dark:border-stone-700/70'
@@ -101,7 +101,7 @@ export default function LegalDisclaimerModal({ onAceptar }) {
         </div>
 
         {/* Pie y botón de aceptación explícita */}
-        <div className="p-4 bg-stone-50 dark:bg-stone-800/60 border-t border-stone-200 dark:border-stone-800 space-y-3 shrink-0">
+        <div className="p-4 landscape:p-3 bg-stone-50 dark:bg-stone-800/60 border-t border-stone-200 dark:border-stone-800 space-y-2.5 landscape:space-y-2 shrink-0">
           <label className="flex items-start gap-2.5 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -119,7 +119,7 @@ export default function LegalDisclaimerModal({ onAceptar }) {
             type="button"
             disabled={!confirmadoCheck}
             onClick={handleConfirmar}
-            className="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-stone-950 text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-2"
+            className="w-full py-2.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-stone-950 text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-2"
           >
             <CheckCircle2 size={16} />
             <span>Entiendo y acepto</span>

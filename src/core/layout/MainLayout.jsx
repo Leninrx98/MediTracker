@@ -197,8 +197,8 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   ];
 
   return (
-    <div className="bg-stone-200/70 dark:bg-stone-950 h-dvh flex justify-center overflow-hidden transition-colors duration-300">
-      <div className="w-full max-w-md landscape:max-w-5xl bg-stone-50 dark:bg-stone-900 h-full flex flex-col relative shadow-xl overflow-hidden border-x border-stone-200/80 dark:border-stone-800/80 transition-colors duration-300">
+    <div className="bg-stone-200/70 dark:bg-stone-950 h-dvh max-h-dvh flex justify-center overflow-hidden transition-colors duration-300">
+      <div className="w-full max-w-md landscape:max-w-5xl bg-stone-50 dark:bg-stone-900 h-full max-h-dvh flex flex-col relative shadow-xl overflow-hidden border-x border-stone-200/80 dark:border-stone-800/80 transition-colors duration-300">
         
         {/* Fondo oscuro al abrir el menú lateral */}
         {drawerAbierto && (
@@ -211,7 +211,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
 
         {/* Drawer Lateral Izquierdo con Safe Areas superior, lateral e inferior */}
         <aside
-          className={`absolute top-0 left-0 h-full w-72 max-w-[86vw] bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ${
+          className={`absolute top-0 left-0 h-full w-72 max-w-[86vw] bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] ${
             drawerAbierto ? 'translate-x-0' : '-translate-x-full'
           }`}
           aria-label="Menú lateral de perfiles, especialistas y copia de seguridad"
@@ -605,7 +605,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
         />
 
         {/* Header Principal Unificado con Safe Area superior y lateral (Notch / StatusBar / Cámara frontal) */}
-        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 landscape:pt-[max(0.375rem,env(safe-area-inset-top))] landscape:pb-1.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] shadow-xs z-10 flex justify-between items-center transition-colors duration-300">
+        <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 safe-area-header pb-2.5 landscape:pb-1.5 shadow-xs z-10 flex justify-between items-center gap-2 transition-colors duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -616,8 +616,8 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
             >
               <Menu size={18} />
             </button>
-            <div className="min-w-0 flex items-baseline gap-2">
-              <h1 className="text-lg landscape:text-base font-extrabold leading-tight text-stone-800 dark:text-stone-100 truncate">
+            <div className="min-w-0 flex flex-col landscape:flex-row landscape:items-baseline landscape:gap-2">
+              <h1 className="text-base sm:text-lg landscape:text-base font-extrabold leading-tight text-stone-800 dark:text-stone-100 truncate">
                 MediTracker
               </h1>
               <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">
