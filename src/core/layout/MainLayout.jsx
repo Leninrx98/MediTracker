@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import { AuthService } from '../auth/auth';
-import { BackupService } from '../db/backupService';
+import { RespaldoZipService } from '../backup/respaldoZipService';
 import { CatalogoService } from '../db/catalogoService';
 import { FichaClinicaService } from '../reports/fichaClinicaService';
 import { ThemeService } from '../theme/themeService';
@@ -10,7 +10,7 @@ import {
   LogOut,
   Menu,
   X,
-  Database,
+  ShieldCheck,
   Download,
   Upload,
   Receipt,
@@ -31,6 +31,10 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const navigate = useNavigate();
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [mensajeBackup, setMensajeBackup] = useState(null);
+  const [procesandoBackup, setProcesandoBackup] = useState(null); // 'guardando' | 'recuperando' | null
+  const [ultimoRespaldo, setUltimoRespaldo] = useState(() =>
+    RespaldoZipService.obtenerFechaUltimoRespaldo()
+  );
   const [temaPreferido, setTemaPreferido] = useState(() => ThemeService.getPreferencia());
   const fileInputRef = useRef(null);
 
@@ -49,6 +53,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const refrescarDatosDrawer = () => {
     setPerfilesDisponibles(AuthService.getAllUsers());
     setEspecialistasActivos(CatalogoService.getPerfilesMedicos());
+    setUltimoRespaldo(RespaldoZipService.obtenerFechaUltimoRespaldo());
   };
 
   useEffect(() => {
@@ -129,11 +134,19 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
     setTemaPreferido(aplicado);
   };
 
-  const handleExportar = () => {
-    const res = BackupService.exportarDatos();
-    if (res.ok) setMensajeBackup({ tipo: 'exito', texto: 'Copia JSON descargada.' });
-    else setMensajeBackup({ tipo: 'error', texto: res.error });
-    setTimeout(() => setMensajeBackup(null), 4000);
+  const handleExportar = async () => {
+    setMensajeBackup(null);
+    setProcesandoBackup('guardando');
+    const res = await RespaldoZipService.exportarCopiaSeguridad();
+    setProcesandoBackup(null);
+
+    if (res.ok) {
+      setUltimoRespaldo(res.fechaGuardado);
+      setMensajeBackup({ tipo: 'exito', texto: res.mensaje });
+    } else {
+      setMensajeBackup({ tipo: 'error', texto: res.error });
+    }
+    setTimeout(() => setMensajeBackup(null), 4500);
   };
 
   const handleImportarClick = () => fileInputRef.current?.click();
@@ -141,10 +154,16 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const handleArchivoSeleccionado = async (e) => {
     const archivo = e.target.files?.[0];
     if (!archivo) return;
-    const res = await BackupService.importarDatos(archivo);
+
+    setMensajeBackup(null);
+    setProcesandoBackup('recuperando');
+    const res = await RespaldoZipService.restaurarCopiaSeguridad(archivo);
+    setProcesandoBackup(null);
+
     if (res.ok) {
-      setMensajeBackup({ tipo: 'exito', texto: 'Datos restaurados. Recargando...' });
-      setTimeout(() => window.location.reload(), 1200);
+      refrescarDatosDrawer();
+      setMensajeBackup({ tipo: 'exito', texto: res.mensaje });
+      setTimeout(() => setMensajeBackup(null), 4500);
     } else {
       setMensajeBackup({ tipo: 'error', texto: res.error });
       setTimeout(() => setMensajeBackup(null), 4500);
@@ -188,7 +207,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 z-40 transform transition-transform duration-300 ease-out flex flex-col justify-between ${
             drawerAbierto ? 'translate-x-0' : '-translate-x-full'
           }`}
-          aria-label="Menú lateral de perfiles, especialistas y respaldo"
+          aria-label="Menú lateral de perfiles, especialistas y copia de seguridad"
         >
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {/* Cabecera Multi-Perfil Desplegable */}
@@ -442,43 +461,60 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                 </div>
               </div>
 
-              {/* Módulo de Respaldo y Reporte Clínico */}
+              {/* Módulo de Copia de Seguridad y Ficha Médica (sin tecnicismos) */}
               <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
-                    <Database size={15} />
+                    <ShieldCheck size={15} />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs font-bold text-stone-800 dark:text-stone-100">
-                      Respaldo y Reporte Clínico
+                      Copia de Seguridad y Ficha Médica
                     </p>
                     <p className="text-[10px] text-stone-400">
-                      Datos 100% locales en tu dispositivo
+                      Tu historial y récipes en un solo archivo
                     </p>
+                    {ultimoRespaldo && (
+                      <p className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        Última copia: {ultimoRespaldo}
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
                   <button
                     type="button"
+                    disabled={procesandoBackup !== null}
                     onClick={handleExportar}
-                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 dark:hover:bg-stone-600 text-stone-100 text-[11px] font-semibold rounded-xl transition shadow-xs"
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 dark:hover:bg-stone-600 disabled:opacity-60 text-stone-100 text-xs font-bold rounded-xl transition shadow-xs"
                   >
-                    <Download size={13} />
-                    <span>Exportar JSON</span>
+                    <Download size={14} />
+                    <span>
+                      {procesandoBackup === 'guardando'
+                        ? 'Preparando copia...'
+                        : 'Guardar copia de seguridad'}
+                    </span>
                   </button>
+
                   <button
                     type="button"
+                    disabled={procesandoBackup !== null}
                     onClick={handleImportarClick}
-                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 text-[11px] font-semibold rounded-xl transition border border-stone-200 dark:border-stone-700"
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-stone-100 dark:bg-stone-900 hover:bg-stone-200 dark:hover:bg-stone-800 disabled:opacity-60 text-stone-700 dark:text-stone-200 text-xs font-bold rounded-xl transition border border-stone-200 dark:border-stone-700"
                   >
-                    <Upload size={13} />
-                    <span>Restaurar JSON</span>
+                    <Upload size={14} />
+                    <span>
+                      {procesandoBackup === 'recuperando'
+                        ? 'Recuperando historial...'
+                        : 'Recuperar copia de seguridad'}
+                    </span>
                   </button>
+
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".zip,.json,application/zip,application/json"
                     onChange={handleArchivoSeleccionado}
                     className="hidden"
                   />
@@ -490,7 +526,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                   className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-extrabold rounded-xl transition shadow-xs"
                 >
                   <Receipt size={14} />
-                  <span>Generar Ficha Clínica (PDF)</span>
+                  <span>Descargar Ficha Médica (PDF)</span>
                 </button>
 
                 {mensajeBackup && (
@@ -577,4 +613,5 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
       </div>
     </div>
   );
+  
 }
