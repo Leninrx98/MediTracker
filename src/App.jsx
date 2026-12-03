@@ -1,9 +1,10 @@
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { APP_MODULES } from './modules.config';
 import { AuthService } from './core/auth/auth';
 import { ThemeService } from './core/theme/themeService';
 import { hasAcceptedCurrentLegalTerms } from './core/legal/legalTexts';
+import { TourProvider } from './core/tour/TourContext';
 
 // 1. Núcleo (Core Layout)
 import MainLayout from './core/layout/MainLayout';
@@ -17,11 +18,13 @@ import Casos from './features/casos/Casos';
 import Examenes from './features/examenes/Examenes';
 import BannerAlarmaViva from './features/shared/BannerAlarmaViva';
 import LegalDisclaimerModal from './features/legal/LegalDisclaimerModal';
+import SplashOverlay from './shared/ui/SplashOverlay';
 
 export default function App() {
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const [mostrarSplash, setMostrarSplash] = useState(true);
   const [terminosAceptados, setTerminosAceptados] = useState(() =>
     hasAcceptedCurrentLegalTerms()
   );
@@ -50,6 +53,10 @@ export default function App() {
     return cleanup;
   }, []);
 
+  const handleFinalizarSplash = useCallback(() => {
+    setMostrarSplash(false);
+  }, []);
+
   const handleLogin = (userObj) => {
     setUsuario(userObj);
     navigate('/', { replace: true, state: { resetTs: Date.now() } });
@@ -69,6 +76,11 @@ export default function App() {
 
   if (cargando) return null;
 
+  // Splash Screen de 1.2s coordinado antes del modal legal o pantalla de acceso
+  if (mostrarSplash) {
+    return <SplashOverlay onFinish={handleFinalizarSplash} duracionMs={1200} />;
+  }
+
   if (!terminosAceptados) {
     return <LegalDisclaimerModal onAceptar={() => setTerminosAceptados(true)} />;
   }
@@ -78,7 +90,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <TourProvider usuario={usuario}>
       <BannerAlarmaViva usuario={usuario} />
       <Routes key={usuario.username}>
         <Route
@@ -108,6 +120,6 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </>
+    </TourProvider>
   );
 }

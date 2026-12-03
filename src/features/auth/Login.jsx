@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  Pill,
   User,
   KeyRound,
   BadgeCheck,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AuthService } from '../../core/auth/auth';
 import { ThemeService } from '../../core/theme/themeService';
+import { getMascotUrl } from '../../shared/utils/mascotAssets';
 import { useNavigate } from 'react-router-dom';
 
 export default function Login({ onLogin }) {
@@ -109,9 +109,15 @@ export default function Login({ onLogin }) {
           <span>{infoTema.label}</span>
         </button>
 
-        <div className="text-center space-y-2 pt-1">
-          <div className="bg-amber-500 w-12 h-12 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-amber-500/25">
-            <Pill className="text-stone-950" size={26} />
+        {/* Emblema Oficial de MediTracker con Mascota */}
+        <div className="text-center space-y-1.5 pt-1">
+          <div className="w-20 h-20 mx-auto flex items-center justify-center drop-shadow-md">
+            <img
+              src={getMascotUrl('base')}
+              alt="Mascota MediTracker"
+              className="w-full h-full object-contain"
+              draggable={false}
+            />
           </div>
           <h1 className="text-2xl font-extrabold text-stone-800 dark:text-stone-100 tracking-tight">
             MediTracker

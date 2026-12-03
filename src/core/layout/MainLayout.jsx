@@ -7,6 +7,8 @@ import { CatalogoService } from '../db/catalogoService';
 import { FichaClinicaService } from '../reports/fichaClinicaService';
 import { ThemeService } from '../theme/themeService';
 import { sanitizeText, FIELD_LIMITS } from '../security/sanitizer';
+import { useTour } from '../tour/TourContext';
+import { getMascotUrl } from '../../shared/utils/mascotAssets';
 import LegalInfoModal from '../../features/legal/LegalInfoModal';
 import {
   LogOut,
@@ -29,11 +31,14 @@ import {
   Users,
   Scale,
   Lock,
-  FileText
+  FileText,
+  Compass
 } from 'lucide-react';
 
 export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const navigate = useNavigate();
+  const { tourEnabled, setTourEnabled, setTourPausado } = useTour();
+
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [mensajeBackup, setMensajeBackup] = useState(null);
   const [procesandoBackup, setProcesandoBackup] = useState(null); // 'guardando' | 'recuperando' | null
@@ -65,6 +70,11 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   useEffect(() => {
     refrescarDatosDrawer();
   }, [user?.username, drawerAbierto]);
+
+  // Pausar el overlay del tutorial mientras el menú lateral está desplegado
+  useEffect(() => {
+    setTourPausado(drawerAbierto);
+  }, [drawerAbierto, setTourPausado]);
 
   const cerrarDrawer = () => {
     setDrawerAbierto(false);
@@ -139,6 +149,14 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const handleCambiarTema = (nuevoTema) => {
     const aplicado = ThemeService.setPreferencia(nuevoTema);
     setTemaPreferido(aplicado);
+  };
+
+  const handleToggleGuiaInteractiva = () => {
+    const siguienteEstado = !tourEnabled;
+    setTourEnabled(siguienteEstado);
+    if (siguienteEstado) {
+      cerrarDrawer();
+    }
   };
 
   const handleExportar = async () => {
@@ -217,7 +235,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           aria-label="Menú lateral de perfiles, especialistas y copia de seguridad"
         >
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
-            {/* Cabecera Multi-Perfil Desplegable */}
+            {/* Cabecera con Emblema Oficial + Multi-Perfil Desplegable */}
             <div className="bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -230,8 +248,13 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                   className="flex-1 flex items-center justify-between gap-2 p-1.5 rounded-xl hover:bg-stone-200/70 dark:hover:bg-stone-700/70 transition min-w-0 text-left"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 bg-amber-500 text-stone-950 rounded-full flex items-center justify-center text-sm font-black shrink-0 shadow-xs">
-                      {initials}
+                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-stone-900/90 border border-stone-200 dark:border-stone-700 p-0.5 flex items-center justify-center shrink-0 shadow-xs">
+                      <img
+                        src={getMascotUrl('base')}
+                        alt="MediTracker"
+                        className="w-full h-full object-contain"
+                        draggable={false}
+                      />
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold truncate leading-tight">
@@ -468,6 +491,47 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                 </div>
               </div>
 
+              {/* Interruptor de Guía Interactiva Paso a Paso */}
+              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={tourEnabled}
+                  onClick={handleToggleGuiaInteractiva}
+                  className="w-full flex items-center justify-between gap-2 text-left"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-1.5 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
+                      <Compass size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-stone-800 dark:text-stone-100 leading-tight">
+                        Guía interactiva paso a paso
+                      </p>
+                      <p
+                        className={`text-[10px] font-semibold mt-0.5 ${
+                          tourEnabled
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-stone-400'
+                        }`}
+                      >
+                        {tourEnabled ? 'Activada' : 'Desactivada'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`w-10 h-5.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                      tourEnabled
+                        ? 'bg-amber-500 justify-end'
+                        : 'bg-stone-300 dark:bg-stone-700 justify-start'
+                    }`}
+                  >
+                    <span className="w-4.5 h-4.5 rounded-full bg-white shadow-xs block" />
+                  </span>
+                </button>
+              </div>
+
               {/* Módulo de Copia de Seguridad y Ficha Médica (sin tecnicismos) */}
               <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
                 <div className="flex items-center gap-2">
@@ -609,6 +673,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
+              data-tour="menu-drawer"
               onClick={() => setDrawerAbierto(true)}
               title="Abrir menú lateral"
               aria-label="Abrir menú lateral"
@@ -629,6 +694,7 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              data-tour="profile-switch"
               onClick={() => {
                 setDrawerAbierto(true);
                 setSelectorPerfilAbierto(true);
