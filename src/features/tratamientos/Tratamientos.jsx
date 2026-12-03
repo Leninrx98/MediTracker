@@ -726,6 +726,7 @@ export default function Tratamientos() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                data-tour="tratamientos-scan"
                 onClick={() => setIsExpressOpen(true)}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
                 title="Importar todos los medicamentos de un récipe PDF o foto"
@@ -735,6 +736,7 @@ export default function Tratamientos() {
               </button>
               <button
                 type="button"
+                data-tour="tratamientos-add"
                 onClick={abrirNuevoTratamiento}
                 className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1"
               >
@@ -875,7 +877,7 @@ export default function Tratamientos() {
                 </p>
               </div>
             ) : (
-              Object.keys(gruposActivos).map((key) => {
+              Object.keys(gruposActivos).map((key, idx) => {
                 const grupo = gruposActivos[key];
                 const estaExpandido = grupoActivoKey === key;
                 const alertasGrupo = grupo.items.filter(
@@ -887,6 +889,7 @@ export default function Tratamientos() {
                 return (
                   <div
                     key={key}
+                    data-tour={idx === 0 ? 'tratamientos-card' : undefined}
                     className="bg-white dark:bg-stone-800/90 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-700/70 overflow-hidden transition-colors"
                   >
                     <div

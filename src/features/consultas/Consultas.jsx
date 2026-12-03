@@ -292,6 +292,7 @@ export default function Consultas() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                data-tour="consultas-scan"
                 onClick={() => setIsExpressOpen(true)}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
                 title="Subir informe o récipe PDF y registrar consulta, medicamentos y exámenes de una vez"
@@ -301,6 +302,7 @@ export default function Consultas() {
               </button>
               <button
                 type="button"
+                data-tour="consultas-add"
                 onClick={() => setIsModalOpen(true)}
                 className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1"
               >

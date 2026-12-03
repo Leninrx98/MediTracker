@@ -138,6 +138,8 @@ export default function Examenes() {
               </p>
             </div>
             <button
+              type="button"
+              data-tour="examenes-add"
               onClick={abrirNuevoExamen}
               className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1 shrink-0"
             >
@@ -201,13 +203,14 @@ export default function Examenes() {
               onScroll={handleScrollCarrusel}
               className="flex-1 min-h-0 max-h-[310px] landscape:max-h-[195px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
             >
-              {examenes.map((e) => {
+              {examenes.map((e, idx) => {
                 const esPropio =
                   e.esControlPropio || e.medico === 'Control Propio' || e.medico === 'Sin Indicar';
 
                 return (
                   <div
                     key={e.id}
+                    data-tour={idx === 0 ? 'examenes-card' : undefined}
                     onClick={() => {
                       setOcrAbiertoId(null);
                       setOcrEditandoId(null);

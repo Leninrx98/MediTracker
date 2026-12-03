@@ -134,6 +134,8 @@ export default function Casos() {
               </p>
             </div>
             <button
+              type="button"
+              data-tour="casos-add"
               onClick={() => setIsModalOpen(true)}
               className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1 shrink-0"
             >
@@ -198,7 +200,7 @@ export default function Casos() {
               onScroll={handleScrollCarrusel}
               className="flex-1 min-h-0 max-h-[325px] landscape:max-h-[205px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
             >
-              {notasFiltradas.map((nota) => {
+              {notasFiltradas.map((nota, idx) => {
                 const categoriaMostrar = nota.categoria || 'General';
                 const tituloMostrar =
                   nota.titulo ||
@@ -208,6 +210,7 @@ export default function Casos() {
                 return (
                   <div
                     key={nota.id}
+                    data-tour={idx === 0 ? 'casos-card' : undefined}
                     onClick={() => setNotaActivaId(nota.id)}
                     role="button"
                     tabIndex={0}
