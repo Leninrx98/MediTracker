@@ -900,7 +900,10 @@ export default function Dashboard({ usuario }) {
             </div>
 
             {/* Barra delgada de tasas BCV con lectura síncrona inmediata */}
-            <div className="bg-white dark:bg-stone-800/90 rounded-xl border border-stone-200 dark:border-stone-700/70 shadow-xs overflow-hidden transition-colors">
+            <div
+              data-tour="bcv-bar"
+              className="bg-white dark:bg-stone-800/90 rounded-xl border border-stone-200 dark:border-stone-700/70 shadow-xs overflow-hidden transition-colors"
+            >
               <div
                 onClick={() => setBcvExpandido((prev) => !prev)}
                 className="px-3 py-1.5 landscape:py-1 flex items-center justify-between gap-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800 transition"
@@ -1043,7 +1046,10 @@ export default function Dashboard({ usuario }) {
           </div>
 
           {/* Carrusel de Fichas Monopoly por Especialista centrado vertical y horizontalmente */}
-          <section className="flex-1 min-h-0 flex flex-col justify-center gap-2">
+          <section
+            data-tour="dashboard-specialists"
+            className="flex-1 min-h-0 flex flex-col justify-center gap-2"
+          >
             <div className="shrink-0 flex items-center justify-between px-0.5">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100 truncate">
