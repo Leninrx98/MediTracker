@@ -1,15 +1,10 @@
-﻿## [Bloque 6] - 02/12/2026 — Guía Interactiva Contextual con Mascota
+﻿## [2026-12-03] - Guía Interactiva en Escáner OCR y Verificación Clínica
 
-### ✨ Nuevas Funcionalidades
-- **Sistema de Onboarding y Recorrido Guiado:** Implementación de superposición interactiva con *spotlight* dinámico y mascota asistente con estados visuales contextuales (`scan`, `clipboard`, `celebrate`).
-- **Cobertura por Módulo Clínico (`data-tour`):**
-  - **Dashboard (`Aquí y Ahora`):** Anclajes en la barra de tasas BCV y gastos (`bcv-bar`) y en el carrusel de especialistas y tomas del día (`dashboard-specialists`).
-  - **Tratamientos:** Anclajes en escaneo inteligente (`tratamientos-scan`), creación manual (`tratamientos-add`) y ficha clínica (`tratamientos-card`).
-  - **Consultas:** Anclajes en registro rápido de informes (`consultas-scan`) y agendamiento de citas (`consultas-add`).
-  - **Exámenes:** Anclajes en carga de estudios (`examenes-add`) y tarjetas del carrusel paraclínico (`examenes-card`).
-  - **Casos y Bitácora:** Anclajes en registro de evolución (`casos-add`) y entradas de bitácora (`casos-card`).
-- **Control desde Menú Lateral:** Botón dedicado en el menú (`☰`) para reiniciar y volver a reproducir la guía en cualquier momento.
+### Añadido
+- **Tour interactivo en Escáner de Documentos (`ModalEscanerPdf`):** Nuevo recorrido guiado (`modal-escaner`) que explica el funcionamiento 100 % offline para documentos impresos o digitales, la carga mediante cámara o PDF, la extracción OCR y el anexado al formulario.
+- **Tour interactivo en Verificación Clínica (`VistaVerificacionEscaneo`):** Nuevo recorrido en vista dividida (`vista-verificacion`) con alertas para comparar el documento original, completar datos faltantes del especialista y descartar medicamentos duplicados antes de confirmar.
+- **Anclajes `data-tour`:** Incorporación de selectores específicos en `ModalEscanerPdf` (`escaner-aviso`, `escaner-fuente`, `escaner-ocr`, `escaner-procesar`) y `VistaVerificacionEscaneo` (`verif-documento`, `verif-medico-fecha`, `verif-lista-items`, `verif-confirmar`).
 
-### ⚙️ Mejoras de UX y Arquitectura
-- **Persistencia Aislada por Perfil:** El progreso de visualización u omisión de cada módulo se guarda localmente por usuario en `localStorage`, respetando la arquitectura *offline-first*.
-- **Adaptabilidad Responsive (`100dvh`):** Reposicionamiento automático de la mascota y las tarjetas de diálogo tanto en modo vertical (*portrait*) como horizontal (*landscape*) sin bloquear los botones de acción destacados.
+### Cambiado
+- **Priorización de vías rápidas en `TourContext`:** Reordenamiento de los pasos del asistente en `Tratamientos`, `Consultas`, `Exámenes` y sus modales para presentar primero las opciones de escaneo y autocompletado (`Récipe IA`, `Express` y carga de PDF) antes del ingreso manual.
+- **Jerarquía de detección de modales:** Ajuste en `MODAL_SCOPES_ORDEN` para que las vistas superpuestas (`vista-verificacion` y `modal-escaner`) tengan prioridad sobre los modales de formulario subyacentes.
