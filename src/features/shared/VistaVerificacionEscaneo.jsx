@@ -771,7 +771,10 @@ export default function VistaVerificacionEscaneo({
   );
 
   return (
-    <div className="fixed inset-0 bg-stone-950 z-[70] flex flex-col overflow-hidden">
+    <div
+      data-tour-scope="vista-verificacion"
+      className="fixed inset-0 bg-stone-950 z-[70] flex flex-col overflow-hidden"
+    >
       {/* Barra Superior Fija */}
       <div className="shrink-0 px-3 py-2.5 bg-stone-900 border-b border-stone-800 flex items-center justify-between gap-2">
         <button
@@ -796,6 +799,7 @@ export default function VistaVerificacionEscaneo({
 
         <button
           type="button"
+          data-tour="verif-confirmar"
           onClick={handleConfirmar}
           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-extrabold shadow-sm transition shrink-0"
         >
@@ -807,7 +811,10 @@ export default function VistaVerificacionEscaneo({
       {/* Escenario Dividido: Arriba Documento / Abajo Formulario */}
       <div className="flex-1 min-h-0 flex flex-col landscape:grid landscape:grid-cols-12 overflow-hidden">
         {/* MITAD 1: VISOR DE PDF O IMAGEN */}
-        <div className="h-[38%] landscape:h-full landscape:col-span-5 bg-stone-950 border-b landscape:border-b-0 landscape:border-r border-stone-800 flex flex-col overflow-hidden">
+        <div
+          data-tour="verif-documento"
+          className="h-[38%] landscape:h-full landscape:col-span-5 bg-stone-950 border-b landscape:border-b-0 landscape:border-r border-stone-800 flex flex-col overflow-hidden"
+        >
           <div className="shrink-0 px-3 py-1.5 bg-stone-900/90 border-b border-stone-800 flex items-center justify-between gap-2 text-[11px]">
             {paginaActualObj?.esPdf ? (
               <div className="flex items-center justify-between w-full gap-2">
@@ -970,6 +977,7 @@ export default function VistaVerificacionEscaneo({
 
           {/* Bloque 1: Especialista (con Autocompletado de Directorio) y Fecha */}
           <div
+            data-tour="verif-medico-fecha"
             className={`p-3 rounded-2xl border space-y-2.5 ${
               !medicoLegible && !medicoNombre
                 ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-400 dark:border-amber-500/60'
@@ -1154,127 +1162,129 @@ export default function VistaVerificacionEscaneo({
           )}
 
           {/* ORDEN DINÁMICO SEGÚN MÓDULO DE ORIGEN */}
-          {moduloEfectivo === 'examenes' ? (
-            <>
-              {/* 1° Prioridad en Exámenes: Órdenes de Exámenes */}
-              {renderBloqueExamenes()}
+          <div data-tour="verif-lista-items" className="space-y-3.5">
+            {moduloEfectivo === 'examenes' ? (
+              <>
+                {/* 1° Prioridad en Exámenes: Órdenes de Exámenes */}
+                {renderBloqueExamenes()}
 
-              {/* 2° Bloque Secundario en Exámenes: Medicamentos detectados en la misma hoja */}
-              {tratamientos.length > 0 && (
-                <div className="rounded-2xl border border-stone-300 dark:border-stone-700 bg-white/80 dark:bg-stone-800/60 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setSecundarioExpandido((prev) => !prev)}
-                    className="w-full p-3 flex items-center justify-between gap-2 text-left"
-                  >
-                    <div className="min-w-0">
-                      <span className="text-xs font-extrabold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
-                        <Pill size={14} className="text-amber-500 shrink-0" />
-                        <span>
-                          También hay {tratamientos.length} medicamento(s) en esta hoja
+                {/* 2° Bloque Secundario en Exámenes: Medicamentos detectados en la misma hoja */}
+                {tratamientos.length > 0 && (
+                  <div className="rounded-2xl border border-stone-300 dark:border-stone-700 bg-white/80 dark:bg-stone-800/60 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setSecundarioExpandido((prev) => !prev)}
+                      className="w-full p-3 flex items-center justify-between gap-2 text-left"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-extrabold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+                          <Pill size={14} className="text-amber-500 shrink-0" />
+                          <span>
+                            También hay {tratamientos.length} medicamento(s) en esta hoja
+                          </span>
                         </span>
-                      </span>
-                      <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5">
-                        {incluirSecundarios
-                          ? 'Se incluirán junto con los exámenes'
-                          : 'Omitidos para no duplicar tratamientos ya cargados'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIncluirSecundarios((prev) => !prev);
-                          if (!incluirSecundarios) setSecundarioExpandido(true);
-                        }}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                          incluirSecundarios
-                            ? 'bg-amber-500 text-stone-950'
-                            : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
-                        }`}
-                      >
-                        {incluirSecundarios ? 'Incluidos' : 'Incluir'}
-                      </span>
-                      {secundarioExpandido ? (
-                        <ChevronUp size={15} className="text-stone-400" />
-                      ) : (
-                        <ChevronDown size={15} className="text-stone-400" />
-                      )}
-                    </div>
-                  </button>
-
-                  {secundarioExpandido && (
-                    <div className="p-3 pt-0 border-t border-stone-200 dark:border-stone-700/70">
-                      {renderBloqueTratamientos()}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ) : moduloEfectivo === 'tratamientos' ? (
-            <>
-              {/* 1° Prioridad en Tratamientos: Medicamentos Detectados */}
-              {renderBloqueTratamientos()}
-
-              {/* 2° Bloque Secundario en Tratamientos: Exámenes detectados en la misma hoja */}
-              {examenes.length > 0 && (
-                <div className="rounded-2xl border border-stone-300 dark:border-stone-700 bg-white/80 dark:bg-stone-800/60 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setSecundarioExpandido((prev) => !prev)}
-                    className="w-full p-3 flex items-center justify-between gap-2 text-left"
-                  >
-                    <div className="min-w-0">
-                      <span className="text-xs font-extrabold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
-                        <FileSpreadsheet size={14} className="text-emerald-500 shrink-0" />
-                        <span>
-                          También hay {examenes.length} orden(es) de exámenes en esta hoja
+                        <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5">
+                          {incluirSecundarios
+                            ? 'Se incluirán junto con los exámenes'
+                            : 'Omitidos para no duplicar tratamientos ya cargados'}
                         </span>
-                      </span>
-                      <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5">
-                        {incluirSecundarios
-                          ? 'Se incluirán junto con los tratamientos'
-                          : 'Omitidos para no duplicar órdenes ya cargadas'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIncluirSecundarios((prev) => !prev);
-                          if (!incluirSecundarios) setSecundarioExpandido(true);
-                        }}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                          incluirSecundarios
-                            ? 'bg-emerald-500 text-stone-950'
-                            : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
-                        }`}
-                      >
-                        {incluirSecundarios ? 'Incluidos' : 'Incluir'}
-                      </span>
-                      {secundarioExpandido ? (
-                        <ChevronUp size={15} className="text-stone-400" />
-                      ) : (
-                        <ChevronDown size={15} className="text-stone-400" />
-                      )}
-                    </div>
-                  </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIncluirSecundarios((prev) => !prev);
+                            if (!incluirSecundarios) setSecundarioExpandido(true);
+                          }}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                            incluirSecundarios
+                              ? 'bg-amber-500 text-stone-950'
+                              : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                          }`}
+                        >
+                          {incluirSecundarios ? 'Incluidos' : 'Incluir'}
+                        </span>
+                        {secundarioExpandido ? (
+                          <ChevronUp size={15} className="text-stone-400" />
+                        ) : (
+                          <ChevronDown size={15} className="text-stone-400" />
+                        )}
+                      </div>
+                    </button>
 
-                  {secundarioExpandido && (
-                    <div className="p-3 pt-0 border-t border-stone-200 dark:border-stone-700/70">
-                      {renderBloqueExamenes()}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {/* Modo Express / General: Muestra ambos bloques completos */}
-              {renderBloqueTratamientos()}
-              {renderBloqueExamenes()}
-            </>
-          )}
+                    {secundarioExpandido && (
+                      <div className="p-3 pt-0 border-t border-stone-200 dark:border-stone-700/70">
+                        {renderBloqueTratamientos()}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : moduloEfectivo === 'tratamientos' ? (
+              <>
+                {/* 1° Prioridad en Tratamientos: Medicamentos Detectados */}
+                {renderBloqueTratamientos()}
+
+                {/* 2° Bloque Secundario en Tratamientos: Exámenes detectados en la misma hoja */}
+                {examenes.length > 0 && (
+                  <div className="rounded-2xl border border-stone-300 dark:border-stone-700 bg-white/80 dark:bg-stone-800/60 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setSecundarioExpandido((prev) => !prev)}
+                      className="w-full p-3 flex items-center justify-between gap-2 text-left"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-extrabold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+                          <FileSpreadsheet size={14} className="text-emerald-500 shrink-0" />
+                          <span>
+                            También hay {examenes.length} orden(es) de exámenes en esta hoja
+                          </span>
+                        </span>
+                        <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5">
+                          {incluirSecundarios
+                            ? 'Se incluirán junto con los tratamientos'
+                            : 'Omitidos para no duplicar órdenes ya cargadas'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIncluirSecundarios((prev) => !prev);
+                            if (!incluirSecundarios) setSecundarioExpandido(true);
+                          }}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                            incluirSecundarios
+                              ? 'bg-emerald-500 text-stone-950'
+                              : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                          }`}
+                        >
+                          {incluirSecundarios ? 'Incluidos' : 'Incluir'}
+                        </span>
+                        {secundarioExpandido ? (
+                          <ChevronUp size={15} className="text-stone-400" />
+                        ) : (
+                          <ChevronDown size={15} className="text-stone-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {secundarioExpandido && (
+                      <div className="p-3 pt-0 border-t border-stone-200 dark:border-stone-700/70">
+                        {renderBloqueExamenes()}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {/* Modo Express / General: Muestra ambos bloques completos */}
+                {renderBloqueTratamientos()}
+                {renderBloqueExamenes()}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

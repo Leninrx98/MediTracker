@@ -182,7 +182,10 @@ export default function ModalEscanerPdf({
   const contienePdf = paginas.some((p) => p.esPdf);
 
   return (
-    <div className="fixed inset-0 h-dvh max-h-dvh bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center safe-area-modal overflow-hidden">
+    <div
+      data-tour-scope="modal-escaner"
+      className="fixed inset-0 h-dvh max-h-dvh bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center safe-area-modal overflow-hidden"
+    >
       <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5 max-h-full overflow-y-auto no-scrollbar transition-colors">
         <div className="flex justify-between items-start gap-2">
           <div className="min-w-0">
@@ -204,7 +207,10 @@ export default function ModalEscanerPdf({
         </div>
 
         {/* Aviso informativo no intrusivo: Privacidad Offline + Documentos Impresos/Digitales */}
-        <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-stone-900/90 border border-amber-300/60 dark:border-amber-500/35 space-y-1">
+        <div
+          data-tour="escaner-aviso"
+          className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-stone-900/90 border border-amber-300/60 dark:border-amber-500/35 space-y-1"
+        >
           <div className="flex items-start gap-2 text-[11px] text-stone-700 dark:text-stone-200">
             <Info size={14} className="text-amber-500 shrink-0 mt-0.5" />
             <p className="leading-snug">
@@ -219,7 +225,7 @@ export default function ModalEscanerPdf({
         </div>
 
         {/* Botones de Captura: Cámara Trasera o Subir PDF / Imagen */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div data-tour="escaner-fuente" className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => camaraInputRef.current?.click()}
@@ -321,6 +327,7 @@ export default function ModalEscanerPdf({
 
             <button
               type="button"
+              data-tour="escaner-ocr"
               onClick={handleLeerYAutocompletarLocal}
               disabled={analizandoLocal || procesando}
               className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
@@ -414,6 +421,7 @@ export default function ModalEscanerPdf({
           </button>
           <button
             type="button"
+            data-tour="escaner-procesar"
             onClick={handleGenerar}
             disabled={procesando || paginas.length === 0}
             className="flex-1 py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-stone-950 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-1.5"

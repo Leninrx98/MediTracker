@@ -89,19 +89,19 @@ const GUIA_POR_SCOPE = {
     }
   ],
 
-  // 2. Vistas principales de cada módulo clínico
+  // 2. Vistas principales de cada módulo clínico (priorizando vías rápidas de autocompletado)
   tratamientos: [
-    {
-      id: 'trat-add',
-      target: '[data-tour="tratamientos-add"]',
-      pose: 'clipboard',
-      text: 'Pulsa Añadir para registrar manualmente un medicamento con su dosis, frecuencia y alarmas.'
-    },
     {
       id: 'trat-scan',
       target: '[data-tour="tratamientos-scan"]',
       pose: 'scan',
-      text: 'Usa Récipe IA para escanear un récipe en foto o PDF y cargar todos los medicamentos automáticamente.'
+      text: 'Vía rápida: si tienes una foto o PDF de tu récipe, toca Récipe IA primero para leerlo y autocompletar todos los medicamentos.'
+    },
+    {
+      id: 'trat-add',
+      target: '[data-tour="tratamientos-add"]',
+      pose: 'clipboard',
+      text: 'Si prefieres escribirlo manualmente o cargar un récipe paso a paso, pulsa Añadir.'
     },
     {
       id: 'trat-card',
@@ -114,16 +114,16 @@ const GUIA_POR_SCOPE = {
 
   consultas: [
     {
-      id: 'cons-add',
-      target: '[data-tour="consultas-add"]',
-      pose: 'clipboard',
-      text: 'Pulsa Cita para agendar una nueva consulta médica y guardar los datos del especialista.'
-    },
-    {
       id: 'cons-scan',
       target: '[data-tour="consultas-scan"]',
       pose: 'scan',
-      text: 'Con Express puedes importar un informe médico completo y registrar consulta, récipes y exámenes a la vez.'
+      text: 'Vía rápida: con Express puedes importar un informe médico en foto o PDF y registrar consulta, récipes y exámenes a la vez.'
+    },
+    {
+      id: 'cons-add',
+      target: '[data-tour="consultas-add"]',
+      pose: 'clipboard',
+      text: 'O pulsa Cita para agendar manualmente una nueva consulta médica y guardar los datos del especialista.'
     }
   ],
 
@@ -132,7 +132,7 @@ const GUIA_POR_SCOPE = {
       id: 'exam-add',
       target: '[data-tour="examenes-add"]',
       pose: 'clipboard',
-      text: 'Pulsa Añadir para guardar resultados de laboratorio o estudios paraclínicos y adjuntar su PDF.'
+      text: 'Pulsa Añadir para subir una orden médica en foto/PDF y autocompletar los estudios, o registrar resultados manualmente.'
     },
     {
       id: 'exam-card',
@@ -162,22 +162,28 @@ const GUIA_POR_SCOPE = {
   // 3. Guías paso a paso dentro de los formularios (Modales)
   'modal-tratamiento': [
     {
+      id: 'm-trat-pdf',
+      target: '[data-tour="modal-trat-pdf"]',
+      pose: 'scan',
+      text: '¿Tienes el récipe a mano? Tócalo aquí arriba para subir una foto o PDF y autocompletar sin escribir. Si prefieres hacerlo manual, sigue abajo.'
+    },
+    {
       id: 'm-trat-med',
       target: '[data-tour="modal-trat-medicamento"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe el nombre del medicamento y su presentación o dosis (ej. Losartán 50 mg).'
-    },
-    {
-      id: 'm-trat-medico',
-      target: '[data-tour="modal-trat-medico"]',
-      pose: 'right',
-      text: 'Paso 2: Indica el médico tratante y su especialidad para agruparlo en tu panel principal.'
+      text: 'Paso 1: Escribe (o verifica) el nombre del medicamento, su dosis y las indicaciones de toma.'
     },
     {
       id: 'm-trat-horario',
       target: '[data-tour="modal-trat-horario"]',
       pose: 'alert',
-      text: 'Paso 3: Configura la hora de inicio, cada cuántas horas se toma y los días de duración.'
+      text: 'Paso 2: Configura la hora de inicio, cada cuántas horas se toma y los días de aplicación.'
+    },
+    {
+      id: 'm-trat-medico',
+      target: '[data-tour="modal-trat-medico"]',
+      pose: 'right',
+      text: 'Paso 3: Indica el médico tratante y su especialidad para agruparlo en tu panel principal.'
     },
     {
       id: 'm-trat-costo',
@@ -223,29 +229,28 @@ const GUIA_POR_SCOPE = {
 
   'modal-examen': [
     {
+      id: 'm-exam-pdf',
+      target: '[data-tour="modal-exam-pdf"]',
+      pose: 'scan',
+      text: '¿Tienes la orden médica en foto o PDF? Súbela aquí arriba para extraer los estudios automáticamente, o llena los datos manualmente abajo.'
+    },
+    {
       id: 'm-exam-estudio',
       target: '[data-tour="modal-exam-estudio"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe el nombre del examen o estudio (ej. Hematología completa, Eco abdominal).'
+      text: 'Paso 1: Escribe o revisa el nombre del examen o estudio (ej. Hematología completa, Eco abdominal).'
     },
     {
       id: 'm-exam-origen',
       target: '[data-tour="modal-exam-origen"]',
       pose: 'right',
-      text: 'Paso 2: Indica el laboratorio o centro médico y qué especialista lo solicitó.'
-    },
-    {
-      id: 'm-exam-pdf',
-      target: '[data-tour="modal-exam-pdf"]',
-      pose: 'scan',
-      optional: true,
-      text: 'Paso 3: Adjunta o escanea el PDF del resultado para tenerlo siempre disponible sin internet.'
+      text: 'Paso 2: Indica si fue por orden médica o control propio y anota el laboratorio o centro médico.'
     },
     {
       id: 'm-exam-guardar',
       target: '[data-tour="modal-exam-guardar"]',
       pose: 'celebrate',
-      text: '¡Listo! Pulsa Guardar Estudio para archivarlo en tu historial.'
+      text: '¡Listo! Pulsa Guardar para archivarlo en tu historial.'
     }
   ],
 
@@ -275,10 +280,70 @@ const GUIA_POR_SCOPE = {
       pose: 'celebrate',
       text: '¡Excelente! Pulsa Guardar Nota para añadirla a tu bitácora clínica.'
     }
+  ],
+
+  // 4. Guía del Escáner / Carga de Documentos (ModalEscanerPdf)
+  'modal-escaner': [
+    {
+      id: 'esc-aviso',
+      target: '[data-tour="escaner-aviso"]',
+      pose: 'alert',
+      text: 'Usa documentos digitales o impresos (PDFs, récipes o informes claros). No se recomienda para letra manuscrita difícil de leer.'
+    },
+    {
+      id: 'esc-fuente',
+      target: '[data-tour="escaner-fuente"]',
+      pose: 'scan',
+      text: 'Toca Tomar Foto si tienes el papel impreso, o Subir PDF / Imagen para elegir un archivo guardado en tu dispositivo.'
+    },
+    {
+      id: 'esc-ocr',
+      target: '[data-tour="escaner-ocr"]',
+      pose: 'scan',
+      optional: true,
+      text: 'Pulsa Leer y Autocompletar (Offline) para extraer los datos del documento y revisarlos antes de guardar.'
+    },
+    {
+      id: 'esc-procesar',
+      target: '[data-tour="escaner-procesar"]',
+      pose: 'clipboard',
+      text: 'Cuando tengas tus páginas cargadas y verificadas, pulsa aquí para anexar el PDF y pasar los datos al formulario.'
+    }
+  ],
+
+  // 5. Guía de Verificación Clínica tras lectura OCR (VistaVerificacionEscaneo)
+  'vista-verificacion': [
+    {
+      id: 'verif-doc',
+      target: '[data-tour="verif-documento"]',
+      pose: 'scan',
+      text: 'Aquí tienes tu documento original a la vista para comparar línea por línea lo que el sistema extrajo.'
+    },
+    {
+      id: 'verif-medico',
+      target: '[data-tour="verif-medico-fecha"]',
+      pose: 'clipboard',
+      text: 'Revisa y completa cualquier dato que haya quedado vacío (por ejemplo, el nombre del médico si estaba en un sello o firma).'
+    },
+    {
+      id: 'verif-items',
+      target: '[data-tour="verif-lista-items"]',
+      pose: 'alert',
+      text: '¡Muy importante! Lee siempre todo lo autocompletado: corrige errores de lectura y usa la papelera para borrar medicamentos repetidos (a veces el doctor los anota arriba y los repite en el plan).'
+    },
+    {
+      id: 'verif-confirm',
+      target: '[data-tour="verif-confirmar"]',
+      pose: 'celebrate',
+      text: 'Cuando hayas verificado que todo está bien escrito y sin duplicados, pulsa Confirmar.'
+    }
   ]
 };
 
+// Orden de prioridad: las vistas superpuestas (verificación y escáner) van primero
 const MODAL_SCOPES_ORDEN = [
+  'vista-verificacion',
+  'modal-escaner',
   'modal-tratamiento',
   'modal-consulta',
   'modal-examen',

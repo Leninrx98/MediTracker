@@ -685,7 +685,10 @@ export default function ModalNuevoTratamiento({
               {/* COLUMNA IZQUIERDA EN LANDSCAPE: Identificación + Fechas + Médico */}
               <div className="space-y-3 landscape:col-span-6">
                 {/* 1. ESCÁNER / RÉCIPE PDF */}
-                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
+                <div
+                  data-tour="modal-trat-pdf"
+                  className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2"
+                >
                   {documentoRef ? (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
