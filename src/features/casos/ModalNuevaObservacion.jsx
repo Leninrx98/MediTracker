@@ -100,7 +100,10 @@ export default function ModalNuevaObservacion({ isOpen, onClose, onObservacionAg
   };
 
   return (
-    <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div
+      data-tour-scope="modal-caso"
+      className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4"
+    >
       <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
@@ -113,7 +116,7 @@ export default function ModalNuevaObservacion({ isOpen, onClose, onObservacionAg
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
+          <div data-tour="modal-caso-categoria">
             <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Categoría</label>
             <select
               value={categoria}
@@ -127,33 +130,38 @@ export default function ModalNuevaObservacion({ isOpen, onClose, onObservacionAg
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Título corto *</label>
-            <input
-              type="text"
-              placeholder="Ej. Mareos tras dosis matutina"
-              value={titulo}
-              onChange={(e) => setTitulo(e.target.value)}
-              className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              required
-            />
-          </div>
+          <div data-tour="modal-caso-descripcion" className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Título corto *</label>
+              <input
+                type="text"
+                placeholder="Ej. Mareos tras dosis matutina"
+                value={titulo}
+                onChange={(e) => setTitulo(e.target.value)}
+                className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                required
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Detalle / Observación *</label>
-            <textarea
-              rows="3"
-              placeholder="Describe lo ocurrido o la indicación del médico..."
-              value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
-              className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
-              required
-            ></textarea>
+            <div>
+              <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Detalle / Observación *</label>
+              <textarea
+                rows="3"
+                placeholder="Describe lo ocurrido o la indicación del médico..."
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-sm bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                required
+              ></textarea>
+            </div>
           </div>
 
           {/* Vínculos Clínicos Deterministas con Contexto Completo */}
           {(perfilesMedicos.length > 0 || tratamientosEnriquecidos.length > 0) && (
-            <div className="border-t border-stone-200 dark:border-stone-700 pt-2.5 space-y-2.5">
+            <div
+              data-tour="modal-caso-vinculo"
+              className="border-t border-stone-200 dark:border-stone-700 pt-2.5 space-y-2.5"
+            >
               <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Vincular Contexto Clínico (Opcional)
               </p>
@@ -222,6 +230,7 @@ export default function ModalNuevaObservacion({ isOpen, onClose, onObservacionAg
             </button>
             <button
               type="submit"
+              data-tour="modal-caso-guardar"
               className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
             >
               Guardar Nota

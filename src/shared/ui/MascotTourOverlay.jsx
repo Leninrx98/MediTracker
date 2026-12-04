@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { ChevronRight, Check } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { useTour } from '../../core/tour/TourContext';
 import { getMascotUrl } from '../utils/mascotAssets';
 
@@ -9,10 +9,13 @@ export default function MascotTourOverlay() {
     indicePaso,
     totalPasos,
     siguientePaso,
+    anteriorPaso,
     omitirGuiaModulo
   } = useTour();
 
+  const cardRef = useRef(null);
   const [targetRect, setTargetRect] = useState(null);
+  const [cardHeight, setCardHeight] = useState(160);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 360,
     height: typeof window !== 'undefined' ? window.innerHeight : 740
@@ -23,6 +26,11 @@ export default function MascotTourOverlay() {
       width: window.innerWidth,
       height: window.innerHeight
     });
+
+    if (cardRef.current) {
+      const h = cardRef.current.offsetHeight;
+      if (h > 0) setCardHeight(h);
+    }
 
     if (!pasoActual?.target) {
       setTargetRect(null);
@@ -59,7 +67,7 @@ export default function MascotTourOverlay() {
 
     actualizarMediciones();
     const rafId = requestAnimationFrame(actualizarMediciones);
-    const intervalId = setInterval(actualizarMediciones, 250);
+    const intervalId = setInterval(actualizarMediciones, 180);
 
     window.addEventListener('resize', actualizarMediciones);
     window.addEventListener('orientationchange', actualizarMediciones);
@@ -75,23 +83,22 @@ export default function MascotTourOverlay() {
   if (!pasoActual) return null;
 
   const esUltimoPaso = indicePaso + 1 >= totalPasos;
+  const esPrimerPaso = indicePaso === 0;
   const vw = viewport.width;
   const vh = viewport.height;
   const esLandscape = vw > vh && vw >= 540;
 
-  // Ancho seguro que jamás se desborda en pantallas de 360px
-  const cardWidth = Math.min(vw - 24, 336);
-  const estimatedCardHeight = 148;
+  const cardWidth = Math.min(vw - 24, 340);
+  const alturaViñeta = Math.max(145, cardHeight);
   const margenSeguro = 12;
 
   let cardStyle = {};
 
   if (!targetRect) {
-    // Paso de cierre (celebrate) o sin objetivo puntual: centrado limpio en pantalla
     cardStyle = {
       width: `${cardWidth}px`,
       left: `${Math.max(margenSeguro, Math.round((vw - cardWidth) / 2))}px`,
-      top: `${Math.max(margenSeguro, Math.round((vh - estimatedCardHeight) / 2))}px`
+      top: `${Math.max(margenSeguro, Math.round((vh - alturaViñeta) / 2))}px`
     };
   } else {
     const centerX = targetRect.left + targetRect.width / 2;
@@ -103,8 +110,7 @@ export default function MascotTourOverlay() {
 
     let topPos;
 
-    if (esLandscape && espacioAbajo < estimatedCardHeight && espacioArriba < estimatedCardHeight) {
-      // En horizontal con poco margen vertical: ubicar a un costado del elemento resaltado
+    if (esLandscape && espacioAbajo < alturaViñeta && espacioArriba < alturaViñeta) {
       const espacioDerecha = vw - targetRect.right - margenSeguro;
       const espacioIzquierda = targetRect.left - margenSeguro;
 
@@ -115,18 +121,18 @@ export default function MascotTourOverlay() {
       }
       topPos = Math.max(
         margenSeguro,
-        Math.min(Math.round(targetRect.top), vh - estimatedCardHeight - margenSeguro)
+        Math.min(Math.round(targetRect.top), vh - alturaViñeta - margenSeguro)
       );
-    } else if (espacioAbajo >= estimatedCardHeight || espacioAbajo >= espacioArriba) {
+    } else if (espacioAbajo >= alturaViñeta + 10 || espacioAbajo >= espacioArriba) {
       topPos = Math.min(
         Math.round(targetRect.bottom + 12),
-        vh - estimatedCardHeight - margenSeguro
+        vh - alturaViñeta - margenSeguro
       );
       topPos = Math.max(margenSeguro, topPos);
     } else {
       topPos = Math.max(
         margenSeguro,
-        Math.round(targetRect.top - estimatedCardHeight - 12)
+        Math.round(targetRect.top - alturaViñeta - 12)
       );
     }
 
@@ -139,17 +145,15 @@ export default function MascotTourOverlay() {
 
   return (
     <div
-      className="fixed inset-0 z-[90] overflow-hidden select-none"
+      className="fixed inset-0 z-[120] overflow-hidden select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Guía interactiva de MediTracker"
     >
-      {/* Fondo oscurecido cuando no hay objetivo puntual */}
       {!targetRect && (
         <div className="absolute inset-0 bg-stone-950/70 backdrop-blur-[1px] transition-opacity" />
       )}
 
-      {/* Spotlight con recorte iluminado y pulso ámbar sobre el botón exacto */}
       {targetRect && (
         <div
           style={{
@@ -163,13 +167,12 @@ export default function MascotTourOverlay() {
         />
       )}
 
-      {/* Viñeta estilo cómic + Sticker de la Mascota */}
       <div
+        ref={cardRef}
         style={cardStyle}
-        className="fixed z-[95] animate-emerger-carta pointer-events-auto"
+        className="fixed z-[125] animate-emerger-carta pointer-events-auto"
       >
         <div className="relative bg-white dark:bg-stone-900 border-2 border-amber-500 rounded-2xl p-3 shadow-2xl flex items-center gap-2.5">
-          {/* Sticker de la mascota con pose dinámica */}
           <div className="w-16 h-16 sm:w-18 sm:h-18 shrink-0 flex items-center justify-center drop-shadow-md">
             <img
               src={getMascotUrl(pasoActual.pose)}
@@ -179,7 +182,6 @@ export default function MascotTourOverlay() {
             />
           </div>
 
-          {/* Contenido de la viñeta */}
           <div className="flex-1 min-w-0 space-y-2">
             <div className="flex items-center justify-between gap-1">
               <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-black uppercase tracking-wider">
@@ -199,11 +201,24 @@ export default function MascotTourOverlay() {
               {pasoActual.text}
             </p>
 
-            <div className="flex justify-end pt-0.5">
+            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              {!esPrimerPaso ? (
+                <button
+                  type="button"
+                  onClick={anteriorPaso}
+                  className="px-2.5 py-1.5 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-bold inline-flex items-center gap-0.5 transition"
+                >
+                  <ChevronLeft size={14} />
+                  <span>Anterior</span>
+                </button>
+              ) : (
+                <span />
+              )}
+
               <button
                 type="button"
                 onClick={siguientePaso}
-                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-stone-950 text-xs font-extrabold shadow-xs inline-flex items-center gap-1 transition"
+                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-stone-950 text-xs font-extrabold shadow-xs inline-flex items-center gap-1 transition ml-auto"
               >
                 {esUltimoPaso ? (
                   <>

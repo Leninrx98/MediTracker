@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import BottomNav from './BottomNav';
 import { AuthService } from '../auth/auth';
@@ -37,11 +37,16 @@ import {
 
 export default function MainLayout({ onLogout, onSwitchUser, user }) {
   const navigate = useNavigate();
-  const { tourEnabled, setTourEnabled, setTourPausado } = useTour();
+  const {
+    tourEnabled,
+    setTourEnabled,
+    registrarControlDrawer,
+    notificarEstadoDrawer
+  } = useTour();
 
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [mensajeBackup, setMensajeBackup] = useState(null);
-  const [procesandoBackup, setProcesandoBackup] = useState(null); // 'guardando' | 'recuperando' | null
+  const [procesandoBackup, setProcesandoBackup] = useState(null);
   const [ultimoRespaldo, setUltimoRespaldo] = useState(() =>
     RespaldoZipService.obtenerFechaUltimoRespaldo()
   );
@@ -71,17 +76,28 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
     refrescarDatosDrawer();
   }, [user?.username, drawerAbierto]);
 
-  // Pausar el overlay del tutorial mientras el menú lateral está desplegado
-  useEffect(() => {
-    setTourPausado(drawerAbierto);
-  }, [drawerAbierto, setTourPausado]);
-
-  const cerrarDrawer = () => {
+  const cerrarDrawer = useCallback(() => {
     setDrawerAbierto(false);
     setSelectorPerfilAbierto(false);
     setCreandoPerfil(false);
     setErrorPerfil(null);
-  };
+  }, []);
+
+  // Permitir que el motor de guía abra o cierre el menú lateral automáticamente
+  useEffect(() => {
+    registrarControlDrawer((debeAbrir) => {
+      if (debeAbrir) {
+        setDrawerAbierto(true);
+      } else {
+        cerrarDrawer();
+      }
+    });
+  }, [registrarControlDrawer, cerrarDrawer]);
+
+  // Informar al motor de guía cuando el menú lateral cambia de estado
+  useEffect(() => {
+    notificarEstadoDrawer(drawerAbierto);
+  }, [drawerAbierto, notificarEstadoDrawer]);
 
   const handleLogoutClick = () => {
     AuthService.logout();
@@ -153,10 +169,11 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
 
   const handleToggleGuiaInteractiva = () => {
     const siguienteEstado = !tourEnabled;
-    setTourEnabled(siguienteEstado);
     if (siguienteEstado) {
       cerrarDrawer();
+      navigate('/', { replace: true });
     }
+    setTourEnabled(siguienteEstado);
   };
 
   const handleExportar = async () => {
@@ -236,7 +253,10 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
         >
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             {/* Cabecera con Emblema Oficial + Multi-Perfil Desplegable */}
-            <div className="bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 p-3.5 space-y-2.5">
+            <div
+              data-tour="drawer-profile"
+              className="bg-stone-100 dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 p-3.5 space-y-2.5"
+            >
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -402,7 +422,10 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
 
             <div id="drawer-settings-slot" className="p-3.5 space-y-3">
               {/* Accesos Directos a Especialistas Activos del Perfil */}
-              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2">
+              <div
+                data-tour="drawer-specialists"
+                className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2"
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
@@ -454,7 +477,10 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
               </div>
 
               {/* Selector de Apariencia / Tema */}
-              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2">
+              <div
+                data-tour="drawer-appearance"
+                className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2"
+              >
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
                     <Palette size={15} />
@@ -492,7 +518,10 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
               </div>
 
               {/* Interruptor de Guía Interactiva Paso a Paso */}
-              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70">
+              <div
+                data-tour="drawer-tour-toggle"
+                className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70"
+              >
                 <button
                   type="button"
                   role="switch"
@@ -532,8 +561,11 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
                 </button>
               </div>
 
-              {/* Módulo de Copia de Seguridad y Ficha Médica (sin tecnicismos) */}
-              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
+              {/* Módulo de Copia de Seguridad y Ficha Médica */}
+              <div
+                data-tour="drawer-backup"
+                className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 space-y-2.5"
+              >
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-stone-100 dark:bg-stone-900 rounded-xl text-amber-600 dark:text-amber-400">
                     <ShieldCheck size={15} />
@@ -661,14 +693,14 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           </div>
         </aside>
 
-        {/* Modal de Información Legal (Aviso Médico / Privacidad Offline / Términos de Uso) */}
+        {/* Modal de Información Legal */}
         <LegalInfoModal
           documentoId={documentoLegalAbierto}
           onSelectDocumento={setDocumentoLegalAbierto}
           onClose={() => setDocumentoLegalAbierto(null)}
         />
 
-        {/* Header Principal Unificado con Safe Area superior y lateral (Notch / StatusBar / Cámara frontal) */}
+        {/* Header Principal Unificado */}
         <header className="shrink-0 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700/70 text-stone-800 dark:text-stone-100 safe-area-header pb-2.5 landscape:pb-1.5 shadow-xs z-10 flex justify-between items-center gap-2 transition-colors duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -715,12 +747,12 @@ export default function MainLayout({ onLogout, onSwitchUser, user }) {
           </div>
         </header>
 
-        {/* Escenario Fijo 100dvh: Área útil exacta entre Header y BottomNav respetando recortes laterales en horizontal */}
+        {/* Escenario Fijo 100dvh */}
         <main className="flex-1 min-h-0 overflow-hidden flex flex-col py-2 landscape:py-1.5 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] text-stone-800 dark:text-stone-100">
           <Outlet /> 
         </main>
 
-        {/* Barra Inferior Contenida Exactamente en el Ancho de la App */}
+        {/* Barra Inferior */}
         <div className="shrink-0 w-full z-20">
           <BottomNav />
         </div>

@@ -302,7 +302,10 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
   return (
     <>
-      <div className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+      <div
+        data-tour-scope="modal-examen"
+        className="fixed inset-0 bg-stone-950/65 backdrop-blur-[1px] z-50 flex items-center justify-center p-4"
+      >
         <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-200 dark:border-stone-700 transition-colors max-h-[90vh] overflow-y-auto no-scrollbar">
           <div className="flex justify-between items-center mb-3">
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
@@ -318,7 +321,10 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
 
           <form onSubmit={handleSubmit} className="space-y-3">
             {/* 1. ACCESO PRIORITARIO ARRIBA: ESCANEAR / SUBIR ORDEN MÉDICA */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2">
+            <div
+              data-tour="modal-exam-pdf"
+              className="p-3 rounded-2xl bg-gradient-to-br from-amber-500/15 via-emerald-500/10 to-stone-900/40 border border-amber-500/45 space-y-2"
+            >
               {documentoRef ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -383,7 +389,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               )}
             </div>
 
-            <div>
+            <div data-tour="modal-exam-estudio">
               <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
                 Nombre del Estudio / Examen *
               </label>
@@ -422,136 +428,138 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               />
             </div>
 
-            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 space-y-2">
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setEsControlPropio(false)}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
-                    !esControlPropio
-                      ? 'bg-amber-500 text-stone-950 shadow-xs'
-                      : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
-                  }`}
-                >
-                  Orden Médica
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEsControlPropio(true)}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
-                    esControlPropio
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
-                  }`}
-                >
-                  Control Propio
-                </button>
+            <div data-tour="modal-exam-origen" className="space-y-3">
+              <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200 dark:border-stone-700 space-y-2">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEsControlPropio(false)}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                      !esControlPropio
+                        ? 'bg-amber-500 text-stone-950 shadow-xs'
+                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                    }`}
+                  >
+                    Orden Médica
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEsControlPropio(true)}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                      esControlPropio
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300'
+                    }`}
+                  >
+                    Control Propio
+                  </button>
+                </div>
+
+                {esControlPropio ? (
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 px-1">
+                    Examen realizado por iniciativa propia o chequeo preventivo previo a consulta.
+                  </p>
+                ) : (
+                  <div className="space-y-2 pt-1">
+                    <div className="relative" ref={medicoRef}>
+                      <div className="relative">
+                        <User className="absolute left-3 top-2.5 text-stone-400" size={15} />
+                        <input
+                          type="text"
+                          placeholder="Médico que lo indicó (Ej. Jorno)"
+                          value={medico}
+                          onFocus={() => setMostrarMedicos(true)}
+                          onChange={(e) => handleCambioMedico(e.target.value)}
+                          className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                      {mostrarMedicos && perfilesFiltrados.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                          {perfilesFiltrados.map((perfil) => (
+                            <button
+                              key={perfil.key}
+                              type="button"
+                              onClick={() => handleSeleccionarPerfilMedico(perfil)}
+                              className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
+                            >
+                              <span className="font-semibold">{perfil.medico}</span>{' '}
+                              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                ({perfil.especialidad})
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="relative" ref={especialidadRef}>
+                      <div className="relative">
+                        <Stethoscope className="absolute left-3 top-2.5 text-stone-400" size={15} />
+                        <input
+                          type="text"
+                          placeholder="Especialidad (Ej. Cardiología, Internista)"
+                          value={especialidad}
+                          onFocus={() => setMostrarEspecialidades(true)}
+                          onChange={(e) => {
+                            setEspecialidad(e.target.value);
+                            setMostrarEspecialidades(true);
+                          }}
+                          className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                      {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
+                          {especialidadesFiltradas.map((esp, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setEspecialidad(esp);
+                                setMostrarEspecialidades(false);
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
+                            >
+                              {esp}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {esControlPropio ? (
-                <p className="text-[11px] text-stone-500 dark:text-stone-400 px-1">
-                  Examen realizado por iniciativa propia o chequeo preventivo previo a consulta.
-                </p>
-              ) : (
-                <div className="space-y-2 pt-1">
-                  <div className="relative" ref={medicoRef}>
-                    <div className="relative">
-                      <User className="absolute left-3 top-2.5 text-stone-400" size={15} />
-                      <input
-                        type="text"
-                        placeholder="Médico que lo indicó (Ej. Jorno)"
-                        value={medico}
-                        onFocus={() => setMostrarMedicos(true)}
-                        onChange={(e) => handleCambioMedico(e.target.value)}
-                        className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-                    {mostrarMedicos && perfilesFiltrados.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                        {perfilesFiltrados.map((perfil) => (
-                          <button
-                            key={perfil.key}
-                            type="button"
-                            onClick={() => handleSeleccionarPerfilMedico(perfil)}
-                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
-                          >
-                            <span className="font-semibold">{perfil.medico}</span>{' '}
-                            <span className="text-amber-600 dark:text-amber-400 font-medium">
-                              ({perfil.especialidad})
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="relative" ref={especialidadRef}>
-                    <div className="relative">
-                      <Stethoscope className="absolute left-3 top-2.5 text-stone-400" size={15} />
-                      <input
-                        type="text"
-                        placeholder="Especialidad (Ej. Cardiología, Internista)"
-                        value={especialidad}
-                        onFocus={() => setMostrarEspecialidades(true)}
-                        onChange={(e) => {
-                          setEspecialidad(e.target.value);
-                          setMostrarEspecialidades(true);
-                        }}
-                        className="w-full pl-9 pr-3 py-1.5 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-                    {mostrarEspecialidades && especialidadesFiltradas.length > 0 && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-600 rounded-xl shadow-lg z-50 max-h-36 overflow-y-auto no-scrollbar">
-                        {especialidadesFiltradas.map((esp, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              setEspecialidad(esp);
-                              setMostrarEspecialidades(false);
-                            }}
-                            className="w-full text-left px-3 py-2 text-xs text-stone-700 dark:text-stone-200 hover:bg-amber-50 dark:hover:bg-stone-700 transition border-b border-stone-100 dark:border-stone-700/70 last:border-0"
-                          >
-                            {esp}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+              <div className="space-y-2 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                    Laboratorio / Centro Médico
+                  </label>
+                  <div className="relative">
+                    <Building2 className="absolute left-3 top-2.5 text-stone-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="Ej. Centro Médico Docente, Laboratorio X"
+                      value={centro}
+                      onChange={(e) => setCentro(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
                   </div>
                 </div>
-              )}
-            </div>
 
-            <div className="space-y-2 pt-1">
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                  Laboratorio / Centro Médico
-                </label>
-                <div className="relative">
-                  <Building2 className="absolute left-3 top-2.5 text-stone-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="Ej. Centro Médico Docente, Laboratorio X"
-                    value={centro}
-                    onChange={(e) => setCentro(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
-                  Dirección / Ubicación
-                </label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-2.5 text-stone-400" size={16} />
-                  <input
-                    type="text"
-                    placeholder="Ej. Av. Principal, San Bernardino"
-                    value={direccion}
-                    onChange={(e) => setDireccion(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
+                <div>
+                  <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+                    Dirección / Ubicación
+                  </label>
+                  <div className="relative">
+                    <MapPin className="absolute left-3 top-2.5 text-stone-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="Ej. Av. Principal, San Bernardino"
+                      value={direccion}
+                      onChange={(e) => setDireccion(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 border border-stone-300 dark:border-stone-600 rounded-xl text-xs bg-transparent text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -579,6 +587,7 @@ export default function ModalNuevoExamen({ isOpen, onClose, onExamenAgregado, ex
               </button>
               <button
                 type="submit"
+                data-tour="modal-exam-guardar"
                 className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-sm font-extrabold transition shadow-sm"
               >
                 {examenAEditar

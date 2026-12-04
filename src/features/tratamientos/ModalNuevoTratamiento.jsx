@@ -642,6 +642,7 @@ export default function ModalNuevoTratamiento({
   return (
     <>
       <div
+        data-tour-scope="modal-tratamiento"
         onClick={onClose}
         className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-3 landscape:items-center landscape:p-2"
       >
@@ -801,7 +802,7 @@ export default function ModalNuevoTratamiento({
                 )}
 
                 {/* 3. Núcleo Clínico */}
-                <div className="space-y-2.5">
+                <div data-tour="modal-trat-medicamento" className="space-y-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-stone-600 dark:text-stone-300 mb-1">
                       Tratamiento / Medicamento *
@@ -910,7 +911,10 @@ export default function ModalNuevoTratamiento({
               <div className="space-y-3 landscape:col-span-6">
                 {/* 5. Configurador Táctil de Horarios y Alarmas */}
                 {modoTemporal !== 'historial' ? (
-                  <div className="p-3 rounded-2xl bg-amber-50/50 dark:bg-stone-800/60 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5">
+                  <div
+                    data-tour="modal-trat-horario"
+                    className="p-3 rounded-2xl bg-amber-50/50 dark:bg-stone-800/60 border border-amber-200/70 dark:border-stone-700/70 space-y-2.5"
+                  >
                     <button
                       type="button"
                       onClick={() => setProgramarHorario((prev) => !prev)}
@@ -943,7 +947,7 @@ export default function ModalNuevoTratamiento({
                           />
                         </div>
 
-                        {/* Selector Táctil de Frecuencia (Cero <select> de escritorio) */}
+                        {/* Selector Táctil de Frecuencia */}
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
@@ -991,7 +995,7 @@ export default function ModalNuevoTratamiento({
                           </div>
                         )}
 
-                        {/* Días de la semana sin recortes */}
+                        {/* Días de la semana */}
                         <div>
                           <div className="flex justify-between items-center mb-1">
                             <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
@@ -1124,7 +1128,10 @@ export default function ModalNuevoTratamiento({
                 )}
 
                 {/* 6. Médico Tratante */}
-                <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2">
+                <div
+                  data-tour="modal-trat-medico"
+                  className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2"
+                >
                   <p className="text-[10px] font-extrabold text-stone-400 uppercase tracking-wider">
                     Médico Tratante
                   </p>
@@ -1278,7 +1285,10 @@ export default function ModalNuevoTratamiento({
                 )}
 
                 {/* 8. Acordeón Opcional de Costo y Tasa BCV */}
-                <div className="rounded-2xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-800/50 overflow-hidden">
+                <div
+                  data-tour="modal-trat-costo"
+                  className="rounded-2xl border border-emerald-200/80 dark:border-stone-700 bg-emerald-50/30 dark:bg-stone-800/50 overflow-hidden"
+                >
                   <button
                     type="button"
                     onClick={() => setCostoAbierto((prev) => !prev)}
@@ -1335,6 +1345,7 @@ export default function ModalNuevoTratamiento({
             <button
               type="submit"
               form="form-nuevo-tratamiento"
+              data-tour="modal-trat-guardar"
               className="flex-[1.4] py-2.5 landscape:py-2 px-4 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl text-xs font-black uppercase tracking-wide transition shadow-sm active:scale-[0.99]"
             >
               {tratamientoAEditar
