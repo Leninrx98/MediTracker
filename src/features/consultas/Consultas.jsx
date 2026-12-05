@@ -91,7 +91,7 @@ export default function Consultas() {
       fecha: fechaDoc,
       hora: '',
       motivo: resumenMotivo
-        ? `Registro Express (${resumenMotivo}) • Ref: ${ref.nombreArchivo}`
+        ? `Autocompletado (${resumenMotivo}) • Ref: ${ref.nombreArchivo}`
         : `Documento clínico • Ref: ${ref.nombreArchivo}`,
       documentoRef: {
         docId: ref.docId,
@@ -170,7 +170,7 @@ export default function Consultas() {
 
     cargarConsultas();
     setBannerExpress(
-      `Registro Express (${formatearFechaLargaVE(fechaDoc)}): Consulta con ${medicoNorm}${
+      `Autocompletado (${formatearFechaLargaVE(fechaDoc)}): Consulta con ${medicoNorm}${
         listaMed.length ? `, ${listaMed.length} trat.` : ''
       }${listaEx.length ? `, ${listaEx.length} exam.` : ''}`
     );
@@ -295,10 +295,10 @@ export default function Consultas() {
                 data-tour="consultas-scan"
                 onClick={() => setIsExpressOpen(true)}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
-                title="Subir informe o récipe PDF y registrar consulta, medicamentos y exámenes de una vez"
+                title="Autocompletar consulta, récipes y órdenes desde una foto o PDF"
               >
                 <BrainCircuit size={15} />
-                <span>Express</span>
+                <span>Autocompletar</span>
               </button>
               <button
                 type="button"
@@ -329,7 +329,7 @@ export default function Consultas() {
               No tienes citas o médicos registrados.
             </p>
             <p className="text-xs text-stone-400 dark:text-stone-500">
-              Usa <strong>Express</strong> para importar un informe PDF o <strong>+ Cita</strong> para agendar manualmente.
+              Usa <strong>Autocompletar</strong> para importar un informe PDF o <strong>+ Cita</strong> para agendar manualmente.
             </p>
           </div>
         ) : !grupoSeleccionado ? (
@@ -348,12 +348,13 @@ export default function Consultas() {
               onScroll={handleScrollCarrusel}
               className="flex-1 min-h-0 max-h-[345px] landscape:max-h-[215px] flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar items-stretch px-0.5"
             >
-              {listaGrupos.map((grupo) => {
+              {listaGrupos.map((grupo, idx) => {
                 const ultimaCita = grupo.citasOrdenadas[0];
 
                 return (
                   <div
                     key={grupo.key}
+                    data-tour={idx === 0 ? 'consultas-card' : undefined}
                     onClick={() => setGrupoActivoKey(grupo.key)}
                     role="button"
                     tabIndex={0}
@@ -586,7 +587,8 @@ export default function Consultas() {
         isOpen={isExpressOpen}
         onClose={() => setIsExpressOpen(false)}
         tituloSugerido="Informe_Consulta"
-        etiquetaContexto="Registro Express: Consulta, Récipes y Órdenes"
+        etiquetaContexto="Autocompletar: Consulta, Récipes y Órdenes"
+        tourScope="autocompletar-consultas"
         onPdfGenerado={handleRegistroExpressCompletado}
       />
     </div>

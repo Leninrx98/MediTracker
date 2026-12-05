@@ -236,25 +236,51 @@ const GUIA_POR_SCOPE = {
     }
   ],
 
-  // 3B. Sub-tutoriales contextuales al pulsar "+ Añadir" / "+ Cita" (Registro Manual)
+  // 3B. Sub-tutoriales contextuales completos al pulsar "+ Añadir" / "+ Cita" (Registro Manual)
   'manual-tratamientos': [
     {
       id: 'man-trat-1',
       target: '[data-tour="modal-trat-medicamento"]',
       pose: 'clipboard',
-      text: 'Escribe el nombre del medicamento y verifica la fecha de inicio arriba.'
+      text: 'Paso 1: Escribe el nombre del medicamento o terapia, la dosis e indicaciones de toma.'
     },
     {
       id: 'man-trat-2',
-      target: '[data-tour="modal-trat-horario"]',
+      target: '[data-tour="modal-trat-duracion"]',
       pose: 'down',
-      text: 'Configura dosis, frecuencia y luego pulsa Guardar Tratamiento abajo.'
+      text: 'Paso 2: Define la fecha de inicio, fecha de fin o usa los botones rápidos (7, 15, 30 días o Continuo).'
     },
     {
       id: 'man-trat-3',
+      target: '[data-tour="modal-trat-horario"]',
+      pose: 'down',
+      text: 'Paso 3: Activa esta sección si deseas programar frecuencia por horas, días y recordatorios.'
+    },
+    {
+      id: 'man-trat-4',
+      target: '[data-tour="modal-trat-medico"]',
+      pose: 'right',
+      text: 'Paso 4: Asigna o escribe el médico tratante y su especialidad para agrupar la ficha.'
+    },
+    {
+      id: 'man-trat-5',
+      target: '[data-tour="modal-trat-stock"]',
+      pose: 'down',
+      optional: true,
+      text: 'Paso 5 (Opcional): Despliega Control de Stock para llevar inventario y recibir alertas antes de quedarte sin dosis.'
+    },
+    {
+      id: 'man-trat-6',
+      target: '[data-tour="modal-trat-costo"]',
+      pose: 'down',
+      optional: true,
+      text: 'Paso 6 (Opcional): Despliega Costo y Tasa BCV para registrar el gasto con conversión automática.'
+    },
+    {
+      id: 'man-trat-7',
       target: '[data-tour="modal-trat-guardar"]',
       pose: 'celebrate',
-      text: '¡Listo! Pulsa Guardar para activar tu tratamiento y sus recordatorios.'
+      text: '¡Listo! Pulsa Guardar Tratamiento para activarlo en tu registro.'
     }
   ],
 
@@ -263,19 +289,32 @@ const GUIA_POR_SCOPE = {
       id: 'man-cons-1',
       target: '[data-tour="modal-cons-medico"]',
       pose: 'clipboard',
-      text: 'Ingresa el nombre del médico y selecciona la fecha y hora.'
+      text: 'Paso 1: Ingresa el nombre del médico (o elige uno ya registrado) y su especialidad.'
     },
     {
       id: 'man-cons-2',
-      target: '[data-tour="modal-cons-motivo"]',
+      target: '[data-tour="modal-cons-fecha"]',
       pose: 'down',
-      text: 'Completa especialidad, ubicación o motivo y luego pulsa Guardar abajo.'
+      text: 'Paso 2: Selecciona la fecha de la consulta y, si lo deseas, la hora de la cita.'
     },
     {
       id: 'man-cons-3',
+      target: '[data-tour="modal-cons-costo"]',
+      pose: 'down',
+      optional: true,
+      text: 'Paso 3 (Opcional): Registra el costo de la consulta en bolívares o divisas con conversión automática a tasa BCV.'
+    },
+    {
+      id: 'man-cons-4',
+      target: '[data-tour="modal-cons-motivo"]',
+      pose: 'right',
+      text: 'Paso 4: Añade el teléfono de contacto y el motivo o resumen de la consulta.'
+    },
+    {
+      id: 'man-cons-5',
       target: '[data-tour="modal-cons-guardar"]',
       pose: 'celebrate',
-      text: '¡Listo! Pulsa Guardar para registrar la cita en tu directorio.'
+      text: '¡Listo! Pulsa Guardar para registrar la cita en tu directorio médico.'
     }
   ],
 
@@ -284,16 +323,30 @@ const GUIA_POR_SCOPE = {
       id: 'man-exam-1',
       target: '[data-tour="modal-exam-estudio"]',
       pose: 'clipboard',
-      text: 'Escribe el nombre del estudio y la fecha de realización.'
+      text: 'Paso 1: Escribe el nombre del estudio y la fecha de realización.'
     },
     {
       id: 'man-exam-2',
       target: '[data-tour="modal-exam-origen"]',
       pose: 'down',
-      text: 'Elige Orden Médica o Control Propio y luego pulsa Guardar.'
+      text: 'Paso 2: Elige Orden Médica o Control Propio y vincula el especialista si aplica.'
     },
     {
       id: 'man-exam-3',
+      target: '[data-tour="modal-exam-centro"]',
+      pose: 'right',
+      optional: true,
+      text: 'Paso 3 (Opcional): Indica el laboratorio o centro médico y su dirección.'
+    },
+    {
+      id: 'man-exam-4',
+      target: '[data-tour="modal-exam-costo"]',
+      pose: 'down',
+      optional: true,
+      text: 'Paso 4 (Opcional): Registra el costo del examen con cálculo automático a tasa BCV.'
+    },
+    {
+      id: 'man-exam-5',
       target: '[data-tour="modal-exam-guardar"]',
       pose: 'celebrate',
       text: '¡Todo listo! Pulsa Guardar para archivar tu examen.'
@@ -491,7 +544,6 @@ export function TourProvider({ children, usuario }) {
 
   // Cargar los pasos del scope activo (sub-tutorial o ruta) y limpiar al cerrar modales
   useEffect(() => {
-    // Limpieza inmediata al cambiar de scope o cerrar un modal para que nunca quede colgado
     setPasosActivos([]);
     setIndicePaso(0);
 
@@ -505,7 +557,6 @@ export function TourProvider({ children, usuario }) {
 
     const delayMs = modalScopeActivo ? 220 : 360;
     const timer = setTimeout(() => {
-      // Verificar que el modal siga abierto si es un scope modal
       if (
         modalScopeActivo &&
         !document.querySelector(`[data-tour-scope="${modalScopeActivo}"]`)
@@ -536,7 +587,7 @@ export function TourProvider({ children, usuario }) {
   indicePasoRef.current = indicePaso;
   pasoActualRef.current = pasoActual;
 
-  // Sincronizar apertura/cierre automático del menú lateral (☰) y scroll al elemento objetivo
+  // Sincronizar apertura/cierre automático del menú lateral (☰) y centrado automático en modales con scroll
   useEffect(() => {
     if (!pasoActual) return;
 
@@ -550,16 +601,28 @@ export function TourProvider({ children, usuario }) {
       }
     }
 
+    let timerRecalculo = null;
     const timerScroll = setTimeout(() => {
       if (!pasoActual.target) return;
       const el = document.querySelector(pasoActual.target);
       if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        el.scrollIntoView({
+          behavior: 'smooth',
+          block: modalScopeActivo ? 'center' : 'nearest',
+          inline: 'nearest'
+        });
+
+        timerRecalculo = setTimeout(() => {
+          window.dispatchEvent(new Event('resize'));
+        }, 320);
       }
     }, pasoActual.requiresDrawer ? 340 : 100);
 
-    return () => clearTimeout(timerScroll);
-  }, [pasoActual]);
+    return () => {
+      clearTimeout(timerScroll);
+      if (timerRecalculo) clearTimeout(timerRecalculo);
+    };
+  }, [pasoActual, modalScopeActivo]);
 
   const marcarScopeCompletado = useCallback(
     (scopeKey) => {

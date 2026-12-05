@@ -682,7 +682,7 @@ export default function ModalNuevoTratamiento({
             className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 landscape:p-3 space-y-3"
           >
             <div className="space-y-3 landscape:grid landscape:grid-cols-12 landscape:gap-3 landscape:space-y-0">
-              {/* COLUMNA IZQUIERDA EN LANDSCAPE: Identificación + Fechas + Médico */}
+              {/* COLUMNA IZQUIERDA EN LANDSCAPE: Identificación + Fechas */}
               <div className="space-y-3 landscape:col-span-6">
                 {/* 1. ESCÁNER / RÉCIPE PDF */}
                 <div
@@ -848,8 +848,11 @@ export default function ModalNuevoTratamiento({
                   </div>
                 </div>
 
-                {/* 4. Vigencia en Calendario */}
-                <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2.5">
+                {/* 4. Vigencia en Calendario (Duración) */}
+                <div
+                  data-tour="modal-trat-duracion"
+                  className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/70 space-y-2.5"
+                >
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700 dark:text-stone-200">
                       <CalendarRange size={14} className="text-amber-500" />
@@ -939,7 +942,6 @@ export default function ModalNuevoTratamiento({
 
                     {programarHorario && (
                       <div className="space-y-2.5 pt-2 border-t border-amber-200/60 dark:border-stone-700">
-                        {/* 1ra Toma */}
                         <div>
                           <label className="block text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase mb-1">
                             {intervaloSelect === '24' ? 'Hora de toma diaria' : '1ra Toma / Sesión'}
@@ -950,7 +952,6 @@ export default function ModalNuevoTratamiento({
                           />
                         </div>
 
-                        {/* Selector Táctil de Frecuencia */}
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
@@ -998,7 +999,6 @@ export default function ModalNuevoTratamiento({
                           </div>
                         )}
 
-                        {/* Días de la semana */}
                         <div>
                           <div className="flex justify-between items-center mb-1">
                             <span className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase">
@@ -1206,7 +1206,10 @@ export default function ModalNuevoTratamiento({
 
                 {/* 7. Acordeón Opcional de Inventario / Stock */}
                 {modoTemporal !== 'historial' && (
-                  <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/50 overflow-hidden">
+                  <div
+                    data-tour="modal-trat-stock"
+                    className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/50 overflow-hidden"
+                  >
                     <button
                       type="button"
                       onClick={() => setStockAbierto((prev) => !prev)}
