@@ -239,48 +239,54 @@ const GUIA_POR_SCOPE = {
   // 3B. Sub-tutoriales contextuales completos al pulsar "+ Añadir" / "+ Cita" (Registro Manual)
   'manual-tratamientos': [
     {
+      id: 'man-trat-modo',
+      target: '[data-tour="modal-trat-modo"]',
+      pose: 'clipboard',
+      text: 'Paso 1: Elige el estado del tratamiento: Nuevo (inicia hoy), En curso (ya lo empezaste días atrás) o Historial (fase anterior ya terminada para tu expediente).'
+    },
+    {
       id: 'man-trat-1',
       target: '[data-tour="modal-trat-medicamento"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe el nombre del medicamento o terapia, la dosis e indicaciones de toma.'
+      text: 'Paso 2: Escribe el nombre del medicamento o terapia, la dosis e indicaciones de toma.'
     },
     {
       id: 'man-trat-2',
       target: '[data-tour="modal-trat-duracion"]',
       pose: 'down',
-      text: 'Paso 2: Define la fecha de inicio, fecha de fin o usa los botones rápidos (7, 15, 30 días o Continuo).'
+      text: 'Paso 3: Define la fecha de inicio, fecha de fin o usa los botones rápidos (7, 15, 30 días o Continuo).'
     },
     {
       id: 'man-trat-3',
       target: '[data-tour="modal-trat-horario"]',
       pose: 'down',
-      text: 'Paso 3: Activa esta sección si deseas programar frecuencia por horas, días y recordatorios.'
+      text: 'Paso 4: Activa esta sección si deseas programar frecuencia por horas, días y recordatorios.'
     },
     {
       id: 'man-trat-4',
       target: '[data-tour="modal-trat-medico"]',
       pose: 'right',
-      text: 'Paso 4: Asigna o escribe el médico tratante y su especialidad para agrupar la ficha.'
+      text: 'Paso 5: Asigna o escribe el médico tratante y su especialidad para agrupar la ficha.'
     },
     {
       id: 'man-trat-5',
       target: '[data-tour="modal-trat-stock"]',
       pose: 'down',
       optional: true,
-      text: 'Paso 5 (Opcional): Despliega Control de Stock para llevar inventario y recibir alertas antes de quedarte sin dosis.'
+      text: 'Paso 6 (Opcional): Despliega Control de Stock para llevar inventario y recibir alertas antes de quedarte sin dosis.'
     },
     {
       id: 'man-trat-6',
       target: '[data-tour="modal-trat-costo"]',
       pose: 'down',
       optional: true,
-      text: 'Paso 6 (Opcional): Despliega Costo y Tasa BCV para registrar el gasto con conversión automática.'
+      text: 'Paso 7 (Opcional): Despliega Costo y Tasa BCV para registrar el gasto con conversión automática.'
     },
     {
       id: 'man-trat-7',
       target: '[data-tour="modal-trat-guardar"]',
       pose: 'celebrate',
-      text: '¡Listo! Pulsa Guardar Tratamiento para activarlo en tu registro.'
+      text: '¡Listo! Pulsa Guardar Tratamiento (o Archivar en Expediente si elegiste Historial) para registrarlo.'
     }
   ],
 
@@ -650,18 +656,38 @@ export function TourProvider({ children, usuario }) {
   );
 
   const siguientePaso = useCallback(() => {
-    if (indicePaso + 1 < pasosActivos.length) {
-      setIndicePaso((prev) => prev + 1);
+    let nextIdx = indicePaso + 1;
+    while (
+      nextIdx < pasosActivos.length &&
+      pasosActivos[nextIdx].target &&
+      !pasosActivos[nextIdx].requiresDrawer &&
+      !document.querySelector(pasosActivos[nextIdx].target)
+    ) {
+      nextIdx += 1;
+    }
+
+    if (nextIdx < pasosActivos.length) {
+      setIndicePaso(nextIdx);
     } else {
       marcarScopeCompletado(scopeActual);
     }
-  }, [indicePaso, pasosActivos.length, marcarScopeCompletado, scopeActual]);
+  }, [indicePaso, pasosActivos, marcarScopeCompletado, scopeActual]);
 
   const anteriorPaso = useCallback(() => {
-    if (indicePaso > 0) {
-      setIndicePaso((prev) => prev - 1);
+    let prevIdx = indicePaso - 1;
+    while (
+      prevIdx >= 0 &&
+      pasosActivos[prevIdx].target &&
+      !pasosActivos[prevIdx].requiresDrawer &&
+      !document.querySelector(pasosActivos[prevIdx].target)
+    ) {
+      prevIdx -= 1;
     }
-  }, [indicePaso]);
+
+    if (prevIdx >= 0) {
+      setIndicePaso(prevIdx);
+    }
+  }, [indicePaso, pasosActivos]);
 
   const omitirGuiaModulo = useCallback(() => {
     marcarScopeCompletado(scopeActual);

@@ -764,7 +764,10 @@ export default function ModalNuevoTratamiento({
 
                 {/* 2. SELECTOR DE MODO TEMPORAL */}
                 {!tratamientoAEditar && (
-                  <div className="p-2 rounded-2xl bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5">
+                  <div
+                    data-tour="modal-trat-modo"
+                    className="p-2 rounded-2xl bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/80 space-y-1.5"
+                  >
                     <div className="grid grid-cols-3 gap-1">
                       {MODOS_TEMPORALES.map((m) => {
                         const activo = modoTemporal === m.key;
