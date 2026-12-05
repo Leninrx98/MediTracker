@@ -729,10 +729,10 @@ export default function Tratamientos() {
                 data-tour="tratamientos-scan"
                 onClick={() => setIsExpressOpen(true)}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
-                title="Importar todos los medicamentos de un récipe PDF o foto"
+                title="Autocompletar tratamientos desde una foto o PDF"
               >
                 <BrainCircuit size={15} />
-                <span>Récipe IA</span>
+                <span>Autocompletar</span>
               </button>
               <button
                 type="button"
@@ -1411,6 +1411,7 @@ export default function Tratamientos() {
         onClose={() => setIsExpressOpen(false)}
         tituloSugerido="Recipe_Importado"
         etiquetaContexto="Importación rápida de récipe / orden médica"
+        tourScope="autocompletar-tratamientos"
         onPdfGenerado={handleImportacionExpressRecipe}
       />
 

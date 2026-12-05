@@ -642,7 +642,7 @@ export default function ModalNuevoTratamiento({
   return (
     <>
       <div
-        data-tour-scope="modal-tratamiento"
+        data-tour-scope="manual-tratamientos"
         onClick={onClose}
         className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-3 landscape:items-center landscape:p-2"
       >
