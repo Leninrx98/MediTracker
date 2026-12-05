@@ -27,35 +27,35 @@ const GUIA_POR_SCOPE = {
     {
       id: 'drawer-profile',
       target: '[data-tour="drawer-profile"]',
-      pose: 'left',
+      pose: 'up',
       requiresDrawer: true,
       text: 'Aquí arriba a la izquierda verás tu perfil activo. Tócalo para cambiar entre perfiles familiares o crear uno nuevo.'
     },
     {
       id: 'drawer-specialists',
       target: '[data-tour="drawer-specialists"]',
-      pose: 'left',
+      pose: 'up',
       requiresDrawer: true,
       text: 'En Especialistas Activos encontrarás los doctores asignados a tus tratamientos y citas para ir directo a su ficha.'
     },
     {
       id: 'drawer-appearance',
       target: '[data-tour="drawer-appearance"]',
-      pose: 'left',
+      pose: 'up',
       requiresDrawer: true,
       text: 'En Apariencia puedes escoger entre el tema automático de tu teléfono, modo claro u oscuro.'
     },
     {
       id: 'drawer-tour-toggle',
       target: '[data-tour="drawer-tour-toggle"]',
-      pose: 'left',
+      pose: 'down',
       requiresDrawer: true,
       text: 'Si en algún momento la guía te resulta redundante o te incomoda, puedes desactivarla aquí y volver a activarla cuando quieras.'
     },
     {
       id: 'drawer-backup',
       target: '[data-tour="drawer-backup"]',
-      pose: 'left',
+      pose: 'down',
       requiresDrawer: true,
       text: 'Aquí puedes guardar o cargar copias de seguridad de tus configuraciones e historial, y descargar tu Ficha Médica en PDF.'
     },
@@ -89,19 +89,19 @@ const GUIA_POR_SCOPE = {
     }
   ],
 
-  // 2. Vistas principales de cada módulo clínico (priorizando vías rápidas de autocompletado)
+  // 2. Vistas exteriores de cada módulo clínico (Botones unificados Autocompletar y + Añadir / + Cita)
   tratamientos: [
     {
       id: 'trat-scan',
       target: '[data-tour="tratamientos-scan"]',
       pose: 'scan',
-      text: 'Vía rápida: si tienes una foto o PDF de tu récipe, toca Récipe IA primero para leerlo y autocompletar todos los medicamentos.'
+      text: 'Pulsa Autocompletar para cargar tus medicamentos automáticamente desde una foto o PDF.'
     },
     {
       id: 'trat-add',
       target: '[data-tour="tratamientos-add"]',
       pose: 'clipboard',
-      text: 'Si prefieres escribirlo manualmente o cargar un récipe paso a paso, pulsa Añadir.'
+      text: 'Pulsa Añadir si prefieres registrar tu tratamiento manualmente paso a paso.'
     },
     {
       id: 'trat-card',
@@ -117,22 +117,35 @@ const GUIA_POR_SCOPE = {
       id: 'cons-scan',
       target: '[data-tour="consultas-scan"]',
       pose: 'scan',
-      text: 'Vía rápida: con Express puedes importar un informe médico en foto o PDF y registrar consulta, récipes y exámenes a la vez.'
+      text: 'Pulsa Autocompletar para cargar los datos de tu consulta desde una foto o PDF.'
     },
     {
       id: 'cons-add',
       target: '[data-tour="consultas-add"]',
       pose: 'clipboard',
-      text: 'O pulsa Cita para agendar manualmente una nueva consulta médica y guardar los datos del especialista.'
+      text: 'Pulsa Cita si prefieres agendar manualmente tu consulta médica paso a paso.'
+    },
+    {
+      id: 'cons-card',
+      target: '[data-tour="consultas-card"]',
+      pose: 'right',
+      optional: true,
+      text: 'Toca la tarjeta de cualquier especialista para desplegar su historial de consultas y próximas citas.'
     }
   ],
 
   examenes: [
     {
+      id: 'exam-scan',
+      target: '[data-tour="examenes-scan"]',
+      pose: 'scan',
+      text: 'Pulsa Autocompletar para extraer tus estudios automáticamente desde una foto o PDF.'
+    },
+    {
       id: 'exam-add',
       target: '[data-tour="examenes-add"]',
       pose: 'clipboard',
-      text: 'Pulsa Añadir para subir una orden médica en foto/PDF y autocompletar los estudios, o registrar resultados manualmente.'
+      text: 'Pulsa Añadir si prefieres registrar tus exámenes manualmente paso a paso.'
     },
     {
       id: 'exam-card',
@@ -159,98 +172,131 @@ const GUIA_POR_SCOPE = {
     }
   ],
 
-  // 3. Guías paso a paso dentro de los formularios (Modales)
-  'modal-tratamiento': [
+  // 3A. Sub-tutoriales contextuales al pulsar "Autocompletar" (por módulo)
+  'autocompletar-tratamientos': [
     {
-      id: 'm-trat-pdf',
-      target: '[data-tour="modal-trat-pdf"]',
+      id: 'auto-trat-1',
+      target: '[data-tour="escaner-fuente"]',
       pose: 'scan',
-      text: '¿Tienes el récipe a mano? Tócalo aquí arriba para subir una foto o PDF y autocompletar sin escribir. Si prefieres hacerlo manual, sigue abajo.'
+      text: 'Toma una foto o sube el PDF de tu récipe para leerlo.'
     },
     {
-      id: 'm-trat-med',
+      id: 'auto-trat-2',
+      target: '[data-tour="verif-confirmar"], [data-tour="escaner-procesar"]',
+      pose: 'clipboard',
+      text: 'Revisa los datos detectados y confirma; siempre puedes corregirlos antes de guardar.'
+    },
+    {
+      id: 'auto-trat-3',
+      target: null,
+      pose: 'celebrate',
+      text: '¡Listo! Tus medicamentos quedaron verificados y listos para guardarse.'
+    }
+  ],
+
+  'autocompletar-consultas': [
+    {
+      id: 'auto-cons-1',
+      target: '[data-tour="escaner-fuente"]',
+      pose: 'scan',
+      text: 'Toma una foto o sube el PDF del informe médico para leerlo.'
+    },
+    {
+      id: 'auto-cons-2',
+      target: '[data-tour="verif-confirmar"], [data-tour="escaner-procesar"]',
+      pose: 'clipboard',
+      text: 'Revisa los campos detectados y confirma; puedes corregir cualquier dato antes de guardar.'
+    },
+    {
+      id: 'auto-cons-3',
+      target: null,
+      pose: 'celebrate',
+      text: '¡Perfecto! Tu consulta y documentos quedaron verificados correctamente.'
+    }
+  ],
+
+  'autocompletar-examenes': [
+    {
+      id: 'auto-exam-1',
+      target: '[data-tour="escaner-fuente"]',
+      pose: 'scan',
+      text: 'Toma una foto o sube el PDF de tu orden médica para extraer los estudios.'
+    },
+    {
+      id: 'auto-exam-2',
+      target: '[data-tour="verif-confirmar"], [data-tour="escaner-procesar"]',
+      pose: 'clipboard',
+      text: 'Revisa los estudios detectados y confirma; siempre puedes corregirlos antes de guardar.'
+    },
+    {
+      id: 'auto-exam-3',
+      target: null,
+      pose: 'celebrate',
+      text: '¡Todo listo! Tus exámenes quedaron verificados y listos en tu historial.'
+    }
+  ],
+
+  // 3B. Sub-tutoriales contextuales al pulsar "+ Añadir" / "+ Cita" (Registro Manual)
+  'manual-tratamientos': [
+    {
+      id: 'man-trat-1',
       target: '[data-tour="modal-trat-medicamento"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe (o verifica) el nombre del medicamento, su dosis y las indicaciones de toma.'
+      text: 'Escribe el nombre del medicamento y verifica la fecha de inicio arriba.'
     },
     {
-      id: 'm-trat-horario',
+      id: 'man-trat-2',
       target: '[data-tour="modal-trat-horario"]',
-      pose: 'alert',
-      text: 'Paso 2: Configura la hora de inicio, cada cuántas horas se toma y los días de aplicación.'
-    },
-    {
-      id: 'm-trat-medico',
-      target: '[data-tour="modal-trat-medico"]',
-      pose: 'right',
-      text: 'Paso 3: Indica el médico tratante y su especialidad para agruparlo en tu panel principal.'
-    },
-    {
-      id: 'm-trat-costo',
-      target: '[data-tour="modal-trat-costo"]',
       pose: 'down',
-      optional: true,
-      text: 'Paso 4 (Opcional): Registra el costo en Bs. o divisas para llevar el control de gastos.'
+      text: 'Configura dosis, frecuencia y luego pulsa Guardar Tratamiento abajo.'
     },
     {
-      id: 'm-trat-guardar',
+      id: 'man-trat-3',
       target: '[data-tour="modal-trat-guardar"]',
       pose: 'celebrate',
-      text: '¡Todo listo! Pulsa Guardar para activar el tratamiento y sus recordatorios.'
+      text: '¡Listo! Pulsa Guardar para activar tu tratamiento y sus recordatorios.'
     }
   ],
 
-  'modal-consulta': [
+  'manual-consultas': [
     {
-      id: 'm-cons-medico',
+      id: 'man-cons-1',
       target: '[data-tour="modal-cons-medico"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe el nombre del especialista y la especialidad médica.'
+      text: 'Ingresa el nombre del médico y selecciona la fecha y hora.'
     },
     {
-      id: 'm-cons-fecha',
-      target: '[data-tour="modal-cons-fecha"]',
-      pose: 'right',
-      text: 'Paso 2: Selecciona la fecha y hora de la cita médica.'
-    },
-    {
-      id: 'm-cons-motivo',
+      id: 'man-cons-2',
       target: '[data-tour="modal-cons-motivo"]',
       pose: 'down',
-      text: 'Paso 3: Anota el motivo de la consulta, dirección o teléfono del consultorio.'
+      text: 'Completa especialidad, ubicación o motivo y luego pulsa Guardar abajo.'
     },
     {
-      id: 'm-cons-guardar',
+      id: 'man-cons-3',
       target: '[data-tour="modal-cons-guardar"]',
       pose: 'celebrate',
-      text: '¡Perfecto! Pulsa Guardar Cita para registrarla en tu directorio.'
+      text: '¡Listo! Pulsa Guardar para registrar la cita en tu directorio.'
     }
   ],
 
-  'modal-examen': [
+  'manual-examenes': [
     {
-      id: 'm-exam-pdf',
-      target: '[data-tour="modal-exam-pdf"]',
-      pose: 'scan',
-      text: '¿Tienes la orden médica en foto o PDF? Súbela aquí arriba para extraer los estudios automáticamente, o llena los datos manualmente abajo.'
-    },
-    {
-      id: 'm-exam-estudio',
+      id: 'man-exam-1',
       target: '[data-tour="modal-exam-estudio"]',
       pose: 'clipboard',
-      text: 'Paso 1: Escribe o revisa el nombre del examen o estudio (ej. Hematología completa, Eco abdominal).'
+      text: 'Escribe el nombre del estudio y la fecha de realización.'
     },
     {
-      id: 'm-exam-origen',
+      id: 'man-exam-2',
       target: '[data-tour="modal-exam-origen"]',
-      pose: 'right',
-      text: 'Paso 2: Indica si fue por orden médica o control propio y anota el laboratorio o centro médico.'
+      pose: 'down',
+      text: 'Elige Orden Médica o Control Propio y luego pulsa Guardar.'
     },
     {
-      id: 'm-exam-guardar',
+      id: 'man-exam-3',
       target: '[data-tour="modal-exam-guardar"]',
       pose: 'celebrate',
-      text: '¡Listo! Pulsa Guardar para archivarlo en tu historial.'
+      text: '¡Todo listo! Pulsa Guardar para archivar tu examen.'
     }
   ],
 
@@ -262,17 +308,17 @@ const GUIA_POR_SCOPE = {
       text: 'Paso 1: Elige la categoría del registro (Síntoma, Efecto Secundario, Indicación Médica o General).'
     },
     {
+      id: 'm-caso-desc',
+      target: '[data-tour="modal-caso-descripcion"]',
+      pose: 'down',
+      text: 'Paso 2: Escribe un título corto y describe con detalle cómo te sientes o las indicaciones recibidas.'
+    },
+    {
       id: 'm-caso-vinculo',
       target: '[data-tour="modal-caso-vinculo"]',
       pose: 'right',
       optional: true,
-      text: 'Paso 2: Puedes vincular esta nota a un medicamento o especialista específico.'
-    },
-    {
-      id: 'm-caso-desc',
-      target: '[data-tour="modal-caso-descripcion"]',
-      pose: 'down',
-      text: 'Paso 3: Describe con detalle cómo te sientes o las indicaciones recibidas.'
+      text: 'Paso 3 (Opcional): Vincula un tratamiento o especialista. Al elegir un medicamento, su médico y especialidad se autocompletan automáticamente.'
     },
     {
       id: 'm-caso-guardar',
@@ -282,71 +328,54 @@ const GUIA_POR_SCOPE = {
     }
   ],
 
-  // 4. Guía del Escáner / Carga de Documentos (ModalEscanerPdf)
+  // 4. Fallback genérico del escáner cuando se abre desde dentro de un formulario
   'modal-escaner': [
-    {
-      id: 'esc-aviso',
-      target: '[data-tour="escaner-aviso"]',
-      pose: 'alert',
-      text: 'Usa documentos digitales o impresos (PDFs, récipes o informes claros). No se recomienda para letra manuscrita difícil de leer.'
-    },
     {
       id: 'esc-fuente',
       target: '[data-tour="escaner-fuente"]',
       pose: 'scan',
-      text: 'Toca Tomar Foto si tienes el papel impreso, o Subir PDF / Imagen para elegir un archivo guardado en tu dispositivo.'
-    },
-    {
-      id: 'esc-ocr',
-      target: '[data-tour="escaner-ocr"]',
-      pose: 'scan',
-      optional: true,
-      text: 'Pulsa Leer y Autocompletar (Offline) para extraer los datos del documento y revisarlos antes de guardar.'
+      text: 'Toma una foto o sube el PDF del documento para leerlo.'
     },
     {
       id: 'esc-procesar',
-      target: '[data-tour="escaner-procesar"]',
+      target: '[data-tour="verif-confirmar"], [data-tour="escaner-procesar"]',
       pose: 'clipboard',
-      text: 'Cuando tengas tus páginas cargadas y verificadas, pulsa aquí para anexar el PDF y pasar los datos al formulario.'
+      text: 'Revisa los datos detectados y confirma; siempre puedes corregirlos antes de guardar.'
+    },
+    {
+      id: 'esc-done',
+      target: null,
+      pose: 'celebrate',
+      text: '¡Listo! Tus datos quedaron verificados y listos para el formulario.'
     }
   ],
 
-  // 5. Guía de Verificación Clínica tras lectura OCR (VistaVerificacionEscaneo)
   'vista-verificacion': [
-    {
-      id: 'verif-doc',
-      target: '[data-tour="verif-documento"]',
-      pose: 'scan',
-      text: 'Aquí tienes tu documento original a la vista para comparar línea por línea lo que el sistema extrajo.'
-    },
-    {
-      id: 'verif-medico',
-      target: '[data-tour="verif-medico-fecha"]',
-      pose: 'clipboard',
-      text: 'Revisa y completa cualquier dato que haya quedado vacío (por ejemplo, el nombre del médico si estaba en un sello o firma).'
-    },
     {
       id: 'verif-items',
       target: '[data-tour="verif-lista-items"]',
-      pose: 'alert',
-      text: '¡Muy importante! Lee siempre todo lo autocompletado: corrige errores de lectura y usa la papelera para borrar medicamentos repetidos (a veces el doctor los anota arriba y los repite en el plan).'
+      pose: 'clipboard',
+      text: 'Revisa cada dato extraído y corrige o elimina duplicados antes de confirmar.'
     },
     {
       id: 'verif-confirm',
       target: '[data-tour="verif-confirmar"]',
       pose: 'celebrate',
-      text: 'Cuando hayas verificado que todo está bien escrito y sin duplicados, pulsa Confirmar.'
+      text: '¡Listo! Pulsa Confirmar para aplicar los datos verificados.'
     }
   ]
 };
 
-// Orden de prioridad: las vistas superpuestas (verificación y escáner) van primero
+// Orden de prioridad: primero los sub-tutoriales contextuales bifurcados
 const MODAL_SCOPES_ORDEN = [
+  'autocompletar-tratamientos',
+  'autocompletar-consultas',
+  'autocompletar-examenes',
+  'manual-tratamientos',
+  'manual-consultas',
+  'manual-examenes',
   'vista-verificacion',
   'modal-escaner',
-  'modal-tratamiento',
-  'modal-consulta',
-  'modal-examen',
   'modal-caso'
 ];
 
@@ -407,6 +436,12 @@ export function TourProvider({ children, usuario }) {
 
   const drawerControlRef = useRef(null);
   const drawerAbiertoRef = useRef(false);
+  const cierreProgramaticoRef = useRef(false);
+
+  // Refs sincronizados para que los callbacks del drawer nunca cambien de identidad
+  const pasosActivosRef = useRef([]);
+  const indicePasoRef = useRef(0);
+  const pasoActualRef = useRef(null);
 
   // Precargar los 9 stickers del hámster en memoria
   useEffect(() => {
@@ -454,29 +489,37 @@ export function TourProvider({ children, usuario }) {
 
   const scopeActual = modalScopeActivo || rutaScope;
 
-  // Cargar los pasos del scope activo (modal o ruta) si aún no ha sido completado por este usuario
+  // Cargar los pasos del scope activo (sub-tutorial o ruta) y limpiar al cerrar modales
   useEffect(() => {
+    // Limpieza inmediata al cambiar de scope o cerrar un modal para que nunca quede colgado
+    setPasosActivos([]);
+    setIndicePaso(0);
+
     if (!tourEnabled) {
-      setPasosActivos([]);
-      setIndicePaso(0);
       return;
     }
 
     if (completedScopes.includes(scopeActual)) {
-      setPasosActivos([]);
-      setIndicePaso(0);
       return;
     }
 
-    const delayMs = modalScopeActivo ? 260 : 380;
+    const delayMs = modalScopeActivo ? 220 : 360;
     const timer = setTimeout(() => {
+      // Verificar que el modal siga abierto si es un scope modal
+      if (
+        modalScopeActivo &&
+        !document.querySelector(`[data-tour-scope="${modalScopeActivo}"]`)
+      ) {
+        setPasosActivos([]);
+        setIndicePaso(0);
+        return;
+      }
+
       const definicion = GUIA_POR_SCOPE[scopeActual] || [];
       const filtrados = definicion.filter((paso) => {
         if (!paso.target) return true;
-        // Los pasos dentro del menú lateral se montan cuando se abre el drawer
         if (paso.requiresDrawer) return true;
-        const existeEnDom = Boolean(document.querySelector(paso.target));
-        return existeEnDom;
+        return Boolean(document.querySelector(paso.target));
       });
 
       setPasosActivos(filtrados);
@@ -489,14 +532,20 @@ export function TourProvider({ children, usuario }) {
   const pasoActual =
     tourEnabled && pasosActivos.length > 0 ? pasosActivos[indicePaso] || null : null;
 
+  pasosActivosRef.current = pasosActivos;
+  indicePasoRef.current = indicePaso;
+  pasoActualRef.current = pasoActual;
+
   // Sincronizar apertura/cierre automático del menú lateral (☰) y scroll al elemento objetivo
   useEffect(() => {
     if (!pasoActual) return;
 
     if (typeof pasoActual.requiresDrawer === 'boolean' && drawerControlRef.current) {
       if (pasoActual.requiresDrawer && !drawerAbiertoRef.current) {
+        cierreProgramaticoRef.current = false;
         drawerControlRef.current(true);
       } else if (!pasoActual.requiresDrawer && drawerAbiertoRef.current) {
+        cierreProgramaticoRef.current = true;
         drawerControlRef.current(false);
       }
     }
@@ -507,7 +556,7 @@ export function TourProvider({ children, usuario }) {
       if (el && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
       }
-    }, pasoActual.requiresDrawer ? 320 : 100);
+    }, pasoActual.requiresDrawer ? 340 : 100);
 
     return () => clearTimeout(timerScroll);
   }, [pasoActual]);
@@ -515,6 +564,7 @@ export function TourProvider({ children, usuario }) {
   const marcarScopeCompletado = useCallback(
     (scopeKey) => {
       if (drawerAbiertoRef.current && drawerControlRef.current) {
+        cierreProgramaticoRef.current = true;
         drawerControlRef.current(false);
       }
 
@@ -585,28 +635,35 @@ export function TourProvider({ children, usuario }) {
     drawerControlRef.current = fnControl;
   }, []);
 
-  const notificarEstadoDrawer = useCallback(
-    (abierto) => {
-      drawerAbiertoRef.current = abierto;
+  const notificarEstadoDrawer = useCallback((abierto) => {
+    const estabaAbierto = drawerAbiertoRef.current;
+    drawerAbiertoRef.current = abierto;
 
-      // Si el usuario toca manualmente ☰ en el paso 1, avanzar al interior del menú
-      if (abierto && pasoActual?.id === 'dash-menu') {
-        setIndicePaso((prev) => (prev + 1 < pasosActivos.length ? prev + 1 : prev));
-        return;
-      }
+    if (abierto === estabaAbierto) return;
 
-      // Si el usuario cierra manualmente el menú mientras recorría el drawer, saltar a Inicio
-      if (!abierto && pasoActual?.requiresDrawer) {
-        const idxSiguienteFuera = pasosActivos.findIndex(
-          (p, idx) => idx > indicePaso && !p.requiresDrawer
-        );
-        if (idxSiguienteFuera !== -1) {
-          setIndicePaso(idxSiguienteFuera);
-        }
+    const actual = pasoActualRef.current;
+    const listaPasos = pasosActivosRef.current;
+    const idxActual = indicePasoRef.current;
+
+    if (abierto && actual?.id === 'dash-menu') {
+      setIndicePaso((prev) => (prev + 1 < listaPasos.length ? prev + 1 : prev));
+      return;
+    }
+
+    if (!abierto && cierreProgramaticoRef.current) {
+      cierreProgramaticoRef.current = false;
+      return;
+    }
+
+    if (!abierto && actual?.requiresDrawer) {
+      const idxSiguienteFuera = listaPasos.findIndex(
+        (p, idx) => idx > idxActual && !p.requiresDrawer
+      );
+      if (idxSiguienteFuera !== -1) {
+        setIndicePaso(idxSiguienteFuera);
       }
-    },
-    [pasoActual, pasosActivos, indicePaso]
-  );
+    }
+  }, []);
 
   const value = useMemo(
     () => ({

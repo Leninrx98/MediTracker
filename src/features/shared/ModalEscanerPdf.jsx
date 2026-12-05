@@ -22,6 +22,7 @@ export default function ModalEscanerPdf({
   onClose,
   tituloSugerido = 'Recipe_Medico',
   etiquetaContexto = 'Récipe / Orden Médica',
+  tourScope = 'modal-escaner',
   onPdfGenerado
 }) {
   const [paginas, setPaginas] = useState([]); // [{ file, previewUrl, esPdf, nombre, tamanoKB }]
@@ -168,14 +169,16 @@ export default function ModalEscanerPdf({
 
   if (vistaVerificacionAbierta && datosDetectados) {
     return (
-      <VistaVerificacionEscaneo
-        paginas={paginas}
-        datosIniciales={datosDetectados}
-        modoDocumento={modoDocumento}
-        onToggleModoDocumento={() => setModoDocumento((m) => !m)}
-        onVolverACaptura={() => setVistaVerificacionAbierta(false)}
-        onConfirmarVerificacion={handleConfirmarVistaDividida}
-      />
+      <div data-tour-scope={tourScope} className="contents">
+        <VistaVerificacionEscaneo
+          paginas={paginas}
+          datosIniciales={datosDetectados}
+          modoDocumento={modoDocumento}
+          onToggleModoDocumento={() => setModoDocumento((m) => !m)}
+          onVolverACaptura={() => setVistaVerificacionAbierta(false)}
+          onConfirmarVerificacion={handleConfirmarVistaDividida}
+        />
+      </div>
     );
   }
 
@@ -183,7 +186,7 @@ export default function ModalEscanerPdf({
 
   return (
     <div
-      data-tour-scope="modal-escaner"
+      data-tour-scope={tourScope}
       className="fixed inset-0 h-dvh max-h-dvh bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center safe-area-modal overflow-hidden"
     >
       <div className="bg-white dark:bg-stone-800 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl border border-stone-200 dark:border-stone-700 space-y-3.5 max-h-full overflow-y-auto no-scrollbar transition-colors">

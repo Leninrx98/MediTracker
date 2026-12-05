@@ -3,6 +3,8 @@ import { ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { useTour } from '../../core/tour/TourContext';
 import { getMascotUrl } from '../utils/mascotAssets';
 
+const POSES_DIRECCIONALES = ['up', 'down', 'left', 'right'];
+
 export default function MascotTourOverlay() {
   const {
     pasoActual,
@@ -15,6 +17,7 @@ export default function MascotTourOverlay() {
 
   const cardRef = useRef(null);
   const [targetRect, setTargetRect] = useState(null);
+  const [targetPerdido, setTargetPerdido] = useState(false);
   const [cardHeight, setCardHeight] = useState(160);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 360,
@@ -34,21 +37,30 @@ export default function MascotTourOverlay() {
 
     if (!pasoActual?.target) {
       setTargetRect(null);
+      setTargetPerdido(false);
       return;
     }
 
     const el = document.querySelector(pasoActual.target);
     if (!el) {
       setTargetRect(null);
+      // Si el paso requiere drawer, puede tardar unos milisegundos en abrirse
+      if (!pasoActual.requiresDrawer) {
+        setTargetPerdido(true);
+      }
       return;
     }
 
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) {
       setTargetRect(null);
+      if (!pasoActual.requiresDrawer) {
+        setTargetPerdido(true);
+      }
       return;
     }
 
+    setTargetPerdido(false);
     setTargetRect({
       top: r.top,
       left: r.left,
@@ -62,12 +74,14 @@ export default function MascotTourOverlay() {
   useEffect(() => {
     if (!pasoActual) {
       setTargetRect(null);
+      setTargetPerdido(false);
       return;
     }
 
+    setTargetPerdido(false);
     actualizarMediciones();
     const rafId = requestAnimationFrame(actualizarMediciones);
-    const intervalId = setInterval(actualizarMediciones, 180);
+    const intervalId = setInterval(actualizarMediciones, 140);
 
     window.addEventListener('resize', actualizarMediciones);
     window.addEventListener('orientationchange', actualizarMediciones);
@@ -80,7 +94,8 @@ export default function MascotTourOverlay() {
     };
   }, [pasoActual, actualizarMediciones]);
 
-  if (!pasoActual) return null;
+  // Si no hay paso activo o el objetivo en pantalla ya se desmontó (ej. cierre abrupto de modal), ocultar limpiamente
+  if (!pasoActual || (pasoActual.target && targetPerdido)) return null;
 
   const esUltimoPaso = indicePaso + 1 >= totalPasos;
   const esPrimerPaso = indicePaso === 0;
@@ -93,6 +108,9 @@ export default function MascotTourOverlay() {
   const margenSeguro = 12;
 
   let cardStyle = {};
+  let ubicacionCard = 'center'; // 'below' | 'above' | 'right' | 'left' | 'center'
+  let arrowOffsetX = Math.round(cardWidth / 2);
+  let arrowOffsetY = Math.round(alturaViñeta / 2);
 
   if (!targetRect) {
     cardStyle = {
@@ -102,6 +120,8 @@ export default function MascotTourOverlay() {
     };
   } else {
     const centerX = targetRect.left + targetRect.width / 2;
+    const centerY = targetRect.top + targetRect.height / 2;
+
     let leftPos = Math.round(centerX - cardWidth / 2);
     leftPos = Math.max(margenSeguro, Math.min(leftPos, vw - cardWidth - margenSeguro));
 
@@ -115,26 +135,36 @@ export default function MascotTourOverlay() {
       const espacioIzquierda = targetRect.left - margenSeguro;
 
       if (espacioDerecha >= cardWidth + 10) {
-        leftPos = Math.min(targetRect.right + 12, vw - cardWidth - margenSeguro);
+        leftPos = Math.min(targetRect.right + 14, vw - cardWidth - margenSeguro);
+        ubicacionCard = 'right';
       } else if (espacioIzquierda >= cardWidth + 10) {
-        leftPos = Math.max(margenSeguro, targetRect.left - cardWidth - 12);
+        leftPos = Math.max(margenSeguro, targetRect.left - cardWidth - 14);
+        ubicacionCard = 'left';
+      } else {
+        ubicacionCard = espacioAbajo >= espacioArriba ? 'below' : 'above';
       }
+
       topPos = Math.max(
         margenSeguro,
         Math.min(Math.round(targetRect.top), vh - alturaViñeta - margenSeguro)
       );
-    } else if (espacioAbajo >= alturaViñeta + 10 || espacioAbajo >= espacioArriba) {
+    } else if (espacioAbajo >= alturaViñeta + 12 || espacioAbajo >= espacioArriba) {
       topPos = Math.min(
-        Math.round(targetRect.bottom + 12),
+        Math.round(targetRect.bottom + 14),
         vh - alturaViñeta - margenSeguro
       );
       topPos = Math.max(margenSeguro, topPos);
+      ubicacionCard = 'below';
     } else {
       topPos = Math.max(
         margenSeguro,
-        Math.round(targetRect.top - alturaViñeta - 12)
+        Math.round(targetRect.top - alturaViñeta - 14)
       );
+      ubicacionCard = 'above';
     }
+
+    arrowOffsetX = Math.max(28, Math.min(cardWidth - 28, Math.round(centerX - leftPos)));
+    arrowOffsetY = Math.max(28, Math.min(alturaViñeta - 28, Math.round(centerY - topPos)));
 
     cardStyle = {
       width: `${cardWidth}px`,
@@ -143,9 +173,18 @@ export default function MascotTourOverlay() {
     };
   }
 
+  // Sincronizar la dirección en la que apunta el hámster con la posición real del objetivo
+  let poseEfectiva = pasoActual.pose || 'base';
+  if (targetRect && POSES_DIRECCIONALES.includes(poseEfectiva)) {
+    if (ubicacionCard === 'below') poseEfectiva = 'up';
+    else if (ubicacionCard === 'above') poseEfectiva = 'down';
+    else if (ubicacionCard === 'right') poseEfectiva = 'left';
+    else if (ubicacionCard === 'left') poseEfectiva = 'right';
+  }
+
   return (
     <div
-      className="fixed inset-0 z-[120] overflow-hidden select-none"
+      className="fixed inset-0 z-[130] overflow-hidden select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Guía interactiva de MediTracker"
@@ -157,25 +196,51 @@ export default function MascotTourOverlay() {
       {targetRect && (
         <div
           style={{
-            top: `${Math.max(2, targetRect.top - 4)}px`,
-            left: `${Math.max(2, targetRect.left - 4)}px`,
-            width: `${Math.min(vw - 4, targetRect.width + 8)}px`,
-            height: `${Math.min(vh - 4, targetRect.height + 8)}px`,
-            boxShadow: '0 0 0 9999px rgba(12, 10, 9, 0.72)'
+            top: `${Math.max(2, targetRect.top - 3)}px`,
+            left: `${Math.max(2, targetRect.left - 3)}px`,
+            width: `${Math.min(vw - 4, targetRect.width + 6)}px`,
+            height: `${Math.min(vh - 4, targetRect.height + 6)}px`,
+            boxShadow: '0 0 0 9999px rgba(12, 10, 9, 0.72), 0 0 18px rgba(251, 191, 36, 0.45)'
           }}
-          className="fixed rounded-xl ring-2 ring-amber-400 animate-pulse pointer-events-none transition-all duration-200"
+          className="fixed rounded-xl border-2 border-amber-400 pointer-events-none transition-all duration-200"
         />
       )}
 
       <div
         ref={cardRef}
         style={cardStyle}
-        className="fixed z-[125] animate-emerger-carta pointer-events-auto"
+        className="fixed z-[135] animate-emerger-carta pointer-events-auto"
       >
         <div className="relative bg-white dark:bg-stone-900 border-2 border-amber-500 rounded-2xl p-3 shadow-2xl flex items-center gap-2.5">
+          {/* Puntero visual conectado al elemento resaltado */}
+          {targetRect && ubicacionCard === 'below' && (
+            <div
+              style={{ left: `${arrowOffsetX}px` }}
+              className="absolute -top-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white dark:bg-stone-900 border-t-2 border-l-2 border-amber-500"
+            />
+          )}
+          {targetRect && ubicacionCard === 'above' && (
+            <div
+              style={{ left: `${arrowOffsetX}px` }}
+              className="absolute -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white dark:bg-stone-900 border-b-2 border-r-2 border-amber-500"
+            />
+          )}
+          {targetRect && ubicacionCard === 'right' && (
+            <div
+              style={{ top: `${arrowOffsetY}px` }}
+              className="absolute -left-2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 bg-white dark:bg-stone-900 border-b-2 border-l-2 border-amber-500"
+            />
+          )}
+          {targetRect && ubicacionCard === 'left' && (
+            <div
+              style={{ top: `${arrowOffsetY}px` }}
+              className="absolute -right-2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 bg-white dark:bg-stone-900 border-t-2 border-r-2 border-amber-500"
+            />
+          )}
+
           <div className="w-16 h-16 sm:w-18 sm:h-18 shrink-0 flex items-center justify-center drop-shadow-md">
             <img
-              src={getMascotUrl(pasoActual.pose)}
+              src={getMascotUrl(poseEfectiva)}
               alt="Guía MediTracker"
               className="w-full h-full object-contain"
               draggable={false}
