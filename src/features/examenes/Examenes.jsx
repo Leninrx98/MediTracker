@@ -14,19 +14,26 @@ import {
   ChevronUp,
   Check,
   X,
-  ArrowLeft
+  ArrowLeft,
+  BrainCircuit,
+  CheckCircle2
 } from 'lucide-react';
 import { ExamenesStorageService } from '../../core/db/examenesStorage';
-import { CurrencyService } from '../../core/currency/currencyService';
+import { CurrencyService, getHoyISO } from '../../core/currency/currencyService';
+import { CatalogoService } from '../../core/db/catalogoService';
 import { DocumentScannerService } from '../../core/documents/documentScannerService';
 import ModalNuevoExamen from './ModalNuevoExamen';
+import ModalEscanerPdf from '../shared/ModalEscanerPdf';
+import { formatearFechaLargaVE } from '../shared/VistaVerificacionEscaneo';
 
 export default function Examenes() {
   const location = useLocation();
   const [examenes, setExamenes] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEscanerOpen, setIsEscanerOpen] = useState(false);
   const [examenAEditar, setExamenAEditar] = useState(null);
   const [avisoDoc, setAvisoDoc] = useState(null);
+  const [bannerAutocompletar, setBannerAutocompletar] = useState(null);
 
   // Nivel 2: examen enfocado en el mapa conceptual
   const [examenActivoId, setExamenActivoId] = useState(null);
@@ -77,6 +84,102 @@ export default function Examenes() {
   const abrirEditarExamen = (examen) => {
     setExamenAEditar(examen);
     setIsModalOpen(true);
+  };
+
+  const handleAutocompletarExamenes = (ref) => {
+    const est = ref?.datosEstructurados;
+    const hoyISO = getHoyISO();
+    const docRef = {
+      docId: ref.docId,
+      nombreArchivo: ref.nombreArchivo,
+      paginas: ref.paginas,
+      fecha: ref.fecha,
+      textoExtraido: ref.textoExtraido || null
+    };
+
+    if (!est) {
+      ExamenesStorageService.saveExamen({
+        estudio: ref.nombreArchivo || 'Orden / Estudio PDF',
+        fecha: hoyISO,
+        hora: '',
+        esControlPropio: true,
+        medico: 'Control Propio',
+        especialidad: 'Chequeo Preventivo',
+        centro: 'Laboratorio / Centro Médico',
+        direccion: '',
+        documentoRef: docRef,
+        tipoMoneda: 'USD_BCV',
+        fechaTasa: hoyISO,
+        montoBs: 0,
+        tasaBcv: 0,
+        montoUsd: 0
+      });
+      cargarExamenes();
+      setBannerAutocompletar(`PDF "${ref.nombreArchivo}" guardado en Exámenes.`);
+      setTimeout(() => setBannerAutocompletar(null), 4500);
+      return;
+    }
+
+    const tieneMedico = Boolean(est.medico?.nombre?.trim());
+    const medicoNorm = tieneMedico
+      ? CatalogoService.normalizarTexto(est.medico.nombre)
+      : 'Control Propio';
+    const espNorm = tieneMedico
+      ? CatalogoService.normalizarTexto(est.medico?.especialidad) || 'General'
+      : 'Chequeo Preventivo';
+    const fechaDoc = est.fecha_documento?.valor_iso || hoyISO;
+    const vinculos = est.registros_vinculados || [];
+    const listaEx = est.examenes_detectados || [];
+
+    if (listaEx.length > 0) {
+      listaEx.forEach((ex) => {
+        const nombreCompleto = ex.indicaciones
+          ? `${ex.nombre_estudio} (${ex.indicaciones})`
+          : ex.nombre_estudio;
+        ExamenesStorageService.saveExamen({
+          estudio: nombreCompleto,
+          fecha: fechaDoc,
+          hora: '',
+          esControlPropio: !tieneMedico,
+          medico: medicoNorm,
+          especialidad: espNorm,
+          centro: ex.centro_sugerido || 'Laboratorio / Centro Médico',
+          direccion: '',
+          documentoRef: docRef,
+          registrosVinculados: vinculos,
+          tipoMoneda: 'USD_BCV',
+          fechaTasa: fechaDoc,
+          montoBs: 0,
+          tasaBcv: 0,
+          montoUsd: 0
+        });
+      });
+    } else {
+      ExamenesStorageService.saveExamen({
+        estudio: ref.nombreArchivo || 'Orden Médica / Estudio',
+        fecha: fechaDoc,
+        hora: '',
+        esControlPropio: !tieneMedico,
+        medico: medicoNorm,
+        especialidad: espNorm,
+        centro: 'Laboratorio / Centro Médico',
+        direccion: '',
+        documentoRef: docRef,
+        registrosVinculados: vinculos,
+        tipoMoneda: 'USD_BCV',
+        fechaTasa: fechaDoc,
+        montoBs: 0,
+        tasaBcv: 0,
+        montoUsd: 0
+      });
+    }
+
+    cargarExamenes();
+    const totalCreados = listaEx.length > 0 ? listaEx.length : 1;
+    setBannerAutocompletar(
+      `Autocompletado (${formatearFechaLargaVE(fechaDoc)}): ${totalCreados} estudio(s) registrado(s)`
+    );
+    setTimeout(() => setBannerAutocompletar(null), 5000);
   };
 
   const handleEliminar = async (examen) => {
@@ -137,15 +240,34 @@ export default function Examenes() {
                 Radiografías, laboratorios y paraclínicos
               </p>
             </div>
-            <button
-              type="button"
-              data-tour="examenes-add"
-              onClick={abrirNuevoExamen}
-              className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1 shrink-0"
-            >
-              <Plus size={16} /> Añadir
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-tour="examenes-scan"
+                onClick={() => setIsEscanerOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1"
+                title="Extraer estudios automáticamente desde una foto o PDF"
+              >
+                <BrainCircuit size={15} />
+                <span>Autocompletar</span>
+              </button>
+              <button
+                type="button"
+                data-tour="examenes-add"
+                onClick={abrirNuevoExamen}
+                className="bg-amber-500 hover:bg-amber-600 text-stone-950 px-3 py-1.5 landscape:py-1 rounded-xl text-xs font-extrabold shadow-xs transition-colors flex items-center gap-1"
+              >
+                <Plus size={16} /> Añadir
+              </button>
+            </div>
           </div>
+
+          {bannerAutocompletar && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/60 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />
+              <span className="truncate">{bannerAutocompletar}</span>
+            </div>
+          )}
 
           {examenes.length > 0 && (
             <div className="bg-white dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700/70 px-3.5 py-2 landscape:py-1.5 rounded-2xl shadow-xs flex justify-between items-center gap-2">
@@ -177,13 +299,13 @@ export default function Examenes() {
       {/* Escenario Central 100dvh */}
       <div className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
         {examenes.length === 0 ? (
-          <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70 transition-colors my-auto">
-            <FileText className="mx-auto text-stone-400 mb-2" size={32} />
+          <div className="bg-white dark:bg-stone-800/90 p-8 rounded-2xl text-center border border-stone-200 dark:border-stone-700/70 transition-colors my-auto space-y-2">
+            <FileText className="mx-auto text-stone-400 mb-1" size={32} />
             <p className="text-stone-500 dark:text-stone-400 text-sm">
               No has registrado exámenes o laboratorios.
             </p>
-            <p className="text-xs text-stone-400 dark:text-stone-500 mt-1">
-              Presiona "+ Añadir" para ingresar un estudio.
+            <p className="text-xs text-stone-400 dark:text-stone-500">
+              Usa <strong>Autocompletar</strong> para extraer estudios desde un PDF o <strong>+ Añadir</strong> para registrarlos manualmente.
             </p>
           </div>
         ) : !examenSeleccionado ? (
@@ -519,6 +641,15 @@ export default function Examenes() {
         onClose={() => setIsModalOpen(false)}
         onExamenAgregado={cargarExamenes}
         examenAEditar={examenAEditar}
+      />
+
+      <ModalEscanerPdf
+        isOpen={isEscanerOpen}
+        onClose={() => setIsEscanerOpen(false)}
+        tituloSugerido="Orden_Examenes"
+        etiquetaContexto="Autocompletar: Exámenes y Estudios"
+        tourScope="autocompletar-examenes"
+        onPdfGenerado={handleAutocompletarExamenes}
       />
     </div>
   );
