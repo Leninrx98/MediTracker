@@ -35,6 +35,9 @@ jobs:
       - name: Sincronizar assets con Capacitor Android
         run: npx cap sync android
 
+      - name: Generar íconos adaptativos y splash nativos Android
+        run: npx capacitor-assets generate --android
+
       - name: Dar permisos de ejecución a Gradle y compilar APK
         working-directory: android
         run: |
