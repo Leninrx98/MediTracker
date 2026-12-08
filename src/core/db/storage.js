@@ -23,6 +23,14 @@ const getScopedKey = (baseKey) => {
   return scopedKey;
 };
 
+const getHoyLocalISO = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 const emitirCambioDatos = () => {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('meditracker:datos-actualizados'));
@@ -41,6 +49,60 @@ export const StorageService = {
     }
   },
 
+  // Cierra automáticamente los tratamientos activos cuya fechaFinISO ya transcurrió (Ticket B.3)
+  sincronizarVigenciaTratamientos: () => {
+    try {
+      const hoyISO = getHoyLocalISO();
+      const keyTratamientos = getScopedKey('tratamientos');
+      const keyHistorial = getScopedKey('historial');
+
+      const tratamientos = StorageService.getTratamientos();
+      const vencidos = tratamientos.filter(
+        (t) => t?.fechaFinISO && /^\d{4}-\d{2}-\d{2}$/.test(t.fechaFinISO) && t.fechaFinISO < hoyISO
+      );
+
+      if (vencidos.length === 0) {
+        return {
+          tratamientos,
+          historial: StorageService.getHistorial(),
+          archivadosAutomaticos: 0
+        };
+      }
+
+      const vencidosIds = new Set(vencidos.map((v) => String(v.id)));
+      const vigentes = tratamientos.filter((t) => !vencidosIds.has(String(t.id)));
+      const historialActual = StorageService.getHistorial();
+
+      const nuevosArchivados = vencidos.map((t) =>
+        sanitizeTratamiento({
+          ...t,
+          modoTemporal: 'historial',
+          esHistorialExpediente: true,
+          estatus: t.estatus || 'Completado',
+          fechaCierre: t.fechaFinISO || hoyISO
+        })
+      );
+
+      const historialActualizado = [...nuevosArchivados, ...historialActual];
+      localStorage.setItem(keyTratamientos, JSON.stringify(vigentes));
+      localStorage.setItem(keyHistorial, JSON.stringify(historialActualizado));
+      emitirCambioDatos();
+
+      return {
+        tratamientos: vigentes,
+        historial: historialActualizado,
+        archivadosAutomaticos: nuevosArchivados.length
+      };
+    } catch (error) {
+      console.error('Error sincronizando vigencia de tratamientos:', error);
+      return {
+        tratamientos: StorageService.getTratamientos(),
+        historial: StorageService.getHistorial(),
+        archivadosAutomaticos: 0
+      };
+    }
+  },
+
   // Guardar un nuevo tratamiento (soporta modoTemporal: 'nuevo' | 'en_curso' | 'historial')
   saveTratamiento: (nuevoTratamiento) => {
     try {
@@ -52,16 +114,15 @@ export const StorageService = {
         ...datosLimpios
       };
 
-      // Modo 3: Historial médico finalizado (Expediente) -> va directo al archivo histórico sin activar alarmas
+      // Modo 3: Historial médico finalizado -> va directo a Archivo conservando horarios para matriz retrospectiva
       if (registroBase.modoTemporal === 'historial' || registroBase.esHistorialExpediente) {
         const keyHistorial = getScopedKey('historial');
         const historial = StorageService.getHistorial();
         const nuevoHistorial = [
           {
             ...registroBase,
+            modoTemporal: 'historial',
             esHistorialExpediente: true,
-            horasCalculadas: [],
-            horaInicio: null,
             estatus: registroBase.estatus || 'Completado (Expediente)',
             fechaCierre: registroBase.fechaFinISO || new Date().toLocaleDateString()
           },
@@ -97,14 +158,13 @@ export const StorageService = {
       const datosLimpios = sanitizeTratamiento(datosActualizados);
       const key = getScopedKey('tratamientos');
       const tratamientos = StorageService.getTratamientos();
-      const previo = tratamientos.find((t) => t.id === id);
+      const previo = tratamientos.find((t) => String(t.id) === String(id));
 
       const actualizados = tratamientos.map((t) =>
-        t.id === id ? { ...t, ...datosLimpios } : t
+        String(t.id) === String(id) ? { ...t, ...datosLimpios } : t
       );
       localStorage.setItem(key, JSON.stringify(actualizados));
 
-      // Registrar hito cronológico automático si cambió dosis, frecuencia o intervalo
       if (previo) {
         const dosisAnterior = (previo.dosis || '').trim();
         const dosisNueva =
@@ -159,6 +219,98 @@ export const StorageService = {
     } catch (error) {
       console.error('Error al actualizar tratamiento:', error);
       return [];
+    }
+  },
+
+  // Editar un tratamiento en Archivo y reactivarlo como vigente si sus fechas vuelven a estar activas (Ticket B.3)
+  actualizarTratamientoArchivado: (id, datosActualizados, { reactivar = false } = {}) => {
+    try {
+      const datosLimpios = sanitizeTratamiento(datosActualizados);
+      const keyTratamientos = getScopedKey('tratamientos');
+      const keyHistorial = getScopedKey('historial');
+
+      const historial = StorageService.getHistorial();
+      const previo = historial.find((t) => String(t.id) === String(id));
+      if (!previo) return null;
+
+      const combinado = sanitizeTratamiento({
+        ...previo,
+        ...datosLimpios
+      });
+
+      if (reactivar) {
+        const historialFiltrado = historial.filter((t) => String(t.id) !== String(id));
+        const reactivadoObj = {
+          ...combinado,
+          modoTemporal:
+            combinado.modoTemporal === 'historial' ? 'en_curso' : combinado.modoTemporal || 'en_curso',
+          esHistorialExpediente: false,
+          estatus: undefined,
+          fechaCierre: undefined
+        };
+
+        const tratamientosActuales = StorageService.getTratamientos();
+        const tratamientosNuevos = [reactivadoObj, ...tratamientosActuales];
+
+        localStorage.setItem(keyHistorial, JSON.stringify(historialFiltrado));
+        localStorage.setItem(keyTratamientos, JSON.stringify(tratamientosNuevos));
+        emitirCambioDatos();
+
+        return {
+          tratamientos: tratamientosNuevos,
+          historial: historialFiltrado,
+          reactivado: true,
+          tratamiento: reactivadoObj
+        };
+      }
+
+      const historialActualizado = historial.map((t) =>
+        String(t.id) === String(id)
+          ? {
+              ...combinado,
+              modoTemporal: 'historial',
+              esHistorialExpediente: true,
+              fechaCierre: combinado.fechaFinISO || t.fechaCierre
+            }
+          : t
+      );
+
+      localStorage.setItem(keyHistorial, JSON.stringify(historialActualizado));
+      emitirCambioDatos();
+
+      return {
+        tratamientos: StorageService.getTratamientos(),
+        historial: historialActualizado,
+        reactivado: false,
+        tratamiento: historialActualizado.find((t) => String(t.id) === String(id))
+      };
+    } catch (error) {
+      console.error('Error al actualizar tratamiento archivado:', error);
+      return null;
+    }
+  },
+
+  // Eliminar definitivamente un tratamiento mal cargado (de activos o archivo) tras confirmación (Ticket B.3)
+  eliminarTratamientoDefinitivo: (id) => {
+    try {
+      const keyTratamientos = getScopedKey('tratamientos');
+      const keyHistorial = getScopedKey('historial');
+
+      const tratamientos = StorageService.getTratamientos().filter(
+        (t) => String(t.id) !== String(id)
+      );
+      const historial = StorageService.getHistorial().filter(
+        (t) => String(t.id) !== String(id)
+      );
+
+      localStorage.setItem(keyTratamientos, JSON.stringify(tratamientos));
+      localStorage.setItem(keyHistorial, JSON.stringify(historial));
+      emitirCambioDatos();
+
+      return { ok: true, tratamientos, historial };
+    } catch (error) {
+      console.error('Error al eliminar tratamiento definitivamente:', error);
+      return { ok: false };
     }
   },
 
@@ -218,16 +370,18 @@ export const StorageService = {
       const keyHistorial = getScopedKey('historial');
 
       const tratamientos = StorageService.getTratamientos();
-      const aArchivar = tratamientos.find((t) => t.id === id);
+      const aArchivar = tratamientos.find((t) => String(t.id) === String(id));
 
       if (!aArchivar) return;
 
-      const nuevosTratamientos = tratamientos.filter((t) => t.id !== id);
+      const nuevosTratamientos = tratamientos.filter((t) => String(t.id) !== String(id));
       localStorage.setItem(keyTratamientos, JSON.stringify(nuevosTratamientos));
 
       const historial = StorageService.getHistorial();
       const registroArchivado = sanitizeTratamiento({
         ...aArchivar,
+        modoTemporal: 'historial',
+        esHistorialExpediente: true,
         estatus,
         fechaCierre: new Date().toLocaleDateString()
       });

@@ -1,16 +1,16 @@
-// Servicio de cronograma de tomas, Notificaciones Nativas Android (@capacitor/local-notifications)
-// y exportación de alarmas (.ics) con fallback compatible para navegador web.
+// Servicio de cronograma de tomas, Notificaciones Nativas Android (@capacitor/local-notifications),
+// Intent Nativo de Reloj Android (android.intent.action.SET_ALARM) y exportación (.ics)
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 const DIAS_MAP = [
-  { key: 'LU', label: 'Lun', jsDay: 1 },
-  { key: 'MA', label: 'Mar', jsDay: 2 },
-  { key: 'MI', label: 'Mié', jsDay: 3 },
-  { key: 'JU', label: 'Jue', jsDay: 4 },
-  { key: 'VI', label: 'Vie', jsDay: 5 },
-  { key: 'SA', label: 'Sáb', jsDay: 6 },
-  { key: 'DO', label: 'Dom', jsDay: 0 }
+  { key: 'LU', label: 'Lun', jsDay: 1, androidCalDay: 2 },
+  { key: 'MA', label: 'Mar', jsDay: 2, androidCalDay: 3 },
+  { key: 'MI', label: 'Mié', jsDay: 3, androidCalDay: 4 },
+  { key: 'JU', label: 'Jue', jsDay: 4, androidCalDay: 5 },
+  { key: 'VI', label: 'Vie', jsDay: 5, androidCalDay: 6 },
+  { key: 'SA', label: 'Sáb', jsDay: 6, androidCalDay: 7 },
+  { key: 'DO', label: 'Dom', jsDay: 0, androidCalDay: 1 }
 ];
 
 const CANAL_ID = 'meditracker_tomas_criticas';
@@ -92,6 +92,126 @@ export const AlarmService = {
   ACCION_POSPONER_15,
   esPlataformaNativa,
 
+  // Construye la URL de Intent nativo de Android (android.intent.action.SET_ALARM) (Ticket B.3)
+  construirIntentAlarmaAndroid: ({
+    hora = '08:00',
+    medicamento = 'Medicamento',
+    dosis = '',
+    diasSemana = []
+  } = {}) => {
+    const [hhRaw, mmRaw] = String(hora || '08:00').split(':');
+    const horaInt = Math.min(23, Math.max(0, parseInt(hhRaw, 10) || 8));
+    const minInt = Math.min(59, Math.max(0, parseInt(mmRaw, 10) || 0));
+
+    const etiquetaLimpia = `MediTracker: ${String(medicamento || 'Medicamento')}${
+      dosis ? ` (${dosis})` : ''
+    }`
+      .replace(/[;#]/g, ' ')
+      .trim();
+
+    const diasAndroid =
+      Array.isArray(diasSemana) && diasSemana.length > 0 && diasSemana.length < 7
+        ? DIAS_MAP.filter((d) => diasSemana.includes(d.key)).map((d) => d.androidCalDay)
+        : [];
+
+    const extraDias =
+      diasAndroid.length > 0
+        ? `ia.android.intent.extra.alarm.DAYS=${diasAndroid.join(',')};`
+        : '';
+
+    const intentUrl =
+      `intent:#Intent;` +
+      `action=android.intent.action.SET_ALARM;` +
+      `i.android.intent.extra.alarm.HOUR=${horaInt};` +
+      `i.android.intent.extra.alarm.MINUTES=${minInt};` +
+      `S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(etiquetaLimpia)};` +
+      `B.android.intent.extra.alarm.SKIP_UI=false;` +
+      `${extraDias}` +
+      `end`;
+
+    return {
+      intentUrl,
+      horaInt,
+      minInt,
+      horaFormateada: `${String(horaInt).padStart(2, '0')}:${String(minInt).padStart(2, '0')}`,
+      etiqueta: etiquetaLimpia
+    };
+  },
+
+  // Dispara el Intent del Reloj nativo de Android y retorna respaldo visual estructurado para Web (Ticket B.3)
+  abrirAlarmaNativaAndroid: async (tratamiento, horaEspecifica = null, username = 'default') => {
+    const horasDisponibles =
+      Array.isArray(tratamiento?.horasCalculadas) && tratamiento.horasCalculadas.length > 0
+        ? [...tratamiento.horasCalculadas].sort()
+        : tratamiento?.horaInicio && tratamiento?.intervaloHoras
+          ? AlarmService.calcularHorasToma(tratamiento.horaInicio, tratamiento.intervaloHoras)
+          : tratamiento?.horaInicio
+            ? [tratamiento.horaInicio]
+            : ['08:00'];
+
+    const ahora = new Date();
+    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+
+    let horaObjetivo = horaEspecifica;
+    if (!horaObjetivo) {
+      const proximaHoy = horasDisponibles.find((h) => {
+        const [hh, mm] = h.split(':').map(Number);
+        return (hh || 0) * 60 + (mm || 0) >= minAhora;
+      });
+      horaObjetivo = proximaHoy || horasDisponibles[0] || '08:00';
+    }
+
+    const payloadIntent = AlarmService.construirIntentAlarmaAndroid({
+      hora: horaObjetivo,
+      medicamento: tratamiento?.medicamento || 'Medicamento',
+      dosis: tratamiento?.dosis || '',
+      diasSemana: tratamiento?.diasSemana || []
+    });
+
+    // Asegurar también la sincronización de notificaciones internas
+    if (tratamiento) {
+      await AlarmService.programarNotificacionesProximas48h([tratamiento], username);
+    }
+
+    if (!esPlataformaNativa()) {
+      return {
+        ok: true,
+        nativo: false,
+        fallbackWeb: true,
+        horaObjetivo: payloadIntent.horaFormateada,
+        horasDisponibles,
+        etiqueta: payloadIntent.etiqueta,
+        diasTexto: AlarmService.formatearDias(tratamiento?.diasSemana)
+      };
+    }
+
+    try {
+      if (typeof window !== 'undefined') {
+        window.location.href = payloadIntent.intentUrl;
+      }
+      return {
+        ok: true,
+        nativo: true,
+        fallbackWeb: false,
+        horaObjetivo: payloadIntent.horaFormateada,
+        horasDisponibles,
+        etiqueta: payloadIntent.etiqueta,
+        intentUrl: payloadIntent.intentUrl
+      };
+    } catch (error) {
+      console.error('Error abriendo reloj nativo Android:', error);
+      return {
+        ok: false,
+        nativo: true,
+        fallbackWeb: true,
+        horaObjetivo: payloadIntent.horaFormateada,
+        horasDisponibles,
+        etiqueta: payloadIntent.etiqueta,
+        error: 'No se pudo abrir la app Reloj del dispositivo.'
+      };
+    }
+  },
+
   // Inicializa canal de alta importancia (importance: 5), acciones interactivas y listener en segundo plano
   inicializarNotificacionesNativas: async ({ onAccionEjecutada } = {}) => {
     if (typeof onAccionEjecutada === 'function') {
@@ -118,7 +238,6 @@ export const AlarmService = {
         }
       }
 
-      // Canal de alta importancia para evitar que Android silencie alertas médicas
       await LocalNotifications.createChannel({
         id: CANAL_ID,
         name: 'Recordatorios de Medicamentos',
@@ -129,7 +248,6 @@ export const AlarmService = {
         lights: true
       });
 
-      // Botones interactivos directamente en la notificación del sistema
       await LocalNotifications.registerActionTypes({
         types: [
           {
@@ -201,7 +319,6 @@ export const AlarmService = {
 
     const notificacionesAProgramar = [];
 
-    // Evaluar día 0 (hoy), día 1 (+24h) y día 2 (+48h)
     for (let offsetDias = 0; offsetDias <= 2; offsetDias++) {
       const fechaDia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + offsetDias);
       const fechaISO = formatearFechaISO(fechaDia);
@@ -240,10 +357,8 @@ export const AlarmService = {
             0
           );
 
-          // Solo programar tomas futuras dentro de la ventana de 48 horas
           if (fechaDisparo <= ahora || fechaDisparo > limite48h) return;
 
-          // Omitir si ya fue marcada como cumplida o no cumplida
           const regToma = registrosAdherencia?.[fechaISO]?.[`${t.id}_${hora}`];
           if (regToma?.cumplida || regToma?.noCumplida) return;
 
