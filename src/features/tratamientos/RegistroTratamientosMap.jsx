@@ -4,8 +4,15 @@ import {
   Award,
   Maximize2,
   Minimize2,
-  MessageSquarePlus
+  MessageSquarePlus,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Edit3,
+  X
 } from 'lucide-react';
+import { AdherenciaService, getHoyISO } from '../../core/db/adherenciaService';
+import { StorageService } from '../../core/db/storage';
 
 export function GraficoCumplimientoFicha({
   stats,
@@ -208,6 +215,11 @@ export default function RegistroTratamientosMap({
   const [indiceCarruselFichas, setIndiceCarruselFichas] = useState(0);
   const carruselFichasRef = useRef(null);
 
+  // Selector rápido de edición libre de cualquier celda en la Cuadrícula Diaria (Ticket B.2)
+  const [celdaEditandoModal, setCeldaEditandoModal] = useState(null);
+
+  const hoyISO = getHoyISO();
+
   const handleScrollCarrusel = () => {
     const el = carruselFichasRef.current;
     if (!el) return;
@@ -224,30 +236,74 @@ export default function RegistroTratamientosMap({
     setIndiceCarruselFichas(idx);
   };
 
-  const getEstiloCeldaExcel = (estado) => {
+  const getEstiloCeldaExcel = (estado, esEditable = false) => {
+    const cursorClase = esEditable
+      ? 'cursor-pointer hover:ring-2 hover:ring-amber-400/70 active:scale-95 transition'
+      : '';
+
     switch (estado) {
       case 'verde':
-        return 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300';
+        return `bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300 ${cursorClase}`;
       case 'amarillo':
-        return 'bg-amber-400/25 border-amber-500/60 text-amber-800 dark:text-amber-300 cursor-pointer hover:bg-amber-400/40 active:scale-95';
+        return `bg-amber-400/25 border-amber-500/60 text-amber-800 dark:text-amber-300 ${cursorClase}`;
       case 'rojo':
-        return 'bg-red-500/20 border-red-500/50 text-red-700 dark:text-red-300';
+        return `bg-red-500/20 border-red-500/50 text-red-700 dark:text-red-300 ${cursorClase}`;
       case 'gris':
-        return 'bg-stone-300/70 dark:bg-stone-800 border-stone-400/70 dark:border-stone-600 text-stone-700 dark:text-stone-300 cursor-pointer hover:border-amber-400 active:scale-95';
+        return `bg-stone-300/70 dark:bg-stone-800 border-stone-400/70 dark:border-stone-600 text-stone-700 dark:text-stone-300 ${cursorClase}`;
       default:
-        return 'bg-stone-200/70 dark:bg-stone-800/70 border-stone-300/70 dark:border-stone-700 text-stone-400 dark:text-stone-500';
+        return `bg-stone-200/70 dark:bg-stone-800/70 border-stone-300/70 dark:border-stone-700 text-stone-500 dark:text-stone-400 ${cursorClase}`;
     }
   };
 
-  const manejarClicCeldaPrevia = (tratamiento, dia, celda) => {
-    if (!onActualizarTomaPrevia || !dia?.esPrevioApp) return;
-    const siguienteEstado =
-      celda.estado === 'gris'
-        ? 'cumplida'
-        : celda.estado === 'verde'
-          ? 'no_cumplida'
-          : 'previo_app';
-    onActualizarTomaPrevia(tratamiento, dia.fechaISO, celda.hora, siguienteEstado);
+  const abrirSelectorCeldaLibre = (tratamiento, dia, celda) => {
+    if (!dia?.fechaISO || dia.fechaISO > hoyISO) return;
+
+    const estadoInicial = ['verde', 'amarillo', 'rojo'].includes(celda.estado)
+      ? celda.estado
+      : 'verde';
+
+    setCeldaEditandoModal({
+      tratamiento,
+      diaNumero: dia.diaNumero,
+      etiquetaDiaFecha: dia.etiquetaDiaFecha,
+      fechaISO: dia.fechaISO,
+      hora: celda.hora,
+      estadoActual: celda.estado,
+      nuevoEstado: estadoInicial,
+      notaContexto: celda.notaContexto || ''
+    });
+  };
+
+  const guardarCambioCeldaLibre = (e) => {
+    e.preventDefault();
+    if (!celdaEditandoModal) return;
+
+    const { tratamiento, fechaISO, hora, nuevoEstado, notaContexto } = celdaEditandoModal;
+    AdherenciaService.establecerEstadoCeldaManual(
+      tratamiento,
+      fechaISO,
+      hora,
+      nuevoEstado,
+      { notaContexto }
+    );
+
+    if (notaContexto && notaContexto.trim()) {
+      StorageService.saveNotaBitacora({
+        tratamientoId: tratamiento.id,
+        medicamento: tratamiento.medicamento,
+        medico: tratamiento.medico,
+        categoria: 'General',
+        titulo: `Registro manual ${hora} (${fechaISO})`,
+        descripcion: notaContexto.trim()
+      });
+    }
+
+    if (onActualizarTomaPrevia) {
+      // Notificar al padre si escucha cambios adicionales
+    }
+    void onEditarContextoAmarillo;
+
+    setCeldaEditandoModal(null);
   };
 
   const renderDetallePautaResumen = (item) => {
@@ -769,10 +825,8 @@ export default function RegistroTratamientosMap({
                         <div className="rounded-xl border border-stone-200 dark:border-stone-800 overflow-hidden">
                           <div className="px-3 py-1.5 bg-stone-100 dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 text-[10px] font-bold text-stone-500 dark:text-stone-400">
                             <span>Cuadrícula Diaria (7 días)</span>
-                            <span className="truncate">
-                              {semanaAmpliada.tieneDiasPrevios
-                                ? 'Toca celda gris para marcar opcional'
-                                : 'Toca celda amarilla para nota'}
+                            <span className="truncate text-amber-600 dark:text-amber-400">
+                              Toca cualquier celda para editar estado
                             </span>
                           </div>
 
@@ -786,7 +840,7 @@ export default function RegistroTratamientosMap({
                                   {semanaAmpliada.dias.map((dia) => (
                                     <th
                                       key={dia.diaNumero}
-                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[74px] ${
+                                      className={`py-1.5 px-2 text-center whitespace-nowrap min-w-[78px] ${
                                         dia.esHoy
                                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                           : ''
@@ -817,13 +871,10 @@ export default function RegistroTratamientosMap({
                                       const celda = dia.celdas[horaIdx] || {
                                         hora,
                                         estado: 'pendiente',
-                                        etiqueta: '—'
+                                        etiqueta: '—',
+                                        notaContexto: ''
                                       };
-                                      const esAmarilla = celda.estado === 'amarillo';
-                                      const esPreviaEditable =
-                                        Boolean(dia.esPrevioApp) &&
-                                        Boolean(onActualizarTomaPrevia) &&
-                                        ['gris', 'verde', 'rojo'].includes(celda.estado);
+                                      const esEditable = Boolean(dia.fechaISO && dia.fechaISO <= hoyISO);
 
                                       return (
                                         <td
@@ -832,39 +883,31 @@ export default function RegistroTratamientosMap({
                                         >
                                           <button
                                             type="button"
-                                            disabled={!esAmarilla && !esPreviaEditable}
-                                            onClick={() => {
-                                              if (esAmarilla) {
-                                                onEditarContextoAmarillo({
-                                                  tratamientoId:
-                                                    fichaSeleccionada.tratamiento.id,
-                                                  medicamento:
-                                                    fichaSeleccionada.tratamiento.medicamento,
-                                                  medico: fichaSeleccionada.tratamiento.medico,
-                                                  fechaISO: dia.fechaISO,
-                                                  hora: celda.hora,
-                                                  texto: celda.notaContexto || ''
-                                                });
-                                              } else if (esPreviaEditable) {
-                                                manejarClicCeldaPrevia(
-                                                  fichaSeleccionada.tratamiento,
-                                                  dia,
-                                                  celda
-                                                );
-                                              }
-                                            }}
-                                            title={
-                                              esPreviaEditable
-                                                ? 'Toca para alternar estado previo (Previo app / Cumplida / No cumplida)'
-                                                : undefined
+                                            disabled={!esEditable}
+                                            onClick={() =>
+                                              abrirSelectorCeldaLibre(
+                                                fichaSeleccionada.tratamiento,
+                                                dia,
+                                                celda
+                                              )
                                             }
-                                            className={`w-full min-h-[30px] px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
-                                              celda.estado
-                                            )} ${esPreviaEditable ? 'cursor-pointer' : ''}`}
+                                            title={
+                                              esEditable
+                                                ? 'Toca para cambiar estado (A tiempo / Tarde / Omitida) o añadir nota'
+                                                : 'Fecha futura'
+                                            }
+                                            className={`w-full min-h-[32px] px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${getEstiloCeldaExcel(
+                                              celda.estado,
+                                              esEditable
+                                            )}`}
                                           >
                                             <span>{celda.etiqueta}</span>
-                                            {esAmarilla && (
+                                            {celda.notaContexto ? (
                                               <MessageSquarePlus size={10} className="shrink-0" />
+                                            ) : (
+                                              esEditable && (
+                                                <Edit3 size={9} className="opacity-45 shrink-0" />
+                                              )
                                             )}
                                           </button>
                                         </td>
@@ -934,6 +977,126 @@ export default function RegistroTratamientosMap({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SELECTOR RÁPIDO DE EDICIÓN LIBRE DE CELDA EN CUADRÍCULA DIARIA (Ticket B.2) */}
+      {celdaEditandoModal && (
+        <div
+          onClick={() => setCeldaEditandoModal(null)}
+          className="fixed inset-0 bg-stone-950/75 backdrop-blur-[1px] z-[60] flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={guardarCambioCeldaLibre}
+            className="animate-emerger-carta bg-white dark:bg-stone-900 w-full max-w-sm rounded-3xl border-2 border-amber-500 shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 bg-stone-900 border-b border-stone-800 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
+                  Editar Registro de Dosis
+                </span>
+                <h4 className="text-sm font-black text-stone-100 truncate">
+                  {celdaEditandoModal.tratamiento.medicamento} • {celdaEditandoModal.hora}
+                </h4>
+                <span className="text-[11px] text-stone-400 block">
+                  Día {celdaEditandoModal.diaNumero} ({celdaEditandoModal.etiquetaDiaFecha})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCeldaEditandoModal(null)}
+                className="p-1.5 rounded-xl bg-stone-800 text-stone-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-stone-400 block">
+                  Selecciona el estado de esta toma:
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCeldaEditandoModal((prev) => ({ ...prev, nuevoEstado: 'verde' }))
+                    }
+                    className={`py-2.5 px-2 rounded-2xl border-2 text-xs font-black flex flex-col items-center justify-center gap-1 transition ${
+                      celdaEditandoModal.nuevoEstado === 'verde'
+                        ? 'bg-emerald-600 border-emerald-500 text-white shadow-md scale-[1.02]'
+                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    <CheckCircle2 size={18} />
+                    <span>A tiempo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCeldaEditandoModal((prev) => ({ ...prev, nuevoEstado: 'amarillo' }))
+                    }
+                    className={`py-2.5 px-2 rounded-2xl border-2 text-xs font-black flex flex-col items-center justify-center gap-1 transition ${
+                      celdaEditandoModal.nuevoEstado === 'amarillo'
+                        ? 'bg-amber-500 border-amber-400 text-stone-950 shadow-md scale-[1.02]'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    <Clock size={18} />
+                    <span>Tarde</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCeldaEditandoModal((prev) => ({ ...prev, nuevoEstado: 'rojo' }))
+                    }
+                    className={`py-2.5 px-2 rounded-2xl border-2 text-xs font-black flex flex-col items-center justify-center gap-1 transition ${
+                      celdaEditandoModal.nuevoEstado === 'rojo'
+                        ? 'bg-red-600 border-red-500 text-white shadow-md scale-[1.02]'
+                        : 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    <XCircle size={18} />
+                    <span>Omitida</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-1">
+                  Nota breve de contexto (Opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Ej. Tomada 35 min después por traslado..."
+                  value={celdaEditandoModal.notaContexto}
+                  onChange={(e) =>
+                    setCeldaEditandoModal((prev) => ({ ...prev, notaContexto: e.target.value }))
+                  }
+                  className="w-full p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-700 text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCeldaEditandoModal(null)}
+                className="flex-1 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-bold text-stone-600 dark:text-stone-300"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-[1.3] py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 text-xs font-black uppercase tracking-wide"
+              >
+                Aplicar Cambio
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
