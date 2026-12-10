@@ -129,18 +129,10 @@ export default function ModalEscanerPdf({
     }
   };
 
-  const handleConfirmarVistaDividida = ({ datosVerificados, textoResumen: resumenFinal }) => {
-    setDatosVerificadosConfirmados(datosVerificados);
-    if (resumenFinal) {
-      setTextoResumen(resumenFinal);
-    }
-    setVistaVerificacionAbierta(false);
-  };
-
-  const handleGenerar = async () => {
+  const guardarDocumentoConDatos = async (datosEstructuradosFinal, resumenTextoFinal) => {
     if (paginas.length === 0) {
       setError('Toma una foto o selecciona una imagen / PDF del documento.');
-      return;
+      return false;
     }
 
     setProcesando(true);
@@ -155,16 +147,35 @@ export default function ModalEscanerPdf({
 
       onPdfGenerado({
         ...referencia,
-        textoExtraido: textoResumen.trim() || null,
-        datosEstructurados: datosVerificadosConfirmados || null
+        textoExtraido: (resumenTextoFinal || '').trim() || null,
+        datosEstructurados: datosEstructuradosFinal || null
       });
       limpiarYCerrar();
+      return true;
     } catch (err) {
       console.error(err);
       setError(err?.message || 'No se pudo procesar el PDF. Intenta con otro archivo.');
+      return false;
     } finally {
       setProcesando(false);
     }
+  };
+
+  const handleConfirmarVistaDividida = async ({ datosVerificados, textoResumen: resumenFinal }) => {
+    const resumenActualizado = resumenFinal || textoResumen;
+    setDatosVerificadosConfirmados(datosVerificados);
+    if (resumenFinal) {
+      setTextoResumen(resumenFinal);
+    }
+
+    const guardadoExitoso = await guardarDocumentoConDatos(datosVerificados, resumenActualizado);
+    if (!guardadoExitoso) {
+      setVistaVerificacionAbierta(false);
+    }
+  };
+
+  const handleGenerar = async () => {
+    await guardarDocumentoConDatos(datosVerificadosConfirmados, textoResumen);
   };
 
   if (vistaVerificacionAbierta && datosDetectados) {

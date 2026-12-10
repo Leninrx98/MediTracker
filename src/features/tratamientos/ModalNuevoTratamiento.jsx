@@ -352,6 +352,23 @@ export default function ModalNuevoTratamiento({
     });
   }, [modoTemporal, fechaInicioISO, fechaFinISO, diasSemana, horasCalculadas, horaInicio]);
 
+  const resumenHistorialSeleccionado = useMemo(() => {
+    let verdes = 0;
+    let amarillas = 0;
+    let rojas = 0;
+    grillaHistorialRetroactivo.dias.forEach((d) => {
+      d.tomas.forEach((t) => {
+        const est = celdasRetroactivas[t.clave];
+        if (est === 'verde') verdes++;
+        else if (est === 'amarillo') amarillas++;
+        else if (est === 'rojo') rojas++;
+      });
+    });
+    const evals = verdes + amarillas + rojas;
+    const pct = evals > 0 ? Math.round(((verdes + amarillas * 0.5) / evals) * 100) : null;
+    return { verdes, amarillas, rojas, evals, pct };
+  }, [grillaHistorialRetroactivo, celdasRetroactivas]);
+
   if (!isOpen) return null;
 
   const aplicarDatosTratamientoIA = (item, fechaDocISO = null, medicoDoc = null, modoElegido = null) => {
@@ -705,14 +722,12 @@ export default function ModalNuevoTratamiento({
     } else {
       const resGuardado = StorageService.saveTratamiento(datosTratamiento);
       if (resGuardado?.registroGuardado) {
-        // Aplicar mapa explícito (o marcar por defecto las no seleccionadas en 'en_curso' como verde si viene desde modal)
         if (Object.keys(mapaAplicar).length > 0) {
           AdherenciaService.aplicarLlenadoRetroactivoInicial(
             resGuardado.registroGuardado,
             mapaAplicar
           );
         } else if (modoTemporal === 'historial' && grillaHistorialRetroactivo.totalDosis > 0) {
-          // Si el usuario guardó un historial sin tocar celdas, inicializar en gris neutro (nunca rojo automático)
           const mapaNeutro = {};
           grillaHistorialRetroactivo.dias.forEach((d) => {
             d.tomas.forEach((t) => {
@@ -808,23 +823,6 @@ export default function ModalNuevoTratamiento({
   const numDivisaPreview = parseFloat(montoDivisa) || 0;
   const simboloPreview = moneda === 'EUR_BCV' ? '€' : '$';
   const tieneStockPreview = stockActual !== '' && !isNaN(Number(stockActual));
-
-  const resumenHistorialSeleccionado = useMemo(() => {
-    let verdes = 0;
-    let amarillas = 0;
-    let rojas = 0;
-    grillaHistorialRetroactivo.dias.forEach((d) => {
-      d.tomas.forEach((t) => {
-        const est = celdasRetroactivas[t.clave];
-        if (est === 'verde') verdes++;
-        else if (est === 'amarillo') amarillas++;
-        else if (est === 'rojo') rojas++;
-      });
-    });
-    const evals = verdes + amarillas + rojas;
-    const pct = evals > 0 ? Math.round(((verdes + amarillas * 0.5) / evals) * 100) : null;
-    return { verdes, amarillas, rojas, evals, pct };
-  }, [grillaHistorialRetroactivo, celdasRetroactivas]);
 
   const semanaHistorialObj =
     grillaHistorialRetroactivo.semanas.find(
