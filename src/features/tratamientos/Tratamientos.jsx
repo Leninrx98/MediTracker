@@ -1316,7 +1316,7 @@ export default function Tratamientos() {
                   className="bg-white dark:bg-stone-800/90 p-4 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-700/70 space-y-2 transition-colors"
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-stone-800 dark:text-stone-100">
                         {h.medicamento}{' '}
                         <span className="text-xs font-normal text-stone-500 dark:text-stone-400">
@@ -1326,16 +1326,34 @@ export default function Tratamientos() {
                       <p className="text-[11px] text-stone-400">
                         {h.medico} ({h.especialidad}) • Cierre: {h.fechaCierre || 'Archivado'}
                       </p>
+                      {(h.fechaInicioISO || h.fechaFinISO) && (
+                        <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5">
+                          Vigencia: {h.fechaInicioISO || '—'}
+                          {h.fechaFinISO ? ` → ${h.fechaFinISO}` : ''}
+                        </p>
+                      )}
                     </div>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-md font-bold uppercase shrink-0 ${
-                        h.estatus?.includes('Completado')
-                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300'
-                      }`}
-                    >
-                      {h.estatus}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          abrirEditarTratamiento({ ...h, esHistorialExpediente: true })
+                        }
+                        className="text-stone-400 hover:text-amber-500 p-1.5 rounded-lg transition"
+                        title="Editar tratamiento archivado"
+                      >
+                        <Edit2 size={15} />
+                      </button>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-md font-bold uppercase shrink-0 ${
+                          h.estatus?.includes('Completado')
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+                        }`}
+                      >
+                        {h.estatus}
+                      </span>
+                    </div>
                   </div>
                   {h.frecuencia && (
                     <p className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-1">
